@@ -39,6 +39,33 @@ function vCatalogo() {
     <button data-add="${esc(p.id)}">Añadir a presupuesto</button></article>`; }).join('')}</div>`;
 }
 
+// ---------- Leads y ofertas ----------
+const ETAPAS = ['Nuevo lead', 'Contactado', 'Visita técnica', 'Presupuesto enviado', 'Negociación', 'Ganado'];
+function vLeads() {
+  const E = (D.embudo || []), erp = (D.fuentes.erpnext.url || '').replace(/\/$/, '');
+  const ruta = {Lead: 'lead', Oportunidad: 'opportunity', Presupuesto: 'quotation'};
+  const link = c => erp ? `${erp}/desk/${ruta[c.tipo]}/${encodeURIComponent(c.id)}` : '#';
+  const abiertos = E.filter(c => c.etapa !== 'Ganado' && c.etapa !== 'Perdido');
+  const pipeline = abiertos.reduce((s, c) => s + (c.importe || 0), 0);
+  const ponderado = abiertos.reduce((s, c) => s + (c.importe || 0) * ((c.probabilidad ?? (c.tipo === 'Presupuesto' ? 50 : 20)) / 100), 0);
+  const ganado = E.filter(c => c.etapa === 'Ganado').reduce((s, c) => s + (c.importe || 0), 0);
+  const origenes = {}; E.forEach(c => { if (c.origen_lead) origenes[c.origen_lead] = (origenes[c.origen_lead] || 0) + 1; });
+  const maxO = Math.max(1, ...Object.values(origenes));
+  return `<h2>${abiertos.length} leads y oportunidades abiertos, ${eur(pipeline)} en juego</h2>
+  <p class="lead">Embudo comercial de TECNI-VALLÈS leído de ERPNext: lead → oportunidad → presupuesto. El presupuesto ganado pasa a proforma, anticipo y factura (pestaña Presupuestos).</p>
+  <div class="bar">${erp ? `<a class="btn red" href="${esc(erp)}/desk/lead/new" target="_blank" rel="noopener">Nuevo lead en ERPNext ↗</a><a class="btn" href="${esc(erp)}/desk/sales-funnel" target="_blank" rel="noopener">Embudo en ERPNext ↗</a>` : ''}</div>
+  <div class="kpis" style="margin-bottom:22px">
+   <div class="kpi"><div class="l">En el embudo</div><div class="v">${eur(pipeline)}</div><div>${abiertos.length} registros abiertos</div></div>
+   <div class="kpi"><div class="l">Previsión ponderada</div><div class="v">${eur(ponderado)}</div><div>importe × probabilidad</div></div>
+   <div class="kpi"><div class="l">Ganado</div><div class="v" style="color:var(--ok)">${eur(ganado)}</div><div>${E.filter(c => c.etapa === 'Ganado').length} presupuesto(s) firmados</div></div>
+  </div>
+  <div class="scroll"><div class="kanban">${ETAPAS.map(et => { const cs = E.filter(c => c.etapa === et); return `<section class="col"><header><b>${esc(et)}</b><span>${cs.length} · ${eur(cs.reduce((s, c) => s + (c.importe || 0), 0))}</span></header>
+    ${cs.map(c => `<a class="kcard ${et === 'Ganado' ? 'win' : ''}" href="${esc(link(c))}" target="_blank" rel="noopener"><b>${esc(c.cliente)}</b><span>${esc(c.tipo)} ${esc(c.id)}</span>${c.importe ? `<span class="num">${eur(c.importe)}${c.probabilidad != null ? ` · ${esc(c.probabilidad)} %` : ''}</span>` : ''}${c.origen_lead ? `<span class="tag">${esc(c.origen_lead)}</span>` : ''}</a>`).join('') || '<p class="vacio">Sin registros</p>'}</section>`; }).join('')}</div></div>
+  <h3 style="margin-top:26px">Origen de los leads</h3>
+  <div class="origenes">${Object.entries(origenes).sort((a, b) => b[1] - a[1]).map(([o, n]) => `<div class="orow"><span>${esc(o)}</span><div class="obar"><i style="width:${n / maxO * 100}%"></i></div><b class="num">${n}</b></div>`).join('') || '<p>Sin datos.</p>'}</div>
+  <p class="lead" style="margin-top:14px">Clic en una tarjeta para abrirla en ERPNext. Se actualiza cada 15 minutos.</p>`;
+}
+
 // ---------- Presupuestos ----------
 function totales(lineas) { const base = lineas.reduce((s, l) => s + l.importe, 0); return { base, iva: base * IVA, total: base * (1 + IVA) }; }
 function mensajePre(p) { const t = totales(p.lineas); return `Hola, le enviamos el presupuesto ${p.id} (versión ${p.version}) de TECNI-VALLÈS por ${eur(t.total)} IVA incluido. Puede revisarlo y firmarlo en el enlace adjunto. Gracias.`; }
@@ -197,7 +224,7 @@ function vMedusa() {
 }
 
 // ---------- Router y eventos ----------
-const VISTAS = { catalogo: vCatalogo, presupuestos: vPresupuestos, produccion: vProduccion, entregas: vEntregas, montaje: vMontaje, panel: vPanel, medusa: vMedusa };
+const VISTAS = { catalogo: vCatalogo, leads: vLeads, presupuestos: vPresupuestos, produccion: vProduccion, entregas: vEntregas, montaje: vMontaje, panel: vPanel, medusa: vMedusa };
 const main = document.getElementById('vista');
 const chartObs = new ResizeObserver(() => drawChart());
 function render() {

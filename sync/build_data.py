@@ -82,6 +82,26 @@ def construir():
                          "inicio": t["exp_start_date"][:10], "fin": t["exp_end_date"][:10],
                          "estado": "Planificada" if t["status"] == "Open" else t["status"], "origen": "erpnext"})
 
+    # Embudo comercial: leads, oportunidades y presupuestos de ERPNext
+    ESTADO_LEAD = {"Lead": "Nuevo lead", "Open": "Contactado", "Replied": "Contactado", "Interested": "Contactado"}
+    embudo = []
+    for l in erp.get("leads", []):
+        if l["status"] in ESTADO_LEAD:
+            embudo.append({"id": l["name"], "tipo": "Lead", "cliente": l.get("company_name") or l["lead_name"],
+                           "contacto": l["lead_name"], "etapa": ESTADO_LEAD[l["status"]], "importe": 0,
+                           "origen_lead": l.get("utm_source"), "fecha": (l.get("creation") or "")[:10], "origen": "erpnext"})
+    for o in erp.get("opportunities", []):
+        if o["status"] in ("Open", "Replied", "Quotation"):
+            embudo.append({"id": o["name"], "tipo": "Oportunidad", "cliente": o.get("customer_name") or o["party_name"],
+                           "etapa": o.get("sales_stage") or "Contactado", "importe": o.get("opportunity_amount") or 0,
+                           "probabilidad": o.get("probability"), "cierre": o.get("expected_closing"),
+                           "origen_lead": o.get("utm_source"), "fecha": o.get("transaction_date"), "origen": "erpnext"})
+    for q in erp.get("quotations", []):
+        etapa = {"Open": "Presupuesto enviado", "Draft": "Presupuesto enviado", "Ordered": "Ganado", "Lost": "Perdido"}.get(q["status"])
+        if etapa:
+            embudo.append({"id": q["name"], "tipo": "Presupuesto", "cliente": q["party_name"], "etapa": etapa,
+                           "importe": q["net_total"], "fecha": q["transaction_date"], "origen": "erpnext"})
+
     def filtra(lista, campo="cliente"):
         return [x for x in lista if publicable(x[campo])]
 
@@ -95,6 +115,7 @@ def construir():
         "catalogo": cat,
         "clientes": filtra(clientes, "nombre"),
         "presupuestos": filtra(presupuestos),
+        "embudo": filtra(embudo),
         "pedidos": filtra(ops["pedidos"]),
         "produccion": filtra(produccion),
         "entregas": filtra(ops["entregas"]),

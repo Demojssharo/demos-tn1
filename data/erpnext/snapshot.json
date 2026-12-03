@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-12-03T13:05:00+00:00",
+ "fetched_at": "2026-12-03T16:20:00+00:00",
  "source": "https://demo-onlevel.z.frappe.cloud",
  "company": "TECNI-VALLÈS SL",
  "customers": [
@@ -175,5 +175,46 @@
    ]
   }
  ],
- "sales_invoices": []
+ "sales_invoices": [],
+ "leads": [
+  {
+   "name": "CRM-LEAD-2026-00004",
+   "lead_name": "Laura (Demo)",
+   "company_name": "Hotel Sant Cugat (Demo)",
+   "status": "Lead",
+   "utm_source": "Web",
+   "creation": "2026-12-03 16:54:45"
+  },
+  {
+   "name": "CRM-LEAD-2026-00005",
+   "lead_name": "Pere (Demo)",
+   "company_name": "Família Roca (Demo)",
+   "status": "Replied",
+   "utm_source": "WhatsApp",
+   "creation": "2026-12-03 16:54:46"
+  },
+  {
+   "name": "CRM-LEAD-2026-00006",
+   "lead_name": "Marta (Demo)",
+   "company_name": "Clínica Sabadell (Demo)",
+   "status": "Opportunity",
+   "utm_source": "Distribuidor ON LEVEL",
+   "creation": "2026-12-03 16:54:46"
+  }
+ ],
+ "opportunities": [
+  {
+   "name": "CRM-OPP-2026-00003",
+   "party_name": "CRM-LEAD-2026-00006",
+   "customer_name": "Clínica Sabadell (Demo)",
+   "opportunity_from": "Lead",
+   "sales_stage": "Visita técnica",
+   "status": "Open",
+   "opportunity_amount": 27400,
+   "probability": 60,
+   "expected_closing": "2027-01-15",
+   "transaction_date": "2026-12-03",
+   "utm_source": "Distribuidor ON LEVEL"
+  }
+ ]
 }

@@ -3,7 +3,7 @@
  "fuentes": {
   "erpnext": {
    "url": "https://demo-onlevel.z.frappe.cloud",
-   "actualizado": "2026-12-03T13:05:00+00:00",
+   "actualizado": "2026-12-03T16:20:00+00:00",
    "empresa": "TECNI-VALLÈS SL"
   },
   "catalogo": "ejemplo",
@@ -441,6 +441,51 @@
     "factura": null,
     "paso": 3
    }
+  }
+ ],
+ "embudo": [
+  {
+   "id": "CRM-LEAD-2026-00004",
+   "tipo": "Lead",
+   "cliente": "Hotel Sant Cugat (Demo)",
+   "contacto": "Laura (Demo)",
+   "etapa": "Nuevo lead",
+   "importe": 0,
+   "origen_lead": "Web",
+   "fecha": "2026-12-03",
+   "origen": "erpnext"
+  },
+  {
+   "id": "CRM-LEAD-2026-00005",
+   "tipo": "Lead",
+   "cliente": "Família Roca (Demo)",
+   "contacto": "Pere (Demo)",
+   "etapa": "Contactado",
+   "importe": 0,
+   "origen_lead": "WhatsApp",
+   "fecha": "2026-12-03",
+   "origen": "erpnext"
+  },
+  {
+   "id": "CRM-OPP-2026-00003",
+   "tipo": "Oportunidad",
+   "cliente": "Clínica Sabadell (Demo)",
+   "etapa": "Visita técnica",
+   "importe": 27400,
+   "probabilidad": 60,
+   "cierre": "2027-01-15",
+   "origen_lead": "Distribuidor ON LEVEL",
+   "fecha": "2026-12-03",
+   "origen": "erpnext"
+  },
+  {
+   "id": "SAL-QTN-2026-00002",
+   "tipo": "Presupuesto",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "etapa": "Ganado",
+   "importe": 25700,
+   "fecha": "2026-12-01",
+   "origen": "erpnext"
   }
  ],
  "pedidos": [

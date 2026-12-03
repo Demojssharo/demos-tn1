@@ -66,6 +66,11 @@ def main():
         pe["justificante_bancario"] = bool(pe.get("justificante_bancario"))  # no se publica el archivo, solo si existe
         pe["references"] = [{k: r.get(k) for k in ("reference_doctype", "reference_name", "allocated_amount")} for r in d.get("references", [])]
         cobros.append(pe)
+    leads = lista("Lead", ["name", "lead_name", "company_name", "status", "utm_source", "creation"],
+                  [["company", "=", EMPRESA]], "creation desc", 500)
+    oportunidades = lista("Opportunity", ["name", "party_name", "customer_name", "opportunity_from", "sales_stage", "status",
+                                          "opportunity_amount", "probability", "expected_closing", "transaction_date", "utm_source"],
+                          [["company", "=", EMPRESA]], "transaction_date desc", 500)
     facturas = lista("Sales Invoice", ["name", "customer", "grand_total", "outstanding_amount", "docstatus", "status", "posting_date"],
                      [["company", "=", EMPRESA], ["docstatus", "<", 2]], "posting_date desc", 500)
     clientes = {q["party_name"] for q in presupuestos} | {p["customer"] for p in proyectos if p.get("customer")}
@@ -81,6 +86,8 @@ def main():
         "sales_orders": pedidos,
         "payments": cobros,
         "sales_invoices": facturas,
+        "leads": leads,
+        "opportunities": oportunidades,
     }
     (RAIZ / "data/erpnext/snapshot.json").write_text(json.dumps(snap, ensure_ascii=False, indent=1, default=str))
     print(f"ERPNext: {len(presupuestos)} presupuestos, {len(proyectos)} proyectos, {len(tareas)} tareas")
