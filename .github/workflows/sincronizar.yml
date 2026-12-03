@@ -31,6 +31,7 @@ jobs:
       ERPNEXT_API_SECRET: ${{ secrets.ERPNEXT_API_SECRET }}
       MEDUSA_URL: ${{ secrets.MEDUSA_URL }}
       MEDUSA_API_KEY: ${{ secrets.MEDUSA_API_KEY }}
+      MEDUSA_ADMIN_URL: ${{ vars.MEDUSA_ADMIN_URL }}
       PUBLICAR_DATOS_REALES: "false"
     steps:
       - uses: actions/checkout@v4

@@ -68,6 +68,7 @@ def construir():
         "fuentes": {
             "erpnext": {"url": erp.get("source"), "actualizado": erp.get("fetched_at"), "empresa": erp.get("company")},
             "catalogo": "medusa" if medusa else "ejemplo",
+            "medusa": {"url": os.getenv("MEDUSA_ADMIN_URL") or None},
         },
         "catalogo": cat,
         "clientes": filtra(clientes, "nombre"),

@@ -6,7 +6,10 @@
    "actualizado": "2026-12-03T11:35:29.027Z",
    "empresa": "TECNI-VALLÈS SL"
   },
-  "catalogo": "ejemplo"
+  "catalogo": "ejemplo",
+  "medusa": {
+   "url": null
+  }
  },
  "catalogo": {
   "familias": [

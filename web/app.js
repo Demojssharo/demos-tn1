@@ -165,8 +165,19 @@ function drawChart() {
   s.innerHTML = g;
 }
 
+// ---------- Medusa ----------
+function vMedusa() {
+  const m = D.fuentes.medusa || {};
+  return `<h2>Medusa</h2><p class="lead">Catálogo y tienda online. ${m.url ? 'Instancia conectada.' : 'Todavía no hay instancia de Medusa conectada: el catálogo de la demo usa datos de ejemplo.'}</p>
+  ${m.url ? `<p><a class="btn red" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir el panel de Medusa ↗</a></p>` : `<div class="box"><h3>Para conectarla</h3><ol>
+   <li>Crear la instancia de Medusa (Medusa Cloud o servidor propio).</li>
+   <li>En GitHub, añadir los secretos <b>MEDUSA_URL</b> y <b>MEDUSA_API_KEY</b> (clave secreta de administración).</li>
+   <li>Añadir la variable <b>MEDUSA_ADMIN_URL</b> con la dirección del panel; este acceso pasará a abrirlo directamente.</li>
+   <li>Lanzar «Sincronizar y publicar»: el catálogo se leerá de Medusa cada noche y los precios de ERPNext se enviarán cada hora.</li></ol></div>`}`;
+}
+
 // ---------- Router y eventos ----------
-const VISTAS = { catalogo: vCatalogo, presupuestos: vPresupuestos, produccion: vProduccion, entregas: vEntregas, montaje: vMontaje, panel: vPanel };
+const VISTAS = { catalogo: vCatalogo, presupuestos: vPresupuestos, produccion: vProduccion, entregas: vEntregas, montaje: vMontaje, panel: vPanel, medusa: vMedusa };
 const main = document.getElementById('vista');
 const chartObs = new ResizeObserver(() => drawChart());
 function render() {
@@ -195,6 +206,9 @@ window.addEventListener('hashchange', render);
 
 function fuentes() {
   const e = D.fuentes.erpnext, act = e.actualizado ? new Date(e.actualizado).toLocaleString('es-ES', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : '—';
+  if (e.url) document.getElementById('link-erp').href = e.url.replace(/\/$/, '') + '/desk';
+  const mu = D.fuentes.medusa?.url, lm = document.getElementById('link-medusa');
+  if (mu) { lm.href = mu; lm.target = '_blank'; lm.rel = 'noopener'; lm.textContent = 'Medusa ↗'; lm.removeAttribute('data-v'); }
   document.getElementById('fuentes').innerHTML = `<span class="pill"><span class="dot"></span>ERPNext · ${esc(e.empresa || '')} · ${esc(act)}</span><span class="pill"><span class="dot ${D.fuentes.catalogo === 'medusa' ? '' : 'warn'}"></span>Catálogo: ${D.fuentes.catalogo === 'medusa' ? 'Medusa' : 'ejemplo, Medusa pendiente'}</span>`;
 }
 async function start() {
