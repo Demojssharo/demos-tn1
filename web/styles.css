@@ -32,6 +32,7 @@ p{margin:.3em 0}
 button,.btn{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 button:hover,.btn:hover{background:var(--soft)}
 button.on{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.4;cursor:not-allowed}
 button.red{background:var(--red);border-color:var(--red);color:#fff}
 select,input{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink)}
 .grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
@@ -82,6 +83,16 @@ th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(
 .fig{position:relative;min-height:300px;margin-top:20px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{font-family:Archivo,Arial,sans-serif;font-size:13px;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.pasos{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:8px;counter-reset:n}
+.pasos li{counter-increment:n;position:relative;padding:8px 10px 8px 44px;border-left:3px solid var(--rule)}
+.pasos li::before{content:counter(n);position:absolute;left:10px;top:8px;width:24px;height:24px;border-radius:50%;border:2px solid var(--rule);display:grid;place-items:center;font-size:13px;font-weight:700}
+.pasos li.hecho{border-color:var(--ok)}
+.pasos li.hecho::before{content:"✓";background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.pasos li.ahora{border-color:var(--red);background:var(--redsoft)}
+.pasos li.ahora::before{border-color:var(--red);color:var(--red)}
+.pasos span{color:var(--mute);font-size:14px}
+.meter{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;margin-top:12px}
+.meter span{display:block;height:100%;background:var(--ok)}
 .foot{color:var(--mute);font-size:13px;border-top:1px solid var(--rule)}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;font-size:14px;z-index:10}
 @media(max-width:800px){.split{grid-template-columns:minmax(0,1fr)}}

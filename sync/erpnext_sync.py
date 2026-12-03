@@ -51,6 +51,23 @@ def main():
                                   "status", "percent_complete"], [["company", "=", EMPRESA]])
     tareas = lista("Task", ["name", "subject", "project", "exp_start_date", "exp_end_date", "status", "progress"],
                    [["project", "in", [p["name"] for p in proyectos] or ["-"]]], "exp_start_date asc")
+    pedidos = []
+    for so in lista("Sales Order", ["name", "customer", "transaction_date", "grand_total", "advance_paid", "per_billed", "status"],
+                    [["company", "=", EMPRESA], ["docstatus", "=", 1]], "transaction_date desc", 200):
+        d = doc("Sales Order", so["name"])
+        so["quotation"] = (d["items"] or [{}])[0].get("prevdoc_docname")
+        so["payment_schedule"] = [{k: p.get(k) for k in ("payment_term", "description", "invoice_portion", "payment_amount", "due_date")}
+                                  for p in d.get("payment_schedule", [])]
+        pedidos.append(so)
+    cobros = []
+    for pe in lista("Payment Entry", ["name", "party", "paid_amount", "docstatus", "posting_date", "mode_of_payment", "justificante_bancario"],
+                    [["company", "=", EMPRESA], ["payment_type", "=", "Receive"], ["docstatus", "<", 2]], "posting_date desc", 500):
+        d = doc("Payment Entry", pe["name"])
+        pe["justificante_bancario"] = bool(pe.get("justificante_bancario"))  # no se publica el archivo, solo si existe
+        pe["references"] = [{k: r.get(k) for k in ("reference_doctype", "reference_name", "allocated_amount")} for r in d.get("references", [])]
+        cobros.append(pe)
+    facturas = lista("Sales Invoice", ["name", "customer", "grand_total", "outstanding_amount", "docstatus", "status", "posting_date"],
+                     [["company", "=", EMPRESA], ["docstatus", "<", 2]], "posting_date desc", 500)
     clientes = {q["party_name"] for q in presupuestos} | {p["customer"] for p in proyectos if p.get("customer")}
     snap = {
         "fetched_at": datetime.now(timezone.utc).isoformat(),
@@ -61,6 +78,9 @@ def main():
         "quotations": presupuestos,
         "projects": proyectos,
         "tasks": tareas,
+        "sales_orders": pedidos,
+        "payments": cobros,
+        "sales_invoices": facturas,
     }
     (RAIZ / "data/erpnext/snapshot.json").write_text(json.dumps(snap, ensure_ascii=False, indent=1, default=str))
     print(f"ERPNext: {len(presupuestos)} presupuestos, {len(proyectos)} proyectos, {len(tareas)} tareas")

@@ -3,7 +3,7 @@
  "fuentes": {
   "erpnext": {
    "url": "https://demo-onlevel.z.frappe.cloud",
-   "actualizado": "2026-12-03T11:35:29.027Z",
+   "actualizado": "2026-12-03T13:05:00+00:00",
    "empresa": "TECNI-VALLÈS SL"
   },
   "catalogo": "ejemplo",
@@ -402,10 +402,45 @@
    ],
    "base": 25700,
    "total": 31097,
-   "estado": "Borrador",
+   "estado": "Firmado · proforma enviada",
    "canal": null,
    "recordatorios": [],
-   "origen": "erpnext"
+   "origen": "erpnext",
+   "flujo": {
+    "pedido": "SAL-ORD-2026-00005",
+    "total": 31097,
+    "plazos": [
+     {
+      "payment_term": "Anticipo a la firma 50%",
+      "description": "Anticipo del 50% a la aceptación del presupuesto (Bizum o transferencia)",
+      "invoice_portion": 50,
+      "payment_amount": 15548.5,
+      "due_date": "2026-12-03"
+     },
+     {
+      "payment_term": "Entrega del material 40%",
+      "description": "40% a la entrega del material en obra",
+      "invoice_portion": 40,
+      "payment_amount": 12438.8,
+      "due_date": "2027-02-08"
+     },
+     {
+      "payment_term": "Revisión de la instalación 10%",
+      "description": "10% tras la revisión de la instalación",
+      "invoice_portion": 10,
+      "payment_amount": 3109.7,
+      "due_date": "2027-02-26"
+     }
+    ],
+    "cobrado": 0,
+    "cobro_pendiente": {
+     "id": "ACC-PAY-2026-00007",
+     "importe": 15548.5,
+     "justificante": false
+    },
+    "factura": null,
+    "paso": 3
+   }
   }
  ],
  "pedidos": [

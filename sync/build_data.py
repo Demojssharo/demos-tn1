@@ -46,6 +46,28 @@ def construir():
             "canal": None, "recordatorios": [], "origen": "erpnext",
         })
 
+    # Flujo de cobro: presupuesto -> pedido (proforma) -> anticipo 50 % -> factura total
+    for pr in presupuestos:
+        if pr.get("origen") != "erpnext":
+            continue
+        so = next((s for s in erp.get("sales_orders", []) if s.get("quotation") == pr["id"]), None)
+        if not so:
+            continue
+        cobros = [p for p in erp.get("payments", []) if any(r["reference_name"] == so["name"] for r in p.get("references", []))]
+        fact = next((f for f in erp.get("sales_invoices", []) if f["customer"] == so["customer"]), None)
+        anticipo_ok = any(p["docstatus"] == 1 for p in cobros)
+        pendiente = next((p for p in cobros if p["docstatus"] == 0), None)
+        pr["flujo"] = {
+            "pedido": so["name"], "total": so["grand_total"], "plazos": so["payment_schedule"],
+            "cobrado": sum(p["paid_amount"] for p in cobros if p["docstatus"] == 1),
+            "cobro_pendiente": pendiente and {"id": pendiente["name"], "importe": pendiente["paid_amount"],
+                                              "justificante": pendiente["justificante_bancario"]},
+            "factura": fact and {"id": fact["name"], "estado": "Emitida" if fact["docstatus"] == 1 else "Borrador",
+                                 "pendiente": fact.get("outstanding_amount")},
+            "paso": 5 if fact else 4 if anticipo_ok else 3,
+        }
+        pr["estado"] = "Facturado" if fact else "Anticipo cobrado" if anticipo_ok else "Firmado · proforma enviada"
+
     produccion = list(ops["produccion"])
     for pr in erp.get("projects", []):
         fases = [{"fase": t["subject"], "inicio": t["exp_start_date"][:10], "fin": t["exp_end_date"][:10]}

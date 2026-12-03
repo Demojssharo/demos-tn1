@@ -1,29 +1,179 @@
 {
-  "fetched_at": "2026-12-03T11:35:29.027Z",
-  "source": "https://demo-onlevel.z.frappe.cloud",
-  "company": "TECNI-VALLÈS SL",
-  "customers": [
-    {"name": "Família Puig (Demo)", "customer_type": "Individual", "customer_group": "Individual", "territory": "Spain"},
-    {"name": "Residencia Can Trias (Demo)", "customer_type": "Company", "customer_group": "Commercial", "territory": "Spain"},
-    {"name": "Comunidad de Propietarios Rambla 12 (Demo)", "customer_type": "Company", "customer_group": "Commercial", "territory": "Spain"}
-  ],
-  "items": [
-    {"item_code": "TV-REP", "item_name": "Reparación y asistencia técnica (hora)", "description": "Hora de técnico para reparaciones y asistencias.", "item_group": "Services", "stock_uom": "Nos"},
-    {"item_code": "TV-MANT", "item_name": "Contrato de mantenimiento anual", "description": "Mantenimiento preventivo anual con visitas periódicas.", "item_group": "Services", "stock_uom": "Nos"},
-    {"item_code": "TV-INST", "item_name": "Instalación de ascensor unifamiliar", "description": "Suministro e instalación completa de ascensor unifamiliar, incluida puesta en marcha.", "item_group": "Services", "stock_uom": "Nos"}
-  ],
-  "quotations": [
-    {"name": "SAL-QTN-2026-00002", "party_name": "Comunidad de Propietarios Rambla 12 (Demo)", "transaction_date": "2026-12-01", "valid_till": "2026-12-31", "status": "Draft", "docstatus": 0, "net_total": 25700, "grand_total": 31097,
-     "items": [{"item_code": "TV-INST", "item_name": "Instalación de ascensor unifamiliar", "qty": 1, "rate": 24500, "amount": 24500},
-               {"item_code": "TV-MANT", "item_name": "Contrato de mantenimiento anual", "qty": 1, "rate": 1200, "amount": 1200}]}
-  ],
-  "projects": [
-    {"name": "PROJ-0003", "project_name": "Instalación ascensor Rambla 12 (Demo)", "customer": "Comunidad de Propietarios Rambla 12 (Demo)", "expected_start_date": "2027-01-11", "expected_end_date": "2027-02-26", "status": "Open", "percent_complete": 0}
-  ],
-  "tasks": [
-    {"name": "TASK-2026-00024", "subject": "Visita técnica y replanteo", "project": "PROJ-0003", "exp_start_date": "2027-01-11", "exp_end_date": "2027-01-15", "status": "Open", "progress": 0},
-    {"name": "TASK-2026-00025", "subject": "Obra civil y preparación del hueco", "project": "PROJ-0003", "exp_start_date": "2027-01-18", "exp_end_date": "2027-02-05", "status": "Open", "progress": 0},
-    {"name": "TASK-2026-00026", "subject": "Montaje del ascensor", "project": "PROJ-0003", "exp_start_date": "2027-02-08", "exp_end_date": "2027-02-19", "status": "Open", "progress": 0},
-    {"name": "TASK-2026-00027", "subject": "Puesta en marcha e inspección", "project": "PROJ-0003", "exp_start_date": "2027-02-22", "exp_end_date": "2027-02-26", "status": "Open", "progress": 0}
-  ]
+ "fetched_at": "2026-12-03T13:05:00+00:00",
+ "source": "https://demo-onlevel.z.frappe.cloud",
+ "company": "TECNI-VALLÈS SL",
+ "customers": [
+  {
+   "name": "Família Puig (Demo)",
+   "customer_type": "Individual",
+   "customer_group": "Individual",
+   "territory": "Spain"
+  },
+  {
+   "name": "Residencia Can Trias (Demo)",
+   "customer_type": "Company",
+   "customer_group": "Commercial",
+   "territory": "Spain"
+  },
+  {
+   "name": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "customer_type": "Company",
+   "customer_group": "Commercial",
+   "territory": "Spain"
+  }
+ ],
+ "items": [
+  {
+   "item_code": "TV-REP",
+   "item_name": "Reparación y asistencia técnica (hora)",
+   "description": "Hora de técnico para reparaciones y asistencias.",
+   "item_group": "Services",
+   "stock_uom": "Nos"
+  },
+  {
+   "item_code": "TV-MANT",
+   "item_name": "Contrato de mantenimiento anual",
+   "description": "Mantenimiento preventivo anual con visitas periódicas.",
+   "item_group": "Services",
+   "stock_uom": "Nos"
+  },
+  {
+   "item_code": "TV-INST",
+   "item_name": "Instalación de ascensor unifamiliar",
+   "description": "Suministro e instalación completa de ascensor unifamiliar, incluida puesta en marcha.",
+   "item_group": "Services",
+   "stock_uom": "Nos"
+  }
+ ],
+ "quotations": [
+  {
+   "name": "SAL-QTN-2026-00002",
+   "party_name": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "transaction_date": "2026-12-01",
+   "valid_till": "2026-12-31",
+   "status": "Ordered",
+   "docstatus": 1,
+   "net_total": 25700,
+   "grand_total": 31097,
+   "items": [
+    {
+     "item_code": "TV-INST",
+     "item_name": "Instalación de ascensor unifamiliar",
+     "qty": 1,
+     "rate": 24500,
+     "amount": 24500
+    },
+    {
+     "item_code": "TV-MANT",
+     "item_name": "Contrato de mantenimiento anual",
+     "qty": 1,
+     "rate": 1200,
+     "amount": 1200
+    }
+   ]
+  }
+ ],
+ "projects": [
+  {
+   "name": "PROJ-0003",
+   "project_name": "Instalación ascensor Rambla 12 (Demo)",
+   "customer": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "expected_start_date": "2027-01-11",
+   "expected_end_date": "2027-02-26",
+   "status": "Open",
+   "percent_complete": 0
+  }
+ ],
+ "tasks": [
+  {
+   "name": "TASK-2026-00024",
+   "subject": "Visita técnica y replanteo",
+   "project": "PROJ-0003",
+   "exp_start_date": "2027-01-11",
+   "exp_end_date": "2027-01-15",
+   "status": "Open",
+   "progress": 0
+  },
+  {
+   "name": "TASK-2026-00025",
+   "subject": "Obra civil y preparación del hueco",
+   "project": "PROJ-0003",
+   "exp_start_date": "2027-01-18",
+   "exp_end_date": "2027-02-05",
+   "status": "Open",
+   "progress": 0
+  },
+  {
+   "name": "TASK-2026-00026",
+   "subject": "Montaje del ascensor",
+   "project": "PROJ-0003",
+   "exp_start_date": "2027-02-08",
+   "exp_end_date": "2027-02-19",
+   "status": "Open",
+   "progress": 0
+  },
+  {
+   "name": "TASK-2026-00027",
+   "subject": "Puesta en marcha e inspección",
+   "project": "PROJ-0003",
+   "exp_start_date": "2027-02-22",
+   "exp_end_date": "2027-02-26",
+   "status": "Open",
+   "progress": 0
+  }
+ ],
+ "sales_orders": [
+  {
+   "name": "SAL-ORD-2026-00005",
+   "customer": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "transaction_date": "2026-12-03",
+   "grand_total": 31097,
+   "advance_paid": 0,
+   "per_billed": 0,
+   "status": "To Deliver and Bill",
+   "quotation": "SAL-QTN-2026-00002",
+   "payment_schedule": [
+    {
+     "payment_term": "Anticipo a la firma 50%",
+     "description": "Anticipo del 50% a la aceptación del presupuesto (Bizum o transferencia)",
+     "invoice_portion": 50,
+     "payment_amount": 15548.5,
+     "due_date": "2026-12-03"
+    },
+    {
+     "payment_term": "Entrega del material 40%",
+     "description": "40% a la entrega del material en obra",
+     "invoice_portion": 40,
+     "payment_amount": 12438.8,
+     "due_date": "2027-02-08"
+    },
+    {
+     "payment_term": "Revisión de la instalación 10%",
+     "description": "10% tras la revisión de la instalación",
+     "invoice_portion": 10,
+     "payment_amount": 3109.7,
+     "due_date": "2027-02-26"
+    }
+   ]
+  }
+ ],
+ "payments": [
+  {
+   "name": "ACC-PAY-2026-00007",
+   "party": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "paid_amount": 15548.5,
+   "docstatus": 0,
+   "posting_date": "2026-12-03",
+   "mode_of_payment": "Transferencia bancaria",
+   "justificante_bancario": false,
+   "references": [
+    {
+     "reference_doctype": "Sales Order",
+     "reference_name": "SAL-ORD-2026-00005",
+     "allocated_amount": 15548.5
+    }
+   ]
+  }
+ ],
+ "sales_invoices": []
 }

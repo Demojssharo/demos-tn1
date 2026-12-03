@@ -53,7 +53,7 @@ function vPresupuestos() {
     <div class="bar"><label for="nuevo-cli">Cliente</label><select id="nuevo-cli">${D.clientes.map(c => `<option>${esc(c.nombre)}</option>`).join('')}</select><button class="red" id="crear">Crear como versión nueva</button></div>
     <p class="lead">En producción se guardaría en ERPNext como presupuesto en borrador.</p></div>` : '';
   const t = p ? totales(p.lineas) : null;
-  const estado = p?.estado === 'Firmado' ? '<span class="tag" style="border-color:var(--ok)">Firmado</span>' : `<span class="tag red">${esc(p?.estado)}</span>`;
+  const estado = /Firmado|Anticipo|Facturado/.test(p?.estado || '') ? `<span class="tag" style="border-color:var(--ok)">${esc(p.estado)}</span>` : `<span class="tag red">${esc(p?.estado)}</span>`;
   return `<h2>Presupuestos</h2><p class="lead">Por cliente, con varias versiones. Se guardan en ERPNext, se envían por email y WhatsApp, se firman online y generan recordatorios a los 3, 7 y 14 días.</p>${nuevo}
   <div class="split"><div class="list" role="list">${clientes.map(c => { const ps = pres.filter(x => x.cliente === c); return `<button class="row ${c===st.cli?'sel':''}" data-cli="${esc(c)}"><span>${esc(c)}<br><small>${ps.length} presupuesto(s) · ${esc(ps[0].estado)}</small></span><span class="num">${eur(ps.reduce((s,x)=>s+x.base,0))}</span></button>`; }).join('')}</div>
   <div>${p ? `<div class="bar">${delCli.map(x => `<button data-pre="${esc(x.id)}" class="${x.id===p.id?'on':''}">Presupuesto ${x.version}</button>`).join('')}</div>
@@ -61,8 +61,28 @@ function vPresupuestos() {
     <h3 style="margin:8px 0">${esc(p.cliente)}</h3>
     <table class="stack"><thead><tr><th>Concepto</th><th class="num">Cant.</th><th class="num">Importe</th></tr></thead><tbody>${p.lineas.map(l => `<tr><td data-l="Concepto">${esc(l.producto)}</td><td class="num" data-l="Cant.">${esc(l.cantidad)}</td><td class="num" data-l="Importe">${eur(l.importe)}</td></tr>`).join('')}
     <tr><td>Base imponible</td><td></td><td class="num">${eur(t.base)}</td></tr><tr><td>IVA 21 %</td><td></td><td class="num">${eur(t.iva)}</td></tr><tr><td><b>Total</b></td><td></td><td class="num"><b>${eur(t.total)}</b></td></tr></tbody></table>
-    <div class="bar"><a class="btn" href="mailto:?subject=${encodeURIComponent('Presupuesto ' + p.id + ' TECNI-VALLÈS')}&body=${encodeURIComponent(mensajePre(p))}">Enviar por email</a><a class="btn" href="https://wa.me/?text=${encodeURIComponent(mensajePre(p))}">Enviar por WhatsApp</a><button data-copy="pre">Copiar mensaje</button><button data-firmar="${esc(p.id)}" ${p.estado==='Firmado'?'disabled':''}>Marcar como firmado</button></div>
-    <p><b>Canal:</b> ${esc(p.canal || 'sin enviar')} · <b>Recordatorios:</b> ${p.recordatorios.length ? p.recordatorios.map(r => fmt(r)).join(', ') : 'ninguno programado'}</p></div>` : '<p>Sin presupuestos.</p>'}</div></div>`;
+    <div class="bar"><a class="btn" href="mailto:?subject=${encodeURIComponent('Presupuesto ' + p.id + ' TECNI-VALLÈS')}&body=${encodeURIComponent(mensajePre(p))}">Enviar por email</a><a class="btn" href="https://wa.me/?text=${encodeURIComponent(mensajePre(p))}">Enviar por WhatsApp</a><button data-copy="pre">Copiar mensaje</button><button data-firmar="${esc(p.id)}" ${p.estado!=='Enviado' && p.estado!=='Pendiente de enviar' && p.estado!=='Borrador' ? 'disabled' : ''}>Marcar como firmado</button></div>
+    <p><b>Canal:</b> ${esc(p.canal || 'sin enviar')} · <b>Recordatorios:</b> ${p.recordatorios.length ? p.recordatorios.map(r => fmt(r)).join(', ') : 'ninguno programado'}</p></div>${p.flujo ? vFlujo(p.flujo) : ''}` : '<p>Sin presupuestos.</p>'}</div></div>`;
+}
+
+function vFlujo(f) {
+  const erp = (D.fuentes.erpnext.url || '').replace(/\/$/, '');
+  const link = (ruta, txt) => erp ? `<a href="${esc(erp + ruta)}" target="_blank" rel="noopener">${esc(txt)} ↗</a>` : esc(txt);
+  const pasos = [
+    ['Presupuesto firmado', 'Validado en ERPNext y convertido en pedido de venta.'],
+    ['Factura proforma enviada', `Sin efecto fiscal. Pide el 50 % por Bizum o transferencia. ${link('/printview?doctype=Sales%20Order&name=' + encodeURIComponent(f.pedido) + '&format=' + encodeURIComponent('Factura proforma TECNI-VALLÈS'), 'Ver proforma ' + f.pedido)}`],
+    ['Anticipo del 50 % cobrado', f.paso >= 4 ? `Cobrado: ${eur(f.cobrado)}.` : f.cobro_pendiente ? `Cobro ${link('/desk/payment-entry/' + encodeURIComponent(f.cobro_pendiente.id), f.cobro_pendiente.id)} preparado por ${eur(f.cobro_pendiente.importe)}: ${f.cobro_pendiente.justificante ? 'justificante subido, falta validar.' : 'falta subir el pantallazo del banco y validar.'}` : 'Pendiente de registrar el cobro con su justificante bancario.'],
+    ['Factura total emitida', f.factura ? `${link('/desk/sales-invoice/' + encodeURIComponent(f.factura.id), f.factura.id)} (${esc(f.factura.estado)}), con el anticipo descontado.` : 'Se crea al validar el anticipo: total con el 50 % cobrado y el 40 % y 10 % pendientes.']
+  ];
+  const cobrado = f.cobrado;
+  let acum = 0;
+  return `<div class="box" style="margin-top:16px"><h3>Cobro y facturación</h3>
+  <ol class="pasos">${pasos.map(([t, d], i) => `<li class="${i + 1 < f.paso ? 'hecho' : i + 1 === f.paso ? 'ahora' : ''}"><b>${esc(t)}</b><br><span>${d}</span></li>`).join('')}</ol>
+  <table class="stack"><thead><tr><th>Plazo</th><th class="num">%</th><th class="num">Importe</th><th>Vence</th><th>Estado</th></tr></thead><tbody>
+  ${f.plazos.map(pl => { acum += pl.payment_amount; const ok = cobrado >= acum - 0.01; return `<tr><td data-l="Plazo">${esc(pl.description || pl.payment_term)}</td><td class="num" data-l="%">${esc(pl.invoice_portion)} %</td><td class="num" data-l="Importe">${eur(pl.payment_amount)}</td><td data-l="Vence" style="white-space:nowrap">${fmt(pl.due_date)}</td><td data-l="Estado">${ok ? '<span class="tag" style="border-color:var(--ok)">Cobrado</span>' : '<span class="tag">Pendiente</span>'}</td></tr>`; }).join('')}
+  </tbody></table>
+  <div class="meter" aria-label="Cobrado ${Math.round(cobrado / f.total * 100)} %"><span style="width:${Math.min(100, cobrado / f.total * 100)}%"></span></div>
+  <p class="lead" style="margin:6px 0 0">Cobrado ${eur(cobrado)} de ${eur(f.total)}.</p></div>`;
 }
 
 // ---------- Gantt de producción ----------
