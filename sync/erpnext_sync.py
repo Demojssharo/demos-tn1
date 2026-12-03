@@ -15,10 +15,28 @@ from pathlib import Path
 import requests
 
 RAIZ = Path(__file__).resolve().parent.parent
-URL = os.environ.get("ERPNEXT_URL", "").rstrip("/")
+URL = os.environ.get("ERPNEXT_URL", "").strip().rstrip("/")
+for _sufijo in ("/desk", "/app"):
+    if URL.endswith(_sufijo):
+        URL = URL[: -len(_sufijo)]
+CLAVE = os.environ.get("ERPNEXT_API_KEY", "").strip()
+SECRETO = os.environ.get("ERPNEXT_API_SECRET", "").strip()
 EMPRESA = os.environ.get("ERPNEXT_COMPANY", "TECNI-VALLÈS SL")
 S = requests.Session()
-S.headers["Authorization"] = f"token {os.environ.get('ERPNEXT_API_KEY', '')}:{os.environ.get('ERPNEXT_API_SECRET', '')}"
+S.headers["Authorization"] = f"token {CLAVE}:{SECRETO}"
+
+
+def comprobar_acceso():
+    """Falla con un mensaje claro (sin mostrar las claves) si ERPNext rechaza la clave."""
+    r = S.get(f"{URL}/api/method/frappe.auth.get_logged_user", timeout=30)
+    if r.status_code == 401 or r.status_code == 403:
+        sys.exit(
+            f"ERPNext rechaza la clave ({r.status_code}). Revisa que ERPNEXT_API_KEY y ERPNEXT_API_SECRET "
+            f"sean la pareja generada en la misma pulsación de 'Generar claves' (longitudes: clave {len(CLAVE)}, "
+            f"secreto {len(SECRETO)}; ambas suelen ser 15) y que el usuario esté habilitado."
+        )
+    r.raise_for_status()
+    print("Conectado a ERPNext como", r.json().get("message"))
 
 
 def lista(doctype, campos, filtros=None, orden=None, limite=500):
@@ -41,6 +59,7 @@ def doc(doctype, nombre):
 def main():
     if not URL:
         sys.exit("Falta ERPNEXT_URL: no se sincroniza (se mantiene el snapshot actual).")
+    comprobar_acceso()
     presupuestos = []
     for q in lista("Quotation", ["name", "party_name", "transaction_date", "valid_till", "status", "docstatus",
                                  "net_total", "grand_total"], [["company", "=", EMPRESA]], "transaction_date desc", 200):
