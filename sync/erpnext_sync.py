@@ -33,7 +33,8 @@ def comprobar_acceso():
         sys.exit(
             f"ERPNext rechaza la clave ({r.status_code}). Revisa que ERPNEXT_API_KEY y ERPNEXT_API_SECRET "
             f"sean la pareja generada en la misma pulsación de 'Generar claves' (longitudes: clave {len(CLAVE)}, "
-            f"secreto {len(SECRETO)}; ambas suelen ser 15) y que el usuario esté habilitado."
+            f"secreto {len(SECRETO)}; ambas suelen ser 15) y que el usuario esté habilitado. Huella de la clave: "
+            f"{__import__('hashlib').sha256(CLAVE.encode()).hexdigest()[:8]}"
         )
     r.raise_for_status()
     print("Conectado a ERPNext como", r.json().get("message"))
