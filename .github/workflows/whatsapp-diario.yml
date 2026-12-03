@@ -1,0 +1,20 @@
+# Resumen diario por WhatsApp a las 7:30 de Madrid (6:30 UTC en invierno; en verano cambiar a 5:30).
+name: WhatsApp diario
+on:
+  schedule:
+    - cron: "30 6 * * 1-6"
+  workflow_dispatch:
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    env:
+      WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+      WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
+      WHATSAPP_DESTINOS: ${{ secrets.WHATSAPP_DESTINOS }}
+      WHATSAPP_PLANTILLA: ${{ secrets.WHATSAPP_PLANTILLA }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python sync/whatsapp_diario.py

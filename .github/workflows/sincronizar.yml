@@ -1,0 +1,68 @@
+# Sincronización ERPNext / Medusa y publicación en GitHub Pages.
+# Frecuencias (UTC; Madrid = UTC+1 en invierno, UTC+2 en verano):
+#   - Operaciones de ERPNext (presupuestos, proyectos, tareas): cada 15 min, de lunes a sábado, 7:00-20:00 Madrid.
+#   - Precios ERPNext -> Medusa: cada hora en punto.
+#   - Catálogo Medusa y conciliación completa: cada noche a las 3:00 Madrid.
+#   - Botón "Run workflow": sincronizar ahora.
+# GitHub puede retrasar las ejecuciones programadas varios minutos en horas punta.
+name: Sincronizar y publicar
+on:
+  schedule:
+    - cron: "*/15 6-19 * * 1-6"
+    - cron: "5 * * * *"
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/**", "sync/**", "data/seed/**"]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: sincronizar
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      ERPNEXT_URL: ${{ secrets.ERPNEXT_URL }}
+      ERPNEXT_API_KEY: ${{ secrets.ERPNEXT_API_KEY }}
+      ERPNEXT_API_SECRET: ${{ secrets.ERPNEXT_API_SECRET }}
+      MEDUSA_URL: ${{ secrets.MEDUSA_URL }}
+      MEDUSA_API_KEY: ${{ secrets.MEDUSA_API_KEY }}
+      PUBLICAR_DATOS_REALES: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - name: Datos de ejemplo
+        run: python sync/seed_demo.py
+      - name: ERPNext (cada 15 min)
+        if: env.ERPNEXT_URL != ''
+        run: python sync/erpnext_sync.py
+      - name: Precios ERPNext -> Medusa (cada hora)
+        if: env.MEDUSA_URL != '' && (github.event.schedule == '5 * * * *' || github.event_name == 'workflow_dispatch')
+        run: python sync/medusa_sync.py precios
+      - name: Catálogo Medusa (cada noche)
+        if: env.MEDUSA_URL != '' && (github.event.schedule == '0 2 * * *' || github.event_name == 'workflow_dispatch')
+        run: python sync/medusa_sync.py catalogo
+      - name: Construir datos y página
+        run: python sync/build_data.py
+      - name: Guardar datos actualizados
+        run: |
+          git config user.name "sincronizador"
+          git config user.email "actions@users.noreply.github.com"
+          git add data web/data
+          git diff --cached --quiet || git commit -m "Sincronización $(date -u +%FT%RZ)" && git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web }
+  publicar:
+    needs: sync
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

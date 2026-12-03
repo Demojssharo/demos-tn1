@@ -1,0 +1,1773 @@
+{
+ "hoy": "2026-12-03",
+ "fuentes": {
+  "erpnext": {
+   "url": "https://demo-onlevel.z.frappe.cloud",
+   "actualizado": "2026-12-03T11:35:29.027Z",
+   "empresa": "TECNI-VALLÈS SL"
+  },
+  "catalogo": "ejemplo"
+ },
+ "catalogo": {
+  "familias": [
+   {
+    "id": "fam-asc",
+    "nombre": "Ascensores unifamiliares",
+    "descripcion": "Ascensores para vivienda, sin foso o con foso reducido."
+   },
+   {
+    "id": "fam-pla",
+    "nombre": "Plataformas elevadoras",
+    "descripcion": "Plataformas verticales para accesibilidad en interior y exterior."
+   },
+   {
+    "id": "fam-sal",
+    "nombre": "Salvaescaleras",
+    "descripcion": "Sillas y plataformas para escalera recta o curva."
+   },
+   {
+    "id": "fam-mon",
+    "nombre": "Montacargas",
+    "descripcion": "Elevación de cargas para comercio e industria ligera."
+   },
+   {
+    "id": "fam-ser",
+    "nombre": "Mantenimiento y servicios",
+    "descripcion": "Contratos de mantenimiento, reparaciones e inspecciones."
+   }
+  ],
+  "productos": [
+   {
+    "id": "prod-asc-1",
+    "familia": "fam-asc",
+    "nombre": "Ascensor unifamiliar 2 paradas",
+    "descripcion": "Cabina 900×1200, 2 paradas, sin foso.",
+    "zona": "Interior",
+    "precio": 22900,
+    "descuento_pct": 5,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-asc-2",
+    "familia": "fam-asc",
+    "nombre": "Ascensor unifamiliar 3 paradas",
+    "descripcion": "Cabina 1000×1250, 3 paradas, puertas automáticas.",
+    "zona": "Interior",
+    "precio": 27400,
+    "descuento_pct": 5,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-asc-3",
+    "familia": "fam-asc",
+    "nombre": "Ascensor panorámico exterior",
+    "descripcion": "Estructura autoportante acristalada para fachada.",
+    "zona": "Exterior",
+    "precio": 34800,
+    "descuento_pct": 0,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-pla-1",
+    "familia": "fam-pla",
+    "nombre": "Plataforma vertical 1,5 m",
+    "descripcion": "Recorrido hasta 1,5 m, silla de ruedas.",
+    "zona": "Interior",
+    "precio": 9800,
+    "descuento_pct": 8,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-pla-2",
+    "familia": "fam-pla",
+    "nombre": "Plataforma vertical exterior 3 m",
+    "descripcion": "Tratamiento anticorrosión y cerramiento.",
+    "zona": "Exterior",
+    "precio": 14200,
+    "descuento_pct": 0,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-sal-1",
+    "familia": "fam-sal",
+    "nombre": "Silla salvaescaleras recta",
+    "descripcion": "Tramo recto hasta 6 m, plegable.",
+    "zona": "Interior",
+    "precio": 3950,
+    "descuento_pct": 10,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-sal-2",
+    "familia": "fam-sal",
+    "nombre": "Silla salvaescaleras curva",
+    "descripcion": "Guía a medida para escalera curva.",
+    "zona": "Interior",
+    "precio": 8900,
+    "descuento_pct": 5,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-mon-1",
+    "familia": "fam-mon",
+    "nombre": "Montacargas 300 kg",
+    "descripcion": "Carga 300 kg, 2 paradas, comercio.",
+    "zona": "Interior",
+    "precio": 16500,
+    "descuento_pct": 0,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": null
+   },
+   {
+    "id": "prod-ser-1",
+    "familia": "fam-ser",
+    "nombre": "Contrato de mantenimiento anual",
+    "descripcion": "Visitas preventivas y asistencia prioritaria.",
+    "zona": "Barcelona y Vallès",
+    "precio": 1200,
+    "descuento_pct": 0,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": "TV-MANT"
+   },
+   {
+    "id": "prod-ser-2",
+    "familia": "fam-ser",
+    "nombre": "Reparación y asistencia técnica (hora)",
+    "descripcion": "Hora de técnico; desplazamiento aparte.",
+    "zona": "Barcelona y Vallès",
+    "precio": 65,
+    "descuento_pct": 0,
+    "render": null,
+    "video": null,
+    "origen": "ejemplo",
+    "erpnext_item": "TV-REP"
+   }
+  ]
+ },
+ "clientes": [
+  {
+   "nombre": "Família Puig (Demo)",
+   "tipo": "Individual",
+   "origen": "erpnext"
+  },
+  {
+   "nombre": "Residencia Can Trias (Demo)",
+   "tipo": "Company",
+   "origen": "erpnext"
+  },
+  {
+   "nombre": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "tipo": "Company",
+   "origen": "erpnext"
+  },
+  {
+   "nombre": "Hotel Sant Cugat (Ejemplo)",
+   "tipo": "—",
+   "origen": "ejemplo"
+  },
+  {
+   "nombre": "Clínica Terrassa (Ejemplo)",
+   "tipo": "—",
+   "origen": "ejemplo"
+  },
+  {
+   "nombre": "Família Soler (Ejemplo)",
+   "tipo": "—",
+   "origen": "ejemplo"
+  },
+  {
+   "nombre": "Restaurant El Vallès (Ejemplo)",
+   "tipo": "—",
+   "origen": "ejemplo"
+  },
+  {
+   "nombre": "Comunitat Gran Via 40 (Ejemplo)",
+   "tipo": "—",
+   "origen": "ejemplo"
+  }
+ ],
+ "presupuestos": [
+  {
+   "id": "PRE-2026-100",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "version": 1,
+   "fecha": "2026-11-25",
+   "lineas": [
+    {
+     "producto": "Ascensor unifamiliar 3 paradas",
+     "cantidad": 1,
+     "importe": 26030
+    }
+   ],
+   "base": 26030,
+   "estado": "Pendiente de enviar",
+   "canal": null,
+   "recordatorios": [],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-101",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "version": 2,
+   "fecha": "2026-10-31",
+   "lineas": [
+    {
+     "producto": "Ascensor panorámico exterior",
+     "cantidad": 1,
+     "importe": 34800
+    }
+   ],
+   "base": 34800,
+   "estado": "Enviado",
+   "canal": "email y whatsapp",
+   "recordatorios": [
+    "2026-11-03",
+    "2026-11-07",
+    "2026-11-14"
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-102",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "version": 1,
+   "fecha": "2026-11-26",
+   "lineas": [
+    {
+     "producto": "Plataforma vertical exterior 3 m",
+     "cantidad": 1,
+     "importe": 14200
+    }
+   ],
+   "base": 14200,
+   "estado": "Firmado",
+   "canal": "email y whatsapp",
+   "recordatorios": [],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-103",
+   "cliente": "Família Soler (Ejemplo)",
+   "version": 1,
+   "fecha": "2026-10-24",
+   "lineas": [
+    {
+     "producto": "Montacargas 300 kg",
+     "cantidad": 1,
+     "importe": 16500
+    }
+   ],
+   "base": 16500,
+   "estado": "Enviado",
+   "canal": "email y whatsapp",
+   "recordatorios": [
+    "2026-10-27",
+    "2026-10-31",
+    "2026-11-07"
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-104",
+   "cliente": "Família Soler (Ejemplo)",
+   "version": 2,
+   "fecha": "2026-10-28",
+   "lineas": [
+    {
+     "producto": "Ascensor unifamiliar 2 paradas",
+     "cantidad": 1,
+     "importe": 21755
+    }
+   ],
+   "base": 21755,
+   "estado": "Enviado",
+   "canal": "email y whatsapp",
+   "recordatorios": [
+    "2026-10-31",
+    "2026-11-04",
+    "2026-11-11"
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-105",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "version": 1,
+   "fecha": "2026-11-01",
+   "lineas": [
+    {
+     "producto": "Ascensor panorámico exterior",
+     "cantidad": 1,
+     "importe": 34800
+    }
+   ],
+   "base": 34800,
+   "estado": "Enviado",
+   "canal": "email",
+   "recordatorios": [
+    "2026-11-04",
+    "2026-11-08",
+    "2026-11-15"
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-106",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "version": 1,
+   "fecha": "2026-12-02",
+   "lineas": [
+    {
+     "producto": "Silla salvaescaleras recta",
+     "cantidad": 1,
+     "importe": 3555
+    }
+   ],
+   "base": 3555,
+   "estado": "Enviado",
+   "canal": "email",
+   "recordatorios": [
+    "2026-12-05",
+    "2026-12-09",
+    "2026-12-16"
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PRE-2026-107",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "version": 2,
+   "fecha": "2026-11-14",
+   "lineas": [
+    {
+     "producto": "Silla salvaescaleras curva",
+     "cantidad": 1,
+     "importe": 8455
+    }
+   ],
+   "base": 8455,
+   "estado": "Enviado",
+   "canal": "email",
+   "recordatorios": [
+    "2026-11-17",
+    "2026-11-21",
+    "2026-11-28"
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "SAL-QTN-2026-00002",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "version": 1,
+   "fecha": "2026-12-01",
+   "lineas": [
+    {
+     "producto": "Instalación de ascensor unifamiliar",
+     "cantidad": 1,
+     "importe": 24500
+    },
+    {
+     "producto": "Contrato de mantenimiento anual",
+     "cantidad": 1,
+     "importe": 1200
+    }
+   ],
+   "base": 25700,
+   "total": 31097,
+   "estado": "Borrador",
+   "canal": null,
+   "recordatorios": [],
+   "origen": "erpnext"
+  }
+ ],
+ "pedidos": [
+  {
+   "fecha": "2025-08-19",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 24342,
+   "coste": 17761,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-07-23",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 13767,
+   "coste": 10736,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-09-20",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 28623,
+   "coste": 18157,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-08-23",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 37420,
+   "coste": 27415,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-30",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3842,
+   "coste": 2642,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-10-11",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17712,
+   "coste": 12187,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-09-09",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 9642,
+   "coste": 6377,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-09-20",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 23246,
+   "coste": 17261,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-10",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 28591,
+   "coste": 19691,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-03-04",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17075,
+   "coste": 12539,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-05-09",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 9202,
+   "coste": 6158,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-24",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17506,
+   "coste": 11980,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-01-05",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 21296,
+   "coste": 16209,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-09-08",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 4283,
+   "coste": 2834,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-09-12",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 9003,
+   "coste": 6889,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-08-23",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 27063,
+   "coste": 19882,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-08-20",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 38052,
+   "coste": 28721,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-11-29",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 15345,
+   "coste": 10423,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-03-16",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17874,
+   "coste": 11345,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-02-12",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9306,
+   "coste": 6694,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-09",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3677,
+   "coste": 2464,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-20",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 35119,
+   "coste": 24431,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-21",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 13020,
+   "coste": 9465,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-06-06",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 8705,
+   "coste": 5604,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-01-08",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 26794,
+   "coste": 16927,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-01-14",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 22948,
+   "coste": 15431,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-03-04",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17981,
+   "coste": 12793,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-10-30",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9670,
+   "coste": 6516,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-10-08",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 8071,
+   "coste": 5840,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-01-25",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17715,
+   "coste": 12800,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-03-08",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 10359,
+   "coste": 7279,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-05",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 34034,
+   "coste": 23417,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-07-16",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 13312,
+   "coste": 8626,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-05-28",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 15434,
+   "coste": 10852,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-09-26",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 15098,
+   "coste": 11409,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-08-21",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3877,
+   "coste": 2890,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-01-14",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 4224,
+   "coste": 2857,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-04-21",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 28062,
+   "coste": 18658,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-10-19",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 14378,
+   "coste": 10456,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-02-19",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 8315,
+   "coste": 6066,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-11-27",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 27436,
+   "coste": 18225,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-06-11",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 33136,
+   "coste": 20878,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-08-01",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 20872,
+   "coste": 13726,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-18",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3804,
+   "coste": 2636,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-01-20",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 8573,
+   "coste": 5611,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2025-12-18",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 4235,
+   "coste": 3087,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-05-30",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3601,
+   "coste": 2645,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-06-19",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 14845,
+   "coste": 11031,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-08-02",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 4018,
+   "coste": 2504,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-15",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 23915,
+   "coste": 15258,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-01-20",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 34957,
+   "coste": 25012,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-01-15",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 9039,
+   "coste": 6119,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-08-04",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 10339,
+   "coste": 6714,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-12",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 9593,
+   "coste": 7155,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-05-22",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 16229,
+   "coste": 12551,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-02-15",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 35169,
+   "coste": 25464,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-05-16",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 4055,
+   "coste": 3004,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-11-18",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9742,
+   "coste": 7552,
+   "firmado": true,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-07-04",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9921,
+   "coste": 6589,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-07-03",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 16952,
+   "coste": 11999,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-06-09",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9130,
+   "coste": 6260,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-07-01",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 9426,
+   "coste": 6808,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-07",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 13172,
+   "coste": 9725,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-01",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 10486,
+   "coste": 7668,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-07-21",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras curva",
+   "importe": 8969,
+   "coste": 6954,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-09-18",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 25129,
+   "coste": 18525,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-06-08",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 23987,
+   "coste": 17414,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-06-01",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 13795,
+   "coste": 10700,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-11-07",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17949,
+   "coste": 12150,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-03-29",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 21433,
+   "coste": 15137,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-09-21",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 24466,
+   "coste": 15418,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-03-20",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9068,
+   "coste": 7051,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-07-15",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 14532,
+   "coste": 10515,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-03-03",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 10444,
+   "coste": 7617,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-06-26",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 25038,
+   "coste": 19431,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-05-16",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9150,
+   "coste": 6306,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-12-03",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 16180,
+   "coste": 10489,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-06-28",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3879,
+   "coste": 2904,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-08-15",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 34322,
+   "coste": 23086,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-08-16",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 13193,
+   "coste": 9503,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-15",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 26128,
+   "coste": 18601,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-01-12",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 4088,
+   "coste": 2755,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-11-21",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "importe": 9652,
+   "coste": 6985,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-01-06",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 14367,
+   "coste": 9487,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-08-01",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17659,
+   "coste": 12313,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-11-22",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "importe": 28281,
+   "coste": 21797,
+   "firmado": true,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-09-21",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 14549,
+   "coste": 9880,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-03",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 25110,
+   "coste": 16194,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-04-16",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 36230,
+   "coste": 22951,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-29",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "importe": 32072,
+   "coste": 21275,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-04-29",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Montacargas 300 kg",
+   "importe": 17021,
+   "coste": 11482,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-09-03",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 14167,
+   "coste": 9525,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-03-10",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 22812,
+   "coste": 15480,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-04-12",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3771,
+   "coste": 2846,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-10-25",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "importe": 24342,
+   "coste": 18453,
+   "firmado": true,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-09-30",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 15566,
+   "coste": 11186,
+   "firmado": false,
+   "cobrado": false,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-11-02",
+   "cliente": "Comunitat Gran Via 40 (Ejemplo)",
+   "producto": "Silla salvaescaleras recta",
+   "importe": 3941,
+   "coste": 2860,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-03-31",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical exterior 3 m",
+   "importe": 15518,
+   "coste": 12006,
+   "firmado": true,
+   "cobrado": true,
+   "origen": "ejemplo"
+  }
+ ],
+ "produccion": [
+  {
+   "id": "OF-300",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "fases": [
+    {
+     "fase": "Ingeniería",
+     "inicio": "2026-11-13",
+     "fin": "2026-11-18"
+    },
+    {
+     "fase": "Fabricación",
+     "inicio": "2026-11-18",
+     "fin": "2026-12-03"
+    },
+    {
+     "fase": "Pintura y acabados",
+     "inicio": "2026-12-03",
+     "fin": "2026-12-08"
+    },
+    {
+     "fase": "Control de calidad",
+     "inicio": "2026-12-08",
+     "fin": "2026-12-11"
+    },
+    {
+     "fase": "Expedición",
+     "inicio": "2026-12-11",
+     "fin": "2026-12-13"
+    }
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "OF-301",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "fases": [
+    {
+     "fase": "Ingeniería",
+     "inicio": "2026-11-22",
+     "fin": "2026-11-27"
+    },
+    {
+     "fase": "Fabricación",
+     "inicio": "2026-11-27",
+     "fin": "2026-12-12"
+    },
+    {
+     "fase": "Pintura y acabados",
+     "inicio": "2026-12-12",
+     "fin": "2026-12-17"
+    },
+    {
+     "fase": "Control de calidad",
+     "inicio": "2026-12-17",
+     "fin": "2026-12-20"
+    },
+    {
+     "fase": "Expedición",
+     "inicio": "2026-12-20",
+     "fin": "2026-12-22"
+    }
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "OF-302",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "fases": [
+    {
+     "fase": "Ingeniería",
+     "inicio": "2026-12-01",
+     "fin": "2026-12-06"
+    },
+    {
+     "fase": "Fabricación",
+     "inicio": "2026-12-06",
+     "fin": "2026-12-21"
+    },
+    {
+     "fase": "Pintura y acabados",
+     "inicio": "2026-12-21",
+     "fin": "2026-12-26"
+    },
+    {
+     "fase": "Control de calidad",
+     "inicio": "2026-12-26",
+     "fin": "2026-12-29"
+    },
+    {
+     "fase": "Expedición",
+     "inicio": "2026-12-29",
+     "fin": "2026-12-31"
+    }
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "OF-303",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "fases": [
+    {
+     "fase": "Ingeniería",
+     "inicio": "2026-12-10",
+     "fin": "2026-12-15"
+    },
+    {
+     "fase": "Fabricación",
+     "inicio": "2026-12-15",
+     "fin": "2026-12-30"
+    },
+    {
+     "fase": "Pintura y acabados",
+     "inicio": "2026-12-30",
+     "fin": "2027-01-04"
+    },
+    {
+     "fase": "Control de calidad",
+     "inicio": "2027-01-04",
+     "fin": "2027-01-07"
+    },
+    {
+     "fase": "Expedición",
+     "inicio": "2027-01-07",
+     "fin": "2027-01-09"
+    }
+   ],
+   "origen": "ejemplo"
+  },
+  {
+   "id": "PROJ-0003",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "producto": "Instalación ascensor Rambla 12 (Demo)",
+   "fases": [
+    {
+     "fase": "Visita técnica y replanteo",
+     "inicio": "2027-01-11",
+     "fin": "2027-01-15"
+    },
+    {
+     "fase": "Obra civil y preparación del hueco",
+     "inicio": "2027-01-18",
+     "fin": "2027-02-05"
+    },
+    {
+     "fase": "Montaje del ascensor",
+     "inicio": "2027-02-08",
+     "fin": "2027-02-19"
+    },
+    {
+     "fase": "Puesta en marcha e inspección",
+     "inicio": "2027-02-22",
+     "fin": "2027-02-26"
+    }
+   ],
+   "origen": "erpnext"
+  }
+ ],
+ "entregas": [
+  {
+   "fecha": "2026-12-15",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "producto": "Ascensor unifamiliar 2 paradas",
+   "orden": "OF-300",
+   "transportista": "Propio",
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2026-12-24",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "producto": "Ascensor unifamiliar 3 paradas",
+   "orden": "OF-301",
+   "transportista": "Propio",
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2027-01-02",
+   "cliente": "Família Soler (Ejemplo)",
+   "producto": "Ascensor panorámico exterior",
+   "orden": "OF-302",
+   "transportista": "Propio",
+   "origen": "ejemplo"
+  },
+  {
+   "fecha": "2027-01-11",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "producto": "Plataforma vertical 1,5 m",
+   "orden": "OF-303",
+   "transportista": "Transportes Vallès",
+   "origen": "ejemplo"
+  }
+ ],
+ "montajes": [
+  {
+   "tarea": "Replanteo y preparación",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2026-12-18",
+   "fin": "2026-12-18",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Montaje mecánico",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2026-12-19",
+   "fin": "2026-12-21",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Conexión eléctrica",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2026-12-22",
+   "fin": "2026-12-22",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Puesta en marcha y pruebas",
+   "cliente": "Hotel Sant Cugat (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2026-12-23",
+   "fin": "2026-12-23",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Replanteo y preparación",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "tecnico": "Laia",
+   "inicio": "2026-12-27",
+   "fin": "2026-12-27",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Montaje mecánico",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "tecnico": "Laia",
+   "inicio": "2026-12-28",
+   "fin": "2026-12-30",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Conexión eléctrica",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "tecnico": "Laia",
+   "inicio": "2026-12-31",
+   "fin": "2026-12-31",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Puesta en marcha y pruebas",
+   "cliente": "Clínica Terrassa (Ejemplo)",
+   "tecnico": "Laia",
+   "inicio": "2027-01-01",
+   "fin": "2027-01-01",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Replanteo y preparación",
+   "cliente": "Família Soler (Ejemplo)",
+   "tecnico": "Jordi",
+   "inicio": "2027-01-05",
+   "fin": "2027-01-05",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Montaje mecánico",
+   "cliente": "Família Soler (Ejemplo)",
+   "tecnico": "Jordi",
+   "inicio": "2027-01-06",
+   "fin": "2027-01-08",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Conexión eléctrica",
+   "cliente": "Família Soler (Ejemplo)",
+   "tecnico": "Jordi",
+   "inicio": "2027-01-09",
+   "fin": "2027-01-09",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Puesta en marcha y pruebas",
+   "cliente": "Família Soler (Ejemplo)",
+   "tecnico": "Jordi",
+   "inicio": "2027-01-10",
+   "fin": "2027-01-10",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Replanteo y preparación",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2027-01-14",
+   "fin": "2027-01-14",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Montaje mecánico",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2027-01-15",
+   "fin": "2027-01-17",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Conexión eléctrica",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2027-01-18",
+   "fin": "2027-01-18",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Puesta en marcha y pruebas",
+   "cliente": "Restaurant El Vallès (Ejemplo)",
+   "tecnico": "Marc",
+   "inicio": "2027-01-19",
+   "fin": "2027-01-19",
+   "estado": "Planificada",
+   "origen": "ejemplo"
+  },
+  {
+   "tarea": "Visita técnica y replanteo",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "tecnico": "Sin asignar",
+   "inicio": "2027-01-11",
+   "fin": "2027-01-15",
+   "estado": "Planificada",
+   "origen": "erpnext"
+  },
+  {
+   "tarea": "Obra civil y preparación del hueco",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "tecnico": "Sin asignar",
+   "inicio": "2027-01-18",
+   "fin": "2027-02-05",
+   "estado": "Planificada",
+   "origen": "erpnext"
+  },
+  {
+   "tarea": "Montaje del ascensor",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "tecnico": "Sin asignar",
+   "inicio": "2027-02-08",
+   "fin": "2027-02-19",
+   "estado": "Planificada",
+   "origen": "erpnext"
+  },
+  {
+   "tarea": "Puesta en marcha e inspección",
+   "cliente": "Comunidad de Propietarios Rambla 12 (Demo)",
+   "tecnico": "Sin asignar",
+   "inicio": "2027-02-22",
+   "fin": "2027-02-26",
+   "estado": "Planificada",
+   "origen": "erpnext"
+  }
+ ],
+ "tecnicos": [
+  "Marc",
+  "Laia",
+  "Jordi"
+ ]
+}

@@ -1,0 +1,70 @@
+"""Lee de ERPNext los datos de TECNI-VALLÈS y los guarda en data/erpnext/snapshot.json.
+
+Variables de entorno (secretos del repositorio en GitHub):
+  ERPNEXT_URL         p. ej. https://demo-onlevel.z.frappe.cloud
+  ERPNEXT_API_KEY     clave API de un usuario de solo lectura
+  ERPNEXT_API_SECRET  secreto de esa clave
+  ERPNEXT_COMPANY     por defecto "TECNI-VALLÈS SL"
+"""
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+
+RAIZ = Path(__file__).resolve().parent.parent
+URL = os.environ.get("ERPNEXT_URL", "").rstrip("/")
+EMPRESA = os.environ.get("ERPNEXT_COMPANY", "TECNI-VALLÈS SL")
+S = requests.Session()
+S.headers["Authorization"] = f"token {os.environ.get('ERPNEXT_API_KEY', '')}:{os.environ.get('ERPNEXT_API_SECRET', '')}"
+
+
+def lista(doctype, campos, filtros=None, orden=None, limite=500):
+    params = {"fields": json.dumps(campos), "limit_page_length": limite}
+    if filtros:
+        params["filters"] = json.dumps(filtros)
+    if orden:
+        params["order_by"] = orden
+    r = S.get(f"{URL}/api/resource/{doctype}", params=params, timeout=30)
+    r.raise_for_status()
+    return r.json()["data"]
+
+
+def doc(doctype, nombre):
+    r = S.get(f"{URL}/api/resource/{doctype}/{requests.utils.quote(nombre, safe='')}", timeout=30)
+    r.raise_for_status()
+    return r.json()["data"]
+
+
+def main():
+    if not URL:
+        sys.exit("Falta ERPNEXT_URL: no se sincroniza (se mantiene el snapshot actual).")
+    presupuestos = []
+    for q in lista("Quotation", ["name", "party_name", "transaction_date", "valid_till", "status", "docstatus",
+                                 "net_total", "grand_total"], [["company", "=", EMPRESA]], "transaction_date desc", 200):
+        d = doc("Quotation", q["name"])
+        q["items"] = [{k: i[k] for k in ("item_code", "item_name", "qty", "rate", "amount")} for i in d["items"]]
+        presupuestos.append(q)
+    proyectos = lista("Project", ["name", "project_name", "customer", "expected_start_date", "expected_end_date",
+                                  "status", "percent_complete"], [["company", "=", EMPRESA]])
+    tareas = lista("Task", ["name", "subject", "project", "exp_start_date", "exp_end_date", "status", "progress"],
+                   [["project", "in", [p["name"] for p in proyectos] or ["-"]]], "exp_start_date asc")
+    clientes = {q["party_name"] for q in presupuestos} | {p["customer"] for p in proyectos if p.get("customer")}
+    snap = {
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "source": URL,
+        "company": EMPRESA,
+        "customers": lista("Customer", ["name", "customer_type", "customer_group", "territory"], [["name", "in", sorted(clientes) or ["-"]]]),
+        "items": lista("Item", ["item_code", "item_name", "description", "item_group", "stock_uom"], [["disabled", "=", 0]]),
+        "quotations": presupuestos,
+        "projects": proyectos,
+        "tasks": tareas,
+    }
+    (RAIZ / "data/erpnext/snapshot.json").write_text(json.dumps(snap, ensure_ascii=False, indent=1, default=str))
+    print(f"ERPNext: {len(presupuestos)} presupuestos, {len(proyectos)} proyectos, {len(tareas)} tareas")
+
+
+if __name__ == "__main__":
+    main()

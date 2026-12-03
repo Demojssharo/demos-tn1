@@ -1,0 +1,151 @@
+{
+ "familias": [
+  {
+   "id": "fam-asc",
+   "nombre": "Ascensores unifamiliares",
+   "descripcion": "Ascensores para vivienda, sin foso o con foso reducido."
+  },
+  {
+   "id": "fam-pla",
+   "nombre": "Plataformas elevadoras",
+   "descripcion": "Plataformas verticales para accesibilidad en interior y exterior."
+  },
+  {
+   "id": "fam-sal",
+   "nombre": "Salvaescaleras",
+   "descripcion": "Sillas y plataformas para escalera recta o curva."
+  },
+  {
+   "id": "fam-mon",
+   "nombre": "Montacargas",
+   "descripcion": "Elevación de cargas para comercio e industria ligera."
+  },
+  {
+   "id": "fam-ser",
+   "nombre": "Mantenimiento y servicios",
+   "descripcion": "Contratos de mantenimiento, reparaciones e inspecciones."
+  }
+ ],
+ "productos": [
+  {
+   "id": "prod-asc-1",
+   "familia": "fam-asc",
+   "nombre": "Ascensor unifamiliar 2 paradas",
+   "descripcion": "Cabina 900×1200, 2 paradas, sin foso.",
+   "zona": "Interior",
+   "precio": 22900,
+   "descuento_pct": 5,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-asc-2",
+   "familia": "fam-asc",
+   "nombre": "Ascensor unifamiliar 3 paradas",
+   "descripcion": "Cabina 1000×1250, 3 paradas, puertas automáticas.",
+   "zona": "Interior",
+   "precio": 27400,
+   "descuento_pct": 5,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-asc-3",
+   "familia": "fam-asc",
+   "nombre": "Ascensor panorámico exterior",
+   "descripcion": "Estructura autoportante acristalada para fachada.",
+   "zona": "Exterior",
+   "precio": 34800,
+   "descuento_pct": 0,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-pla-1",
+   "familia": "fam-pla",
+   "nombre": "Plataforma vertical 1,5 m",
+   "descripcion": "Recorrido hasta 1,5 m, silla de ruedas.",
+   "zona": "Interior",
+   "precio": 9800,
+   "descuento_pct": 8,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-pla-2",
+   "familia": "fam-pla",
+   "nombre": "Plataforma vertical exterior 3 m",
+   "descripcion": "Tratamiento anticorrosión y cerramiento.",
+   "zona": "Exterior",
+   "precio": 14200,
+   "descuento_pct": 0,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-sal-1",
+   "familia": "fam-sal",
+   "nombre": "Silla salvaescaleras recta",
+   "descripcion": "Tramo recto hasta 6 m, plegable.",
+   "zona": "Interior",
+   "precio": 3950,
+   "descuento_pct": 10,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-sal-2",
+   "familia": "fam-sal",
+   "nombre": "Silla salvaescaleras curva",
+   "descripcion": "Guía a medida para escalera curva.",
+   "zona": "Interior",
+   "precio": 8900,
+   "descuento_pct": 5,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-mon-1",
+   "familia": "fam-mon",
+   "nombre": "Montacargas 300 kg",
+   "descripcion": "Carga 300 kg, 2 paradas, comercio.",
+   "zona": "Interior",
+   "precio": 16500,
+   "descuento_pct": 0,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-ser-1",
+   "familia": "fam-ser",
+   "nombre": "Contrato de mantenimiento anual",
+   "descripcion": "Visitas preventivas y asistencia prioritaria.",
+   "zona": "Barcelona y Vallès",
+   "precio": 1200,
+   "descuento_pct": 0,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  },
+  {
+   "id": "prod-ser-2",
+   "familia": "fam-ser",
+   "nombre": "Reparación y asistencia técnica (hora)",
+   "descripcion": "Hora de técnico; desplazamiento aparte.",
+   "zona": "Barcelona y Vallès",
+   "precio": 65,
+   "descuento_pct": 0,
+   "render": null,
+   "video": null,
+   "origen": "ejemplo"
+  }
+ ]
+}

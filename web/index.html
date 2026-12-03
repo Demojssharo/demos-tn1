@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TECNI-VALLÈS demo operativa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top band">
+  <div class="brand">
+    <h1>TECNI-VALLÈS</h1>
+    <p class="sub">Demo operativa · catálogo, presupuestos, producción, entregas y montaje</p>
+  </div>
+  <div class="src" id="fuentes"></div>
+</header>
+<nav class="tabs scroll" id="tabs" aria-label="Secciones">
+  <a href="#catalogo" data-v="catalogo">Catálogo</a>
+  <a href="#presupuestos" data-v="presupuestos">Presupuestos</a>
+  <a href="#produccion" data-v="produccion">Gantt de producción</a>
+  <a href="#entregas" data-v="entregas">Calendario de entregas</a>
+  <a href="#montaje" data-v="montaje">Tareas de montaje</a>
+  <a href="#panel" data-v="panel">Panel</a>
+</nav>
+<main class="band" id="vista"></main>
+<footer class="band foot">
+  <p id="nota">Los registros marcados «ejemplo» son datos de muestra; los marcados «ERPNext» vienen de la demo de ERPNext. El catálogo pasará a leerse de Medusa cuando haya instancia.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
