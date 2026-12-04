@@ -1,220 +1,81 @@
-{
- "fetched_at": "2026-12-03T16:20:00+00:00",
- "source": "https://demo-onlevel.z.frappe.cloud",
- "company": "TECNI-VALLÈS SL",
- "customers": [
-  {
-   "name": "Família Puig (Demo)",
-   "customer_type": "Individual",
-   "customer_group": "Individual",
-   "territory": "Spain"
-  },
-  {
-   "name": "Residencia Can Trias (Demo)",
-   "customer_type": "Company",
-   "customer_group": "Commercial",
-   "territory": "Spain"
-  },
-  {
-   "name": "Comunidad de Propietarios Rambla 12 (Demo)",
-   "customer_type": "Company",
-   "customer_group": "Commercial",
-   "territory": "Spain"
-  }
- ],
- "items": [
-  {
-   "item_code": "TV-REP",
-   "item_name": "Reparación y asistencia técnica (hora)",
-   "description": "Hora de técnico para reparaciones y asistencias.",
-   "item_group": "Services",
-   "stock_uom": "Nos"
-  },
-  {
-   "item_code": "TV-MANT",
-   "item_name": "Contrato de mantenimiento anual",
-   "description": "Mantenimiento preventivo anual con visitas periódicas.",
-   "item_group": "Services",
-   "stock_uom": "Nos"
-  },
-  {
-   "item_code": "TV-INST",
-   "item_name": "Instalación de ascensor unifamiliar",
-   "description": "Suministro e instalación completa de ascensor unifamiliar, incluida puesta en marcha.",
-   "item_group": "Services",
-   "stock_uom": "Nos"
-  }
- ],
- "quotations": [
-  {
-   "name": "SAL-QTN-2026-00002",
-   "party_name": "Comunidad de Propietarios Rambla 12 (Demo)",
-   "transaction_date": "2026-12-01",
-   "valid_till": "2026-12-31",
-   "status": "Ordered",
-   "docstatus": 1,
-   "net_total": 25700,
-   "grand_total": 31097,
-   "items": [
-    {
-     "item_code": "TV-INST",
-     "item_name": "Instalación de ascensor unifamiliar",
-     "qty": 1,
-     "rate": 24500,
-     "amount": 24500
-    },
-    {
-     "item_code": "TV-MANT",
-     "item_name": "Contrato de mantenimiento anual",
-     "qty": 1,
-     "rate": 1200,
-     "amount": 1200
-    }
-   ]
-  }
- ],
- "projects": [
-  {
-   "name": "PROJ-0003",
-   "project_name": "Instalación ascensor Rambla 12 (Demo)",
-   "customer": "Comunidad de Propietarios Rambla 12 (Demo)",
-   "expected_start_date": "2027-01-11",
-   "expected_end_date": "2027-02-26",
-   "status": "Open",
-   "percent_complete": 0
-  }
- ],
- "tasks": [
-  {
-   "name": "TASK-2026-00024",
-   "subject": "Visita técnica y replanteo",
-   "project": "PROJ-0003",
-   "exp_start_date": "2027-01-11",
-   "exp_end_date": "2027-01-15",
-   "status": "Open",
-   "progress": 0
-  },
-  {
-   "name": "TASK-2026-00025",
-   "subject": "Obra civil y preparación del hueco",
-   "project": "PROJ-0003",
-   "exp_start_date": "2027-01-18",
-   "exp_end_date": "2027-02-05",
-   "status": "Open",
-   "progress": 0
-  },
-  {
-   "name": "TASK-2026-00026",
-   "subject": "Montaje del ascensor",
-   "project": "PROJ-0003",
-   "exp_start_date": "2027-02-08",
-   "exp_end_date": "2027-02-19",
-   "status": "Open",
-   "progress": 0
-  },
-  {
-   "name": "TASK-2026-00027",
-   "subject": "Puesta en marcha e inspección",
-   "project": "PROJ-0003",
-   "exp_start_date": "2027-02-22",
-   "exp_end_date": "2027-02-26",
-   "status": "Open",
-   "progress": 0
-  }
- ],
- "sales_orders": [
-  {
-   "name": "SAL-ORD-2026-00005",
-   "customer": "Comunidad de Propietarios Rambla 12 (Demo)",
-   "transaction_date": "2026-12-03",
-   "grand_total": 31097,
-   "advance_paid": 0,
-   "per_billed": 0,
-   "status": "To Deliver and Bill",
-   "quotation": "SAL-QTN-2026-00002",
-   "payment_schedule": [
-    {
-     "payment_term": "Anticipo a la firma 50%",
-     "description": "Anticipo del 50% a la aceptación del presupuesto (Bizum o transferencia)",
-     "invoice_portion": 50,
-     "payment_amount": 15548.5,
-     "due_date": "2026-12-03"
-    },
-    {
-     "payment_term": "Entrega del material 40%",
-     "description": "40% a la entrega del material en obra",
-     "invoice_portion": 40,
-     "payment_amount": 12438.8,
-     "due_date": "2027-02-08"
-    },
-    {
-     "payment_term": "Revisión de la instalación 10%",
-     "description": "10% tras la revisión de la instalación",
-     "invoice_portion": 10,
-     "payment_amount": 3109.7,
-     "due_date": "2027-02-26"
-    }
-   ]
-  }
- ],
- "payments": [
-  {
-   "name": "ACC-PAY-2026-00007",
-   "party": "Comunidad de Propietarios Rambla 12 (Demo)",
-   "paid_amount": 15548.5,
-   "docstatus": 0,
-   "posting_date": "2026-12-03",
-   "mode_of_payment": "Transferencia bancaria",
-   "justificante_bancario": false,
-   "references": [
-    {
-     "reference_doctype": "Sales Order",
-     "reference_name": "SAL-ORD-2026-00005",
-     "allocated_amount": 15548.5
-    }
-   ]
-  }
- ],
- "sales_invoices": [],
- "leads": [
-  {
-   "name": "CRM-LEAD-2026-00004",
-   "lead_name": "Laura (Demo)",
-   "company_name": "Hotel Sant Cugat (Demo)",
-   "status": "Lead",
-   "utm_source": "Web",
-   "creation": "2026-12-03 16:54:45"
-  },
-  {
-   "name": "CRM-LEAD-2026-00005",
-   "lead_name": "Pere (Demo)",
-   "company_name": "Família Roca (Demo)",
-   "status": "Replied",
-   "utm_source": "WhatsApp",
-   "creation": "2026-12-03 16:54:46"
-  },
-  {
-   "name": "CRM-LEAD-2026-00006",
-   "lead_name": "Marta (Demo)",
-   "company_name": "Clínica Sabadell (Demo)",
-   "status": "Opportunity",
-   "utm_source": "Distribuidor ON LEVEL",
-   "creation": "2026-12-03 16:54:46"
-  }
- ],
- "opportunities": [
-  {
-   "name": "CRM-OPP-2026-00003",
-   "party_name": "CRM-LEAD-2026-00006",
-   "customer_name": "Clínica Sabadell (Demo)",
-   "opportunity_from": "Lead",
-   "sales_stage": "Visita técnica",
-   "status": "Open",
-   "opportunity_amount": 27400,
-   "probability": 60,
-   "expected_closing": "2027-01-15",
-   "transaction_date": "2026-12-03",
-   "utm_source": "Distribuidor ON LEVEL"
-  }
- ]
-}
+{"fetched_at":"2026-12-04T16:32:37.590Z","source":"https://demo-onlevel.z.frappe.cloud","company":"TECNI-VALLÈS SL",
+"customers":[{"name":"Clínica Terrassa (Demo)","customer_type":"Company","customer_group":"Commercial","territory":"Rest Of The World"},{"name":"Comunidad de Propietarios Rambla 12 (Demo)","customer_type":"Company","customer_group":"Commercial","territory":"Spain"},{"name":"Família Puig (Demo)","customer_type":"Individual","customer_group":"Individual","territory":"Spain"},{"name":"Hotel Sant Cugat (Demo)","customer_type":"Company","customer_group":"Commercial","territory":"Rest Of The World"},{"name":"Residencia Can Trias (Demo)","customer_type":"Company","customer_group":"Commercial","territory":"Spain"}],
+"item_groups":[{"name":"Ascensores unifamiliares"},{"name":"Plataformas elevadoras"},{"name":"Salvaescaleras"},{"name":"Montacargas"},{"name":"Mantenimiento y servicios"}],
+"items":[
+{"item_code":"TV-ASC-2P","item_name":"Ascensor unifamiliar 2 paradas","description":"Cabina 900×1200, 2 paradas, sin foso.","item_group":"Ascensores unifamiliares","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Interior","descuento_catalogo":5,"precio":22900},
+{"item_code":"TV-ASC-3P","item_name":"Ascensor unifamiliar 3 paradas","description":"Cabina 1000×1250, 3 paradas, puertas automáticas.","item_group":"Ascensores unifamiliares","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Interior","descuento_catalogo":5,"precio":27400},
+{"item_code":"TV-ASC-PAN","item_name":"Ascensor panorámico exterior","description":"Estructura autoportante acristalada para fachada.","item_group":"Ascensores unifamiliares","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Exterior","descuento_catalogo":0,"precio":34800},
+{"item_code":"TV-MANT","item_name":"Contrato de mantenimiento anual","description":"Visitas preventivas y asistencia prioritaria.","item_group":"Mantenimiento y servicios","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Barcelona y Vallès","descuento_catalogo":0,"precio":1200},
+{"item_code":"TV-MON-300","item_name":"Montacargas 300 kg","description":"Carga 300 kg, 2 paradas, comercio.","item_group":"Montacargas","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Interior","descuento_catalogo":0,"precio":16500},
+{"item_code":"TV-PLA-15","item_name":"Plataforma vertical 1,5 m","description":"Recorrido hasta 1,5 m, silla de ruedas.","item_group":"Plataformas elevadoras","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Interior","descuento_catalogo":8,"precio":9800},
+{"item_code":"TV-PLA-EXT3","item_name":"Plataforma vertical exterior 3 m","description":"Tratamiento anticorrosión y cerramiento.","item_group":"Plataformas elevadoras","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Exterior","descuento_catalogo":0,"precio":14200},
+{"item_code":"TV-REP","item_name":"Reparación y asistencia técnica (hora)","description":"Hora de técnico; desplazamiento aparte.","item_group":"Mantenimiento y servicios","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Barcelona y Vallès","descuento_catalogo":0,"precio":65},
+{"item_code":"TV-SAL-CUR","item_name":"Silla salvaescaleras curva","description":"Guía a medida para escalera curva.","item_group":"Salvaescaleras","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Interior","descuento_catalogo":5,"precio":8900},
+{"item_code":"TV-SAL-REC","item_name":"Silla salvaescaleras recta","description":"Tramo recto hasta 6 m, plegable.","item_group":"Salvaescaleras","image":null,"url_video":null,"url_render":null,"zona_catalogo":"Interior","descuento_catalogo":10,"precio":3950}],
+"quotations":[
+{"name":"SAL-QTN-2026-00004","party_name":"Clínica Terrassa (Demo)","transaction_date":"2026-12-04","valid_till":"2026-12-31","status":"Ordered","docstatus":1,"net_total":9016,"grand_total":9016,"items":[{"item_code":"TV-PLA-15","item_name":"Plataforma vertical 1,5 m","qty":1,"rate":9016,"amount":9016}]},
+{"name":"SAL-QTN-2026-00002","party_name":"Comunidad de Propietarios Rambla 12 (Demo)","transaction_date":"2026-12-01","valid_till":"2026-12-31","status":"Ordered","docstatus":1,"net_total":25700,"grand_total":31097,"items":[{"item_code":"TV-INST","item_name":"Instalación de ascensor unifamiliar","qty":1,"rate":24500,"amount":24500},{"item_code":"TV-MANT","item_name":"Contrato de mantenimiento anual","qty":1,"rate":1200,"amount":1200}]}],
+"projects":[
+{"name":"PROJ-0003","project_name":"Instalación ascensor Rambla 12 (Demo)","customer":"Comunidad de Propietarios Rambla 12 (Demo)","expected_start_date":"2026-12-07","expected_end_date":"2027-02-26","status":"Open","percent_complete":0,"sales_order":"SAL-ORD-2026-00005"},
+{"name":"PROJ-0006","project_name":"Plataforma vertical exterior 3 m · Residencia Can Trias (Demo)","customer":"Residencia Can Trias (Demo)","expected_start_date":"2026-11-09","expected_end_date":null,"status":"Open","percent_complete":50,"sales_order":null},
+{"name":"PROJ-0007","project_name":"Ascensor unifamiliar 3 paradas · Família Puig (Demo)","customer":"Família Puig (Demo)","expected_start_date":"2026-11-23","expected_end_date":null,"status":"Open","percent_complete":30,"sales_order":null},
+{"name":"PROJ-0008","project_name":"Ascensor panorámico exterior · Hotel Sant Cugat (Demo)","customer":"Hotel Sant Cugat (Demo)","expected_start_date":"2026-12-10","expected_end_date":null,"status":"Open","percent_complete":0,"sales_order":null},
+{"name":"PROJ-0009","project_name":"Plataforma vertical 1,5 m · Clínica Terrassa (Demo) · SAL-ORD-2026-00006","customer":"Clínica Terrassa (Demo)","expected_start_date":"2026-12-04","expected_end_date":null,"status":"Open","percent_complete":0,"sales_order":"SAL-ORD-2026-00006"}],
+"tasks":[
+{"name":"TASK-2026-00060","subject":"01 · Firma del presupuesto y anticipo 50 %","project":"PROJ-0006","exp_start_date":"2026-11-09 00:00:00","exp_end_date":"2026-11-10 00:00:00","status":"Completed","progress":100,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00061","subject":"02 · Pedido a fábrica (ON LEVEL) y materiales","project":"PROJ-0006","exp_start_date":"2026-11-10 00:00:00","exp_end_date":"2026-11-12 00:00:00","status":"Completed","progress":100,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00062","subject":"03 · Ingeniería y planos","project":"PROJ-0006","exp_start_date":"2026-11-12 00:00:00","exp_end_date":"2026-11-17 00:00:00","status":"Completed","progress":100,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00063","subject":"04 · Fabricación","project":"PROJ-0006","exp_start_date":"2026-11-17 00:00:00","exp_end_date":"2026-12-02 00:00:00","status":"Completed","progress":100,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00070","subject":"01 · Firma del presupuesto y anticipo 50 %","project":"PROJ-0007","exp_start_date":"2026-11-23 00:00:00","exp_end_date":"2026-11-24 00:00:00","status":"Completed","progress":100,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00065","subject":"06 · Obra civil y preparación del hueco","project":"PROJ-0006","exp_start_date":"2026-11-24 00:00:00","exp_end_date":"2026-11-29 00:00:00","status":"Completed","progress":100,"type":"Montaje","tecnico":"Laia"},
+{"name":"TASK-2026-00071","subject":"02 · Pedido a fábrica (ON LEVEL) y materiales","project":"PROJ-0007","exp_start_date":"2026-11-24 00:00:00","exp_end_date":"2026-11-26 00:00:00","status":"Completed","progress":100,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00072","subject":"03 · Ingeniería y planos","project":"PROJ-0007","exp_start_date":"2026-11-26 00:00:00","exp_end_date":"2026-12-01 00:00:00","status":"Completed","progress":100,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00073","subject":"04 · Fabricación","project":"PROJ-0007","exp_start_date":"2026-12-01 00:00:00","exp_end_date":"2026-12-16 00:00:00","status":"Working","progress":50,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00064","subject":"05 · Control de calidad y expedición","project":"PROJ-0006","exp_start_date":"2026-12-02 00:00:00","exp_end_date":"2026-12-05 00:00:00","status":"Working","progress":50,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00095","subject":"01 · Firma del presupuesto y anticipo 50 %","project":"PROJ-0009","exp_start_date":"2026-12-04 00:00:00","exp_end_date":"2026-12-05 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00066","subject":"07 · Entrega de material en obra · factura 40 %","project":"PROJ-0006","exp_start_date":"2026-12-05 00:00:00","exp_end_date":"2026-12-06 00:00:00","status":"Open","progress":0,"type":"Entrega","tecnico":"Transporte propio"},
+{"name":"TASK-2026-00096","subject":"02 · Pedido a fábrica (ON LEVEL) y materiales","project":"PROJ-0009","exp_start_date":"2026-12-05 00:00:00","exp_end_date":"2026-12-07 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00067","subject":"08 · Montaje mecánico y eléctrico","project":"PROJ-0006","exp_start_date":"2026-12-06 00:00:00","exp_end_date":"2026-12-10 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Laia"},
+{"name":"TASK-2026-00092","subject":"Pedido a fábrica (ON LEVEL) y materiales","project":"PROJ-0003","exp_start_date":"2026-12-07 00:00:00","exp_end_date":"2026-12-09 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00097","subject":"03 · Ingeniería y planos","project":"PROJ-0009","exp_start_date":"2026-12-07 00:00:00","exp_end_date":"2026-12-12 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00075","subject":"06 · Obra civil y preparación del hueco","project":"PROJ-0007","exp_start_date":"2026-12-08 00:00:00","exp_end_date":"2026-12-13 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Marc"},
+{"name":"TASK-2026-00093","subject":"Ingeniería y planos","project":"PROJ-0003","exp_start_date":"2026-12-09 00:00:00","exp_end_date":"2026-12-16 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00068","subject":"09 · Puesta en marcha y revisión de la instalación · factura 10 %","project":"PROJ-0006","exp_start_date":"2026-12-10 00:00:00","exp_end_date":"2026-12-11 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Laia"},
+{"name":"TASK-2026-00080","subject":"01 · Firma del presupuesto y anticipo 50 %","project":"PROJ-0008","exp_start_date":"2026-12-10 00:00:00","exp_end_date":"2026-12-11 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00069","subject":"10 · Legalización en Industria","project":"PROJ-0006","exp_start_date":"2026-12-11 00:00:00","exp_end_date":"2026-12-21 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00081","subject":"02 · Pedido a fábrica (ON LEVEL) y materiales","project":"PROJ-0008","exp_start_date":"2026-12-11 00:00:00","exp_end_date":"2026-12-13 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00098","subject":"04 · Fabricación","project":"PROJ-0009","exp_start_date":"2026-12-12 00:00:00","exp_end_date":"2026-12-27 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00082","subject":"03 · Ingeniería y planos","project":"PROJ-0008","exp_start_date":"2026-12-13 00:00:00","exp_end_date":"2026-12-18 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00074","subject":"05 · Control de calidad y expedición","project":"PROJ-0007","exp_start_date":"2026-12-16 00:00:00","exp_end_date":"2026-12-19 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00094","subject":"Fabricación","project":"PROJ-0003","exp_start_date":"2026-12-16 00:00:00","exp_end_date":"2027-01-20 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00083","subject":"04 · Fabricación","project":"PROJ-0008","exp_start_date":"2026-12-18 00:00:00","exp_end_date":"2027-01-02 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00076","subject":"07 · Entrega de material en obra · factura 40 %","project":"PROJ-0007","exp_start_date":"2026-12-19 00:00:00","exp_end_date":"2026-12-20 00:00:00","status":"Open","progress":0,"type":"Entrega","tecnico":"Transporte propio"},
+{"name":"TASK-2026-00100","subject":"06 · Obra civil y preparación del hueco","project":"PROJ-0009","exp_start_date":"2026-12-19 00:00:00","exp_end_date":"2026-12-24 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Laia"},
+{"name":"TASK-2026-00077","subject":"08 · Montaje mecánico y eléctrico","project":"PROJ-0007","exp_start_date":"2026-12-20 00:00:00","exp_end_date":"2026-12-24 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Marc"},
+{"name":"TASK-2026-00078","subject":"09 · Puesta en marcha y revisión de la instalación · factura 10 %","project":"PROJ-0007","exp_start_date":"2026-12-24 00:00:00","exp_end_date":"2026-12-25 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Marc"},
+{"name":"TASK-2026-00079","subject":"10 · Legalización en Industria","project":"PROJ-0007","exp_start_date":"2026-12-25 00:00:00","exp_end_date":"2027-01-04 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00085","subject":"06 · Obra civil y preparación del hueco","project":"PROJ-0008","exp_start_date":"2026-12-25 00:00:00","exp_end_date":"2026-12-30 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Jordi"},
+{"name":"TASK-2026-00099","subject":"05 · Control de calidad y expedición","project":"PROJ-0009","exp_start_date":"2026-12-27 00:00:00","exp_end_date":"2026-12-30 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00101","subject":"07 · Entrega de material en obra · factura 40 %","project":"PROJ-0009","exp_start_date":"2026-12-30 00:00:00","exp_end_date":"2026-12-31 00:00:00","status":"Open","progress":0,"type":"Entrega","tecnico":"Transporte propio"},
+{"name":"TASK-2026-00102","subject":"08 · Montaje mecánico y eléctrico","project":"PROJ-0009","exp_start_date":"2026-12-31 00:00:00","exp_end_date":"2027-01-04 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Laia"},
+{"name":"TASK-2026-00084","subject":"05 · Control de calidad y expedición","project":"PROJ-0008","exp_start_date":"2027-01-02 00:00:00","exp_end_date":"2027-01-05 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00103","subject":"09 · Puesta en marcha y revisión de la instalación · factura 10 %","project":"PROJ-0009","exp_start_date":"2027-01-04 00:00:00","exp_end_date":"2027-01-05 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Laia"},
+{"name":"TASK-2026-00086","subject":"07 · Entrega de material en obra · factura 40 %","project":"PROJ-0008","exp_start_date":"2027-01-05 00:00:00","exp_end_date":"2027-01-06 00:00:00","status":"Open","progress":0,"type":"Entrega","tecnico":"Transporte propio"},
+{"name":"TASK-2026-00104","subject":"10 · Legalización en Industria","project":"PROJ-0009","exp_start_date":"2027-01-05 00:00:00","exp_end_date":"2027-01-15 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00087","subject":"08 · Montaje mecánico y eléctrico","project":"PROJ-0008","exp_start_date":"2027-01-06 00:00:00","exp_end_date":"2027-01-10 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Jordi"},
+{"name":"TASK-2026-00088","subject":"09 · Puesta en marcha y revisión de la instalación · factura 10 %","project":"PROJ-0008","exp_start_date":"2027-01-10 00:00:00","exp_end_date":"2027-01-11 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Jordi"},
+{"name":"TASK-2026-00024","subject":"Visita técnica y replanteo","project":"PROJ-0003","exp_start_date":"2027-01-11 00:00:00","exp_end_date":"2027-01-15 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00089","subject":"10 · Legalización en Industria","project":"PROJ-0008","exp_start_date":"2027-01-11 00:00:00","exp_end_date":"2027-01-21 00:00:00","status":"Open","progress":0,"type":"Gestión","tecnico":null},
+{"name":"TASK-2026-00025","subject":"Obra civil y preparación del hueco","project":"PROJ-0003","exp_start_date":"2027-01-18 00:00:00","exp_end_date":"2027-02-05 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Marc"},
+{"name":"TASK-2026-00090","subject":"Control de calidad y expedición","project":"PROJ-0003","exp_start_date":"2027-01-20 00:00:00","exp_end_date":"2027-01-25 00:00:00","status":"Open","progress":0,"type":"Producción","tecnico":"ON LEVEL · Viladecavalls"},
+{"name":"TASK-2026-00026","subject":"Montaje del ascensor","project":"PROJ-0003","exp_start_date":"2027-02-08 00:00:00","exp_end_date":"2027-02-19 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Marc"},
+{"name":"TASK-2026-00091","subject":"Entrega de material en obra · factura 40 %","project":"PROJ-0003","exp_start_date":"2027-02-08 00:00:00","exp_end_date":"2027-02-08 00:00:00","status":"Open","progress":0,"type":"Entrega","tecnico":"Transporte propio"},
+{"name":"TASK-2026-00027","subject":"Puesta en marcha e inspección","project":"PROJ-0003","exp_start_date":"2027-02-22 00:00:00","exp_end_date":"2027-02-26 00:00:00","status":"Open","progress":0,"type":"Montaje","tecnico":"Marc"}],
+"sales_orders":[
+{"name":"SAL-ORD-2026-00006","customer":"Clínica Terrassa (Demo)","transaction_date":"2026-12-04","grand_total":9016,"advance_paid":0,"per_billed":0,"status":"To Deliver and Bill","quotation":"SAL-QTN-2026-00004","payment_schedule":[{"invoice_portion":100,"payment_amount":9016,"due_date":"2026-12-04"}]},
+{"name":"SAL-ORD-2026-00005","customer":"Comunidad de Propietarios Rambla 12 (Demo)","transaction_date":"2026-12-03","grand_total":31097,"advance_paid":0,"per_billed":0,"status":"To Deliver and Bill","quotation":"SAL-QTN-2026-00002","payment_schedule":[{"payment_term":"Anticipo a la firma 50%","description":"Anticipo del 50% a la aceptación del presupuesto (Bizum o transferencia)","invoice_portion":50,"payment_amount":15548.5,"due_date":"2026-12-03"},{"payment_term":"Entrega del material 40%","description":"40% a la entrega del material en obra","invoice_portion":40,"payment_amount":12438.8,"due_date":"2027-02-08"},{"payment_term":"Revisión de la instalación 10%","description":"10% tras la revisión de la instalación","invoice_portion":10,"payment_amount":3109.7,"due_date":"2027-02-26"}]}],
+"payments":[{"name":"ACC-PAY-2026-00007","party":"Comunidad de Propietarios Rambla 12 (Demo)","paid_amount":15548.5,"docstatus":0,"posting_date":"2026-12-03","mode_of_payment":"Transferencia bancaria","justificante_bancario":false,"references":[{"reference_doctype":"Sales Order","reference_name":"SAL-ORD-2026-00005","allocated_amount":15548.5}]}],
+"sales_invoices":[],
+"purchase_orders":[{"name":"PUR-ORD-2026-00012","supplier":"On Level Quality SL","project":"PROJ-0008","status":"Draft","docstatus":0,"schedule_date":"2026-12-31","grand_total":0},{"name":"PUR-ORD-2026-00013","supplier":"On Level Quality SL","project":"PROJ-0009","status":"Draft","docstatus":0,"schedule_date":"2026-12-30","grand_total":0}],
+"leads":[{"name":"CRM-LEAD-2026-00006","lead_name":"Marta (Demo)","company_name":"Clínica Sabadell (Demo)","status":"Opportunity","utm_source":"Distribuidor ON LEVEL","creation":"2026-12-03 16:54:46.128229"},{"name":"CRM-LEAD-2026-00005","lead_name":"Pere (Demo)","company_name":"Família Roca (Demo)","status":"Replied","utm_source":"WhatsApp","creation":"2026-12-03 16:54:46.048285"},{"name":"CRM-LEAD-2026-00004","lead_name":"Laura (Demo)","company_name":"Hotel Sant Cugat (Demo)","status":"Lead","utm_source":"Web","creation":"2026-12-03 16:54:45.912510"}],
+"opportunities":[{"name":"CRM-OPP-2026-00003","party_name":"CRM-LEAD-2026-00006","customer_name":"Clínica Sabadell (Demo)","opportunity_from":"Lead","sales_stage":"Visita técnica","status":"Open","opportunity_amount":27400,"probability":60,"expected_closing":"2027-01-15","transaction_date":"2026-12-03","utm_source":"Distribuidor ON LEVEL"}]}

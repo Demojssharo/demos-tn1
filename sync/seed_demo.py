@@ -1,7 +1,7 @@
-"""Genera los datos de EJEMPLO de la demo (catálogo estilo Medusa y operaciones).
+"""Genera los datos de EJEMPLO de la demo (catálogo y operaciones).
 
 Todo lo que sale de aquí está marcado con origen "ejemplo". Los datos reales llegan
-de ERPNext (erpnext_sync.py) y de Medusa (medusa_sync.py) cuando están configurados.
+de ERPNext (erpnext_sync.py); estos solo se usan si ERPNext no tiene datos.
 """
 import json
 import os

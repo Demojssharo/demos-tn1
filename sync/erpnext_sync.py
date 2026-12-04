@@ -22,6 +22,8 @@ for _sufijo in ("/desk", "/app"):
 CLAVE = os.environ.get("ERPNEXT_API_KEY", "").strip()
 SECRETO = os.environ.get("ERPNEXT_API_SECRET", "").strip()
 EMPRESA = os.environ.get("ERPNEXT_COMPANY", "TECNI-VALLÈS SL")
+GRUPO_CATALOGO = os.environ.get("ERPNEXT_GRUPO_CATALOGO", "Catálogo TECNI-VALLÈS")
+TARIFA = os.environ.get("ERPNEXT_TARIFA", "Tarifa TECNI-VALLÈS 2026")
 S = requests.Session()
 S.headers["Authorization"] = f"token {CLAVE}:{SECRETO}"
 
@@ -68,9 +70,19 @@ def main():
         q["items"] = [{k: i[k] for k in ("item_code", "item_name", "qty", "rate", "amount")} for i in d["items"]]
         presupuestos.append(q)
     proyectos = lista("Project", ["name", "project_name", "customer", "expected_start_date", "expected_end_date",
-                                  "status", "percent_complete"], [["company", "=", EMPRESA]])
-    tareas = lista("Task", ["name", "subject", "project", "exp_start_date", "exp_end_date", "status", "progress"],
+                                  "status", "percent_complete", "sales_order"], [["company", "=", EMPRESA]])
+    tareas = lista("Task", ["name", "subject", "project", "exp_start_date", "exp_end_date", "status", "progress",
+                            "type", "tecnico"],
                    [["project", "in", [p["name"] for p in proyectos] or ["-"]]], "exp_start_date asc")
+    # Catálogo: familias (grupos bajo GRUPO_CATALOGO), artículos con zona/render/vídeo/descuento y tarifa
+    familias = lista("Item Group", ["name"], [["parent_item_group", "=", GRUPO_CATALOGO]], "lft asc")
+    articulos = lista("Item", ["item_code", "item_name", "description", "item_group", "image", "url_video",
+                               "url_render", "zona_catalogo", "descuento_catalogo"],
+                      [["disabled", "=", 0], ["item_group", "in", [f["name"] for f in familias] or ["-"]]], "item_code asc")
+    precios = {ip["item_code"]: ip["price_list_rate"] for ip in
+               lista("Item Price", ["item_code", "price_list_rate"], [["price_list", "=", TARIFA]])}
+    for a in articulos:
+        a["precio"] = precios.get(a["item_code"])
     pedidos = []
     for so in lista("Sales Order", ["name", "customer", "transaction_date", "grand_total", "advance_paid", "per_billed", "status"],
                     [["company", "=", EMPRESA], ["docstatus", "=", 1]], "transaction_date desc", 200):
@@ -93,19 +105,23 @@ def main():
                           [["company", "=", EMPRESA]], "transaction_date desc", 500)
     facturas = lista("Sales Invoice", ["name", "customer", "grand_total", "outstanding_amount", "docstatus", "status", "posting_date"],
                      [["company", "=", EMPRESA], ["docstatus", "<", 2]], "posting_date desc", 500)
+    compras = lista("Purchase Order", ["name", "supplier", "project", "status", "docstatus", "schedule_date", "grand_total"],
+                    [["company", "=", EMPRESA], ["docstatus", "<", 2]], "transaction_date desc", 500)
     clientes = {q["party_name"] for q in presupuestos} | {p["customer"] for p in proyectos if p.get("customer")}
     snap = {
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "source": URL,
         "company": EMPRESA,
         "customers": lista("Customer", ["name", "customer_type", "customer_group", "territory"], [["name", "in", sorted(clientes) or ["-"]]]),
-        "items": lista("Item", ["item_code", "item_name", "description", "item_group", "stock_uom"], [["disabled", "=", 0]]),
+        "item_groups": familias,
+        "items": articulos,
         "quotations": presupuestos,
         "projects": proyectos,
         "tasks": tareas,
         "sales_orders": pedidos,
         "payments": cobros,
         "sales_invoices": facturas,
+        "purchase_orders": compras,
         "leads": leads,
         "opportunities": oportunidades,
     }

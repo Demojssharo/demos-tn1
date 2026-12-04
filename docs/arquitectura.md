@@ -1,44 +1,56 @@
 # Arquitectura y frecuencias de conexión
 
-## Quién manda en cada dato
+**ERPNext es la única fuente de verdad.** La web de la demo solo lee (no escribe) y se publica en GitHub Pages.
+Medusa se descartó: TECNI-VALLÈS vende por proyecto (presupuesto → pedido → producción → entrega → montaje),
+no con carrito y pago online. Si algún día se vende online con checkout, se puede añadir una tienda encima de ERPNext.
 
-| Dato | Sistema maestro | Por qué |
+## Dónde vive cada dato en ERPNext
+
+| Dato | En ERPNext |
+|---|---|
+| Familias del catálogo | Grupos de artículos bajo «Catálogo TECNI-VALLÈS» |
+| Productos (foto, render, vídeo, zona, descuento) | Artículo (Item): imagen, `url_render`, `url_video`, `zona_catalogo`, `descuento_catalogo` |
+| Precios | Lista de precios «Tarifa TECNI-VALLÈS 2026» (EUR) |
+| Leads y ofertas | Lead → Oportunidad → Presupuesto |
+| Pedido y cobros 50/40/10 | Pedido de venta con calendario de pagos, Entrada de pago (con justificante) y Factura |
+| Plan de producción | Proyecto creado con la plantilla «TECNI-VALLÈS · Ascensor con montaje» |
+| Plan de compra | Pedido de compra en borrador a ON LEVEL (fábrica), ligado al proyecto |
+| Gantt de compañía | Tareas de todos los proyectos, por tipo: Producción, Entrega, Montaje, Gestión |
+| Entregas | Tareas de tipo «Entrega» (hito del 40 %); con stock, Albarán y Viaje de entrega |
+| Montaje | Tareas de tipo «Montaje», con el campo «Técnico / responsable» |
+
+## Automatismo «oferta → plan»
+
+Script de cliente «TV - Plan de compra y producción al confirmar pedido» (Sales Order). Al **validar** un pedido
+de venta de TECNI-VALLÈS SL desde ERPNext:
+
+1. Crea el proyecto con la plantilla (10 fases con fechas desde hoy).
+2. Crea un pedido de compra en borrador a «On Level Quality SL» con las líneas de producto (precio a confirmar).
+3. Muestra los dos enlaces.
+
+Funciona al validar desde la pantalla de ERPNext (los scripts de servidor están desactivados en este plan de Frappe Cloud).
+
+## Frecuencia
+
+| Flujo | Frecuencia | Cómo |
 |---|---|---|
-| Catálogo (familias, fichas, render, vídeo, zona) | Medusa | Es contenido comercial y de web; Medusa lo publica en la tienda |
-| Precio de tarifa y coste | ERPNext | Es dato contable; Medusa lo recibe |
-| Descuento comercial | Medusa (metadata) | Lo decide marketing por campaña |
-| Presupuestos y pedidos | ERPNext | Tienen valor fiscal; se facturan desde el ERP |
-| Producción, entregas y montaje | ERPNext (proyectos y tareas) | Es planificación interna |
-| Cobros | ERPNext | Contabilidad |
+| ERPNext → web | Cada 15 min, lunes a sábado, 7:00–20:00 Madrid | GitHub Actions (`sincronizar.yml`) |
+| Lectura completa | Cada noche, 3:00 Madrid | GitHub Actions |
+| Resúmenes de producción, entregas y montaje | Cada día a las 7:30 | GitHub Actions (`whatsapp-diario.yml`) |
 
-## Frecuencia óptima
+Si ERPNext no responde o rechaza la clave, se publica la última lectura guardada (`data/erpnext/snapshot.json`).
 
-| Flujo | Sentido | Frecuencia | Cómo |
-|---|---|---|---|
-| Pedido nuevo en la tienda | Medusa → ERPNext | Tiempo real | Webhook o *subscriber* de Medusa que crea el pedido de venta en ERPNext |
-| Pago o cambio de estado | Medusa → ERPNext | Tiempo real | Webhook |
-| Cliente nuevo | Medusa → ERPNext | Tiempo real, con su primer pedido | Webhook |
-| Presupuestos, proyectos y tareas | ERPNext → demo | Cada 15 min en horario laboral | GitHub Actions (`sincronizar.yml`) |
-| Precios | ERPNext → Medusa | Cada hora | GitHub Actions |
-| Catálogo | Medusa → demo | Cada noche (3:00) + botón «sincronizar ahora» | GitHub Actions |
-| Conciliación completa | Ambos | Cada noche | GitHub Actions |
-| Resúmenes de producción, entregas y montaje | Demo → WhatsApp | Cada día a las 7:30 | GitHub Actions (`whatsapp-diario.yml`) |
-
-Regla: **tiempo real para lo que mueve dinero** (pedidos y pagos), **periódico para lo que cambia poco** (catálogo y precios)
-y **una conciliación diaria** que corrige cualquier evento perdido. El volumen de TECNI-VALLÈS (instalaciones, no miles
-de pedidos) no justifica más frecuencia.
-
-## Límites de GitHub
+## Límites
 
 - GitHub Actions no garantiza la hora exacta de las tareas programadas: pueden retrasarse varios minutos.
-  Por eso los flujos en tiempo real (pedidos y pagos) van por webhook en un servidor, no en Actions.
-- GitHub Pages es público: la demo solo publica datos marcados como Demo o Ejemplo.
+- GitHub Pages es público: la demo solo publica clientes marcados «(Demo)» o «(Ejemplo)».
 - La cron de WhatsApp está en UTC: en horario de verano hay que adelantarla una hora.
+- El histórico del panel (YTD vs año anterior) sigue siendo de ejemplo hasta que haya ventas reales en ERPNext.
 
 ## Pendiente para pasar de demo a producción
 
-1. Instancia de Medusa y su clave de administración.
-2. Usuario de ERPNext de solo lectura para la sincronización y otro con permisos de escritura para los pedidos de la tienda.
-3. Cuenta de WhatsApp Business (Cloud API) y una plantilla aprobada para los resúmenes.
-4. Firma de presupuestos: integrar un servicio de firma o el portal de ERPNext.
-5. Alojamiento con control de acceso para los datos reales.
+1. Clave de API del usuario de solo lectura en los secretos de GitHub.
+2. Cuenta de WhatsApp Business (Cloud API) y una plantilla aprobada para los resúmenes.
+3. Firma de presupuestos: portal de ERPNext o un servicio de firma.
+4. Alojamiento con control de acceso para los datos reales.
+5. Lista de materiales (BOM) y stock si TECNI-VALLÈS quiere planificar compras de componentes, no solo el equipo a ON LEVEL.

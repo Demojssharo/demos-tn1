@@ -1,27 +1,27 @@
 # TECNI-VALLÈS · Demo operativa
 
-Demo web de la operativa de TECNI-VALLÈS conectada a **ERPNext** (ERP) y preparada para **Medusa** (catálogo y tienda).
+Demo web de la operativa de TECNI-VALLÈS. **Todo sale de ERPNext**: catálogo, CRM, presupuestos, cobros, proyectos, entregas y montaje.
 Se publica en **GitHub Pages** y se actualiza sola con **GitHub Actions**.
 
 ## Estructura de la demo
 
 | Sección | Qué muestra | Origen de los datos |
 |---|---|---|
-| Catálogo | Familias → productos con zona, precio, descuento, render y vídeo | Medusa (de momento, ejemplo) |
+| Catálogo | Familias → productos con zona, precio, descuento, render y vídeo; botón para crear producto | ERPNext (artículos y tarifa) |
+| Leads y ofertas | Embudo comercial | ERPNext (CRM) |
 | Presupuestos | Por cliente, varias versiones, envío por email y WhatsApp, firma y recordatorios (3, 7 y 14 días) | ERPNext + ejemplo |
-| Gantt de producción | Órdenes de fabricación y proyectos por fase, con resumen diario por WhatsApp | ERPNext + ejemplo |
-| Calendario de entregas | Entregas en obra por día, con resumen diario por WhatsApp | Ejemplo |
-| Tareas de montaje | Tareas por técnico, con resumen diario por WhatsApp | ERPNext + ejemplo |
+| Gantt de compañía | Todos los proyectos por fase (producción, entrega, montaje, gestión) y su pedido de compra | ERPNext (proyectos y tareas) |
+| Calendario de entregas | Entregas en obra por día y lista, con resumen diario por WhatsApp | ERPNext (tareas «Entrega») |
+| Tareas de montaje | Tareas por técnico, con resumen diario por WhatsApp | ERPNext (tareas «Montaje») |
 | Panel | Día / mes / YTD frente al año anterior: ofertas, pedidos firmados no cobrados, ventas y rentabilidad | Ejemplo (pedidos de ERPNext cuando haya histórico) |
 
-Cada registro lleva su origen: «ERPNext», «Medusa» o «ejemplo».
+Cada registro lleva su origen: «ERPNext» o «ejemplo». Ver `docs/arquitectura.md` para el automatismo oferta → plan de compra y producción.
 
 ## Carpetas
 
 ```
 web/                 página (index.html, styles.css, app.js) y web/data/app.json
 data/erpnext/        última lectura de ERPNext
-data/medusa/         última lectura del catálogo de Medusa
 data/seed/           datos de ejemplo
 sync/                scripts de sincronización y WhatsApp
 .github/workflows/   automatizaciones programadas
@@ -34,7 +34,6 @@ docs/arquitectura.md flujo de datos y frecuencias
 2. **Settings → Pages → Source: GitHub Actions.**
 3. **Settings → Secrets and variables → Actions**, crear los secretos que se vayan a usar:
    - `ERPNEXT_URL`, `ERPNEXT_API_KEY`, `ERPNEXT_API_SECRET` (usuario de ERPNext de **solo lectura**).
-   - `MEDUSA_URL`, `MEDUSA_API_KEY` (cuando exista la instancia de Medusa).
    - `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_DESTINOS`, `WHATSAPP_PLANTILLA` (WhatsApp Business Cloud API).
 4. **Actions → Sincronizar y publicar → Run workflow** para la primera publicación.
 

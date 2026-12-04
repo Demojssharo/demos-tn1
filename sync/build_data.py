@@ -1,4 +1,4 @@
-"""Une los datos de ERPNext, Medusa y los de ejemplo en web/data/app.json
+"""Une los datos de ERPNext y los de ejemplo en web/data/app.json
 y genera dist/index.html (versión autónoma con los datos incrustados).
 
 Protección de datos: por defecto solo se publican clientes cuyo nombre contenga
@@ -25,14 +25,24 @@ def publicable(nombre: str) -> bool:
 
 def construir():
     erp = leer("data/erpnext/snapshot.json", {})
-    medusa = leer("data/medusa/catalogo.json")
-    cat = medusa or leer("data/seed/catalogo.json")
+    semilla = leer("data/seed/catalogo.json")
     ops = leer("data/seed/operaciones.json")
 
-    # Relación catálogo ↔ artículos de ERPNext
-    enlaces = {"prod-ser-1": "TV-MANT", "prod-ser-2": "TV-REP"}
-    for p in cat["productos"]:
-        p.setdefault("erpnext_item", enlaces.get(p["id"]))
+    # Catálogo: artículos de ERPNext del grupo «Catálogo TECNI-VALLÈS» (si no hay, el de ejemplo)
+    if erp.get("items"):
+        desc = {f["nombre"]: f["descripcion"] for f in semilla["familias"]}
+        fam_id = {f["nombre"]: f["id"] for f in semilla["familias"]}
+        familias = [{"id": fam_id.get(g["name"], g["name"]), "nombre": g["name"], "descripcion": desc.get(g["name"], "")}
+                    for g in erp.get("item_groups", [])]
+        cat = {"familias": familias, "productos": [{
+            "id": a["item_code"], "familia": fam_id.get(a["item_group"], a["item_group"]), "nombre": a["item_name"],
+            "descripcion": a.get("description") or "", "zona": a.get("zona_catalogo") or "—",
+            "precio": a.get("precio") or 0, "descuento_pct": a.get("descuento_catalogo") or 0,
+            "imagen": a.get("image"), "render": a.get("url_render"), "video": a.get("url_video"),
+            "erpnext_item": a["item_code"], "origen": "erpnext"} for a in erp["items"]]}
+        origen_catalogo = "erpnext"
+    else:
+        cat, origen_catalogo = semilla, "ejemplo"
 
     clientes = [{"nombre": c["name"], "tipo": c["customer_type"], "origen": "erpnext"} for c in erp.get("customers", [])]
     clientes += [{"nombre": c, "tipo": "—", "origen": "ejemplo"} for c in ops["clientes"]]
@@ -68,19 +78,38 @@ def construir():
         }
         pr["estado"] = "Facturado" if fact else "Anticipo cobrado" if anticipo_ok else "Firmado · proforma enviada"
 
-    produccion = list(ops["produccion"])
-    for pr in erp.get("projects", []):
-        fases = [{"fase": t["subject"], "inicio": t["exp_start_date"][:10], "fin": t["exp_end_date"][:10]}
-                 for t in erp.get("tasks", []) if t["project"] == pr["name"]]
-        produccion.append({"id": pr["name"], "cliente": pr["customer"], "producto": pr["project_name"],
-                           "fases": fases, "origen": "erpnext"})
-
-    montajes = list(ops["montajes"])
-    for t in erp.get("tasks", []):
-        pr = next((p for p in erp.get("projects", []) if p["name"] == t["project"]), {})
-        montajes.append({"tarea": t["subject"], "cliente": pr.get("customer", ""), "tecnico": "Sin asignar",
-                         "inicio": t["exp_start_date"][:10], "fin": t["exp_end_date"][:10],
-                         "estado": "Planificada" if t["status"] == "Open" else t["status"], "origen": "erpnext"})
+    # Proyectos de ERPNext: Gantt de compañía, entregas y montaje salen de sus tareas (tipo y técnico)
+    proyectos = erp.get("projects", [])
+    compras = erp.get("purchase_orders", [])
+    def limpia(t):
+        return t.split(" · factura")[0]
+    if proyectos:
+        produccion, entregas, montajes = [], [], []
+        for pr in proyectos:
+            ts = [t for t in erp.get("tasks", []) if t["project"] == pr["name"] and t.get("exp_start_date")]
+            po = next((c for c in compras if c.get("project") == pr["name"]), None)
+            producto = pr["project_name"].split(" · ")[0]
+            produccion.append({
+                "id": pr["name"], "cliente": pr["customer"], "producto": producto, "pedido": pr.get("sales_order"),
+                "avance": pr.get("percent_complete") or 0,
+                "compra": po and {"id": po["name"], "proveedor": po["supplier"], "estado": "Borrador" if po["docstatus"] == 0 else po["status"]},
+                "fases": [{"fase": t["subject"], "tipo": t.get("type") or "Gestión", "inicio": t["exp_start_date"][:10],
+                           "fin": t["exp_end_date"][:10], "estado": t["status"], "responsable": t.get("tecnico")} for t in ts],
+                "origen": "erpnext"})
+            for t in ts:
+                if t.get("type") == "Entrega":
+                    entregas.append({"fecha": t["exp_start_date"][:10], "cliente": pr["customer"], "producto": producto,
+                                     "orden": pr["name"], "tarea": t["name"], "hito": limpia(t["subject"]),
+                                     "transportista": t.get("tecnico") or "Sin asignar", "estado": t["status"], "origen": "erpnext"})
+                elif t.get("type") == "Montaje":
+                    montajes.append({"tarea": limpia(t["subject"]), "id": t["name"], "cliente": pr["customer"],
+                                     "tecnico": t.get("tecnico") or "Sin asignar", "inicio": t["exp_start_date"][:10],
+                                     "fin": t["exp_end_date"][:10],
+                                     "estado": {"Open": "Planificada", "Working": "En curso", "Completed": "Hecha",
+                                                "Overdue": "Retrasada"}.get(t["status"], t["status"]), "origen": "erpnext"})
+        tecnicos = sorted({m["tecnico"] for m in montajes})
+    else:
+        produccion, entregas, montajes, tecnicos = ops["produccion"], ops["entregas"], ops["montajes"], ops["tecnicos"]
 
     # Embudo comercial: leads, oportunidades y presupuestos de ERPNext
     ESTADO_LEAD = {"Lead": "Nuevo lead", "Open": "Contactado", "Replied": "Contactado", "Interested": "Contactado"}
@@ -109,8 +138,7 @@ def construir():
         "hoy": ops["hoy"],
         "fuentes": {
             "erpnext": {"url": erp.get("source"), "actualizado": erp.get("fetched_at"), "empresa": erp.get("company")},
-            "catalogo": "medusa" if medusa else "ejemplo",
-            "medusa": {"url": os.getenv("MEDUSA_ADMIN_URL") or None},
+            "catalogo": origen_catalogo,
         },
         "catalogo": cat,
         "clientes": filtra(clientes, "nombre"),
@@ -118,9 +146,9 @@ def construir():
         "embudo": filtra(embudo),
         "pedidos": filtra(ops["pedidos"]),
         "produccion": filtra(produccion),
-        "entregas": filtra(ops["entregas"]),
+        "entregas": filtra(entregas),
         "montajes": filtra(montajes),
-        "tecnicos": ops["tecnicos"],
+        "tecnicos": tecnicos,
     }
     (RAIZ / "web/data").mkdir(parents=True, exist_ok=True)
     (RAIZ / "web/data/app.json").write_text(json.dumps(datos, ensure_ascii=False, indent=1))

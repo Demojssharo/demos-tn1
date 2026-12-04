@@ -1,15 +1,15 @@
-# Sincronización ERPNext / Medusa y publicación en GitHub Pages (única automatización que publica la web).
+# Sincronización con ERPNext y publicación en GitHub Pages (única automatización que publica la web).
+# ERPNext es la única fuente: catálogo, CRM, presupuestos, cobros, proyectos (Gantt), entregas y montaje.
 # Frecuencias (UTC; Madrid = UTC+1 en invierno, UTC+2 en verano):
-#   - Operaciones de ERPNext (presupuestos, proyectos, tareas): cada 15 min, de lunes a sábado, 7:00-20:00 Madrid.
-#   - Precios ERPNext -> Medusa: cada hora en punto.
-#   - Catálogo Medusa y conciliación completa: cada noche a las 3:00 Madrid.
+#   - Cada 15 min, de lunes a sábado, 7:00-20:00 Madrid.
+#   - Cada noche a las 3:00 Madrid (lectura completa).
 #   - Botón "Run workflow": sincronizar ahora.
+# Si ERPNext no responde o rechaza la clave, se publica la última lectura guardada (data/erpnext/snapshot.json).
 # GitHub puede retrasar las ejecuciones programadas varios minutos en horas punta.
 name: Sincronizar y publicar
 on:
   schedule:
     - cron: "*/15 6-19 * * 1-6"
-    - cron: "5 * * * *"
     - cron: "0 2 * * *"
   workflow_dispatch:
   push:
@@ -29,9 +29,6 @@ jobs:
       ERPNEXT_URL: ${{ secrets.ERPNEXT_URL }}
       ERPNEXT_API_KEY: ${{ secrets.ERPNEXT_API_KEY }}
       ERPNEXT_API_SECRET: ${{ secrets.ERPNEXT_API_SECRET }}
-      MEDUSA_URL: ${{ secrets.MEDUSA_URL }}
-      MEDUSA_API_KEY: ${{ secrets.MEDUSA_API_KEY }}
-      MEDUSA_ADMIN_URL: ${{ vars.MEDUSA_ADMIN_URL }}
       PUBLICAR_DATOS_REALES: "false"
     steps:
       - uses: actions/checkout@v4
@@ -42,13 +39,8 @@ jobs:
         run: python sync/seed_demo.py
       - name: ERPNext (cada 15 min)
         if: env.ERPNEXT_URL != ''
+        continue-on-error: true
         run: python sync/erpnext_sync.py
-      - name: Precios ERPNext -> Medusa (cada hora)
-        if: env.MEDUSA_URL != '' && (github.event.schedule == '5 * * * *' || github.event_name == 'workflow_dispatch')
-        run: python sync/medusa_sync.py precios
-      - name: Catálogo Medusa (cada noche)
-        if: env.MEDUSA_URL != '' && (github.event.schedule == '0 2 * * *' || github.event_name == 'workflow_dispatch')
-        run: python sync/medusa_sync.py catalogo
       - name: Construir datos y página
         run: python sync/build_data.py
       - name: Guardar datos actualizados

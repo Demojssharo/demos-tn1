@@ -6,12 +6,14 @@ const pd = s => { const [y,m,d] = String(s).slice(0,10).split('-').map(Number); 
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const fmt = (s, o={day:'numeric', month:'short'}) => pd(s).toLocaleDateString('es-ES', o);
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const origen = o => o === 'erpnext' ? '<span class="tag erp">ERPNext</span>' : o === 'medusa' ? '<span class="tag erp">Medusa</span>' : '<span class="tag">ejemplo</span>';
+const origen = o => o === 'erpnext' ? '<span class="tag erp">ERPNext</span>' : '<span class="tag">ejemplo</span>';
+const ERP = () => (D.fuentes.erpnext.url || 'https://demo-onlevel.z.frappe.cloud').replace(/\/$/, '');
+const erpLink = (ruta, txt) => `<a href="${ERP()}/desk/${ruta}" target="_blank" rel="noopener">${esc(txt)} ↗</a>`;
 const toast = t => { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2200); };
 const copiar = async t => { try { await navigator.clipboard.writeText(t); toast('Copiado'); } catch { toast('No se pudo copiar: selecciona el texto'); } };
 
 let D, HOY;
-const st = { familia: 'todas', cli: null, pre: null, carrito: [], mes: null, periodo: 'ytd' };
+const st = { tipo: 'Todo', familia: 'todas', cli: null, pre: null, carrito: [], mes: null, periodo: 'ytd' };
 try { st.periodo = localStorage.getItem('tv-periodo') || 'ytd'; } catch {}
 
 const RENDERS = {
@@ -27,14 +29,17 @@ function vCatalogo() {
   const C = D.catalogo, fams = C.familias;
   const prods = C.productos.filter(p => st.familia === 'todas' || p.familia === st.familia);
   const nf = id => fams.find(f => f.id === id)?.nombre || '';
-  return `<h2>Catálogo</h2><p class="lead">Familias y productos con zona, precio, descuento, render y vídeo. Origen: ${D.fuentes.catalogo === 'medusa' ? 'Medusa' : 'datos de ejemplo (Medusa pendiente de conectar)'}.</p>
+  const famSel = fams.find(f => f.id === st.familia);
+  const nuevo = `${ERP()}/desk/item/new?item_group=${encodeURIComponent(famSel ? famSel.nombre : (fams[0]?.nombre || ''))}&is_stock_item=0`;
+  return `<h2>Catálogo</h2><p class="lead">Familias y productos con zona, precio, descuento, render y vídeo. ${D.fuentes.catalogo === 'erpnext' ? 'Se gestionan en ERPNext (artículos del grupo «Catálogo TECNI-VALLÈS» y «Tarifa TECNI-VALLÈS 2026»); lo que se crea o cambia allí se publica aquí en la siguiente sincronización.' : 'Datos de ejemplo.'}</p>
+  <div class="bar"><a class="btn red" href="${nuevo}" target="_blank" rel="noopener">+ Nuevo producto en ERPNext ↗</a><a class="btn" href="${ERP()}/desk/item?item_group=${encodeURIComponent(famSel ? famSel.nombre : 'Catálogo TECNI-VALLÈS')}" target="_blank" rel="noopener">Gestionar catálogo ↗</a><a class="btn" href="${ERP()}/desk/item-price?price_list=${encodeURIComponent('Tarifa TECNI-VALLÈS 2026')}" target="_blank" rel="noopener">Tarifa de precios ↗</a></div>
   <div class="bar" role="group" aria-label="Familias"><button data-fam="todas" class="${st.familia==='todas'?'on':''}">Todas (${C.productos.length})</button>${fams.map(f => `<button data-fam="${esc(f.id)}" class="${st.familia===f.id?'on':''}">${esc(f.nombre)} (${C.productos.filter(p=>p.familia===f.id).length})</button>`).join('')}</div>
   ${st.carrito.length ? `<p class="box">En el presupuesto: ${st.carrito.length} producto(s). <a class="btn" href="#presupuestos">Ver presupuesto nuevo</a></p>` : ''}
   <div class="grid">${prods.map(p => { const fin = p.precio * (1 - p.descuento_pct/100); return `<article class="card">
-    <svg class="render" viewBox="0 0 240 180" role="img" aria-label="Render de ${esc(p.nombre)}">${p.render ? '' : RENDERS[p.familia] || ''}</svg>
-    <div class="meta"><span>${esc(nf(p.familia))}</span>${origen(p.origen)}${p.erpnext_item ? `<span class="tag erp">ERPNext ${esc(p.erpnext_item)}</span>` : ''}</div>
+    ${p.imagen ? `<img class="render" src="${esc(/^https?:/.test(p.imagen) ? p.imagen : ERP() + p.imagen)}" alt="${esc(p.nombre)}">` : `<svg class="render" viewBox="0 0 240 180" role="img" aria-label="Ilustración de ${esc(p.nombre)}">${RENDERS[p.familia] || ''}</svg>`}
+    <div class="meta"><span>${esc(nf(p.familia))}</span>${origen(p.origen)}${p.erpnext_item && p.origen === 'erpnext' ? `<span>${erpLink('item/' + encodeURIComponent(p.erpnext_item), p.erpnext_item)}</span>` : ''}</div>
     <h3>${esc(p.nombre)}</h3><p>${esc(p.descripcion)}</p>
-    <div class="meta"><span>Zona: <b>${esc(p.zona)}</b></span><span>Vídeo: ${p.video ? `<a href="${esc(p.video)}">ver</a>` : 'pendiente'}</span></div>
+    <div class="meta"><span>Zona: <b>${esc(p.zona)}</b></span><span>Render: ${p.render ? `<a href="${esc(p.render)}" target="_blank" rel="noopener">ver</a>` : 'pendiente'}</span><span>Vídeo: ${p.video ? `<a href="${esc(p.video)}" target="_blank" rel="noopener">ver</a>` : 'pendiente'}</span></div>
     <div class="price"><b>${eur(fin)}</b>${p.descuento_pct ? `<s>${eur(p.precio)}</s><span class="tag red">−${p.descuento_pct}%</span>` : ''}<small>sin IVA</small></div>
     <button data-add="${esc(p.id)}">Añadir a presupuesto</button></article>`; }).join('')}</div>`;
 }
@@ -112,22 +117,27 @@ function vFlujo(f) {
   <p class="lead" style="margin:6px 0 0">Cobrado ${eur(cobrado)} de ${eur(f.total)}.</p></div>`;
 }
 
-// ---------- Gantt de producción ----------
-const FASES_CLS = ['f0','f1','f2','f3','f4'];
+// ---------- Gantt de compañía ----------
+const TIPOS = ['Producción', 'Entrega', 'Montaje', 'Gestión'];
+const TIPO_CLS = {'Producción': 't-prod', 'Entrega': 't-ent', 'Montaje': 't-mon', 'Gestión': 't-ges'};
+const sinNum = s => String(s).replace(/^\d+ · /, '');
 function resumenProduccion() {
   const h = iso(HOY), activas = [];
-  D.produccion.forEach(o => o.fases.forEach(f => { if (f.inicio <= h && h <= f.fin) activas.push(`• ${o.cliente}: ${f.fase} (hasta ${fmt(f.fin)})`); }));
-  return `Producción ${fmt(h, {weekday:'long', day:'numeric', month:'long'})}\n${activas.length ? activas.join('\n') : 'Sin fases activas hoy.'}`;
+  D.produccion.forEach(o => o.fases.forEach(f => { if (f.inicio <= h && h <= f.fin && (f.tipo || 'Producción') !== 'Gestión') activas.push(`• ${o.cliente}: ${sinNum(f.fase)} (hasta ${fmt(f.fin)})`); }));
+  return `Planificación ${fmt(h, {weekday:'long', day:'numeric', month:'long'})}\n${activas.length ? activas.join('\n') : 'Sin fases activas hoy.'}`;
 }
 function vProduccion() {
+  const vis = f => st.tipo === 'Todo' || (f.tipo || 'Producción') === st.tipo;
   const all = D.produccion.flatMap(o => o.fases);
   const lo = addD(pd(all.reduce((m, f) => f.inicio < m ? f.inicio : m, '9999')), -2), hi = addD(pd(all.reduce((m, f) => f.fin > m ? f.fin : m, '0000')), 2);
   const span = (hi - lo) / 864e5, x = s => ((pd(s) - lo) / 864e5) / span * 100;
   const ticks = []; for (let d = new Date(lo); d <= hi; d = addD(d, 14)) ticks.push(iso(d));
-  return `<h2>Gantt de producción</h2><p class="lead">Órdenes de fabricación y proyectos de instalación por fase. La línea roja es hoy. Cada mañana sale un resumen por WhatsApp.</p>
-  <div class="scroll"><div class="gantt" style="min-width:640px"><div class="gscale"><span></span><div class="gtrack">${ticks.map(t => `<span class="gtick" style="left:${x(t)}%">${fmt(t)}</span>`).join('')}</div></div>
-  ${D.produccion.map(o => `<div class="grow"><div class="glabel">${esc(o.cliente)}<small>${esc(o.id)} · ${esc(o.producto)} ${o.origen==='erpnext'?'· ERPNext':''}</small></div><div class="gtrack">${o.fases.map((f, i) => `<span class="gbar ${FASES_CLS[i % 5]}" title="${esc(f.fase)}: ${fmt(f.inicio)} – ${fmt(f.fin)}" style="left:${x(f.inicio)}%;width:${Math.max(.8, x(f.fin) - x(f.inicio))}%"></span>`).join('')}<span class="gtoday" style="left:${x(iso(HOY))}%"></span></div></div>`).join('')}</div></div>
-  <div class="legend"><span>Tonos de gris: fases sucesivas (ingeniería, fabricación, pintura, calidad, expedición)</span><span>Pasa el ratón por una barra para ver la fase</span></div>
+  const erp = D.produccion.some(o => o.origen === 'erpnext');
+  return `<h2>Gantt de compañía</h2><p class="lead">Todos los proyectos en curso con sus fases de producción, entrega, montaje y gestión. ${erp ? 'Sale de los proyectos y tareas de ERPNext: al confirmar un pedido de venta se crea el proyecto con la plantilla «TECNI-VALLÈS · Ascensor con montaje» y el pedido de compra a ON LEVEL.' : ''} La línea roja es hoy.</p>
+  <div class="bar" role="group" aria-label="Tipo de fase">${['Todo', ...TIPOS].map(t => `<button data-tipo="${t}" class="${st.tipo===t?'on':''}">${t === 'Todo' ? 'Todo' : `<span class="sw ${TIPO_CLS[t]}"></span>${t}`}</button>`).join('')}${erp ? `<a class="btn" href="${ERP()}/desk/task/view/gantt?project=${encodeURIComponent(JSON.stringify(['in', D.produccion.map(o => o.id)]))}" target="_blank" rel="noopener">Gantt en ERPNext ↗</a>` : ''}</div>
+  <div class="scroll"><div class="gantt" style="min-width:720px"><div class="gscale"><span></span><div class="gtrack">${ticks.map(t => `<span class="gtick" style="left:${x(t)}%">${fmt(t)}</span>`).join('')}</div></div>
+  ${D.produccion.map(o => `<div class="grow"><div class="glabel">${esc(o.cliente.replace(/ \((Ejemplo|Demo)\)/, ''))}<small>${o.origen === 'erpnext' ? erpLink('project/' + encodeURIComponent(o.id), o.id) : esc(o.id)} · ${esc(o.producto)}${o.compra ? ` · compra ${erpLink('purchase-order/' + encodeURIComponent(o.compra.id), o.compra.id)}` : ''}</small></div><div class="gtrack">${o.fases.filter(vis).map((f, i) => `<span class="gbar ${f.tipo ? TIPO_CLS[f.tipo] || 't-ges' : 'f' + (i % 5)} ${f.estado === 'Completed' ? 'done' : ''}" title="${esc(sinNum(f.fase))}${f.responsable ? ' · ' + esc(f.responsable) : ''}: ${fmt(f.inicio)} – ${fmt(f.fin)}" style="left:${x(f.inicio)}%;width:${Math.max(.8, x(f.fin) - x(f.inicio))}%"></span>`).join('')}<span class="gtoday" style="left:${x(iso(HOY))}%"></span></div></div>`).join('')}</div></div>
+  <div class="legend">${TIPOS.map(t => `<span><span class="sw ${TIPO_CLS[t]}"></span>${t}</span>`).join('')}<span>Rayado: fase terminada</span><span>Pasa el ratón por una barra para ver fase y responsable</span></div>
   ${waBox('produccion', resumenProduccion())}`;
 }
 function waBox(id, txt) { return `<div class="box" style="margin-top:22px"><h3>WhatsApp diario · 7:30</h3><p class="lead">Mensaje que envía la automatización cada mañana al grupo de producción y montaje.</p><div class="wa" id="wa-${id}">${esc(txt)}</div><div class="bar"><button data-copy="wa-${id}">Copiar mensaje</button><a class="btn" href="https://wa.me/?text=${encodeURIComponent(txt)}">Abrir en WhatsApp</a></div></div>`; }
@@ -142,10 +152,16 @@ function vEntregas() {
   const [y, m] = st.mes.split('-').map(Number), first = new Date(y, m - 1, 1), start = addD(first, -((first.getDay() + 6) % 7));
   const cells = []; for (let i = 0; i < 42; i++) cells.push(addD(start, i));
   const titulo = first.toLocaleDateString('es-ES', {month:'long', year:'numeric'});
-  return `<h2>Calendario de entregas</h2><p class="lead">Entregas de equipos en obra, por día. Las entregas se planifican desde el Gantt de producción (expedición + 2 días).</p>
+  return `<h2>Calendario de entregas</h2><p class="lead">Entregas de material en obra, por día. ${D.entregas.some(e => e.origen === 'erpnext') ? 'Salen de las tareas de tipo «Entrega» de cada proyecto en ERPNext; al hacerse la entrega se emite el 40 %.' : 'Se planifican desde el Gantt (expedición + 2 días).'}</p>
   <div class="bar"><button data-mes="-1" aria-label="Mes anterior">←</button><b style="min-width:10em;text-align:center;text-transform:capitalize">${esc(titulo)}</b><button data-mes="1" aria-label="Mes siguiente">→</button></div>
-  <div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d => `<div class="h">${d}</div>`).join('')}${cells.map(d => { const ds = iso(d), ev = D.entregas.filter(e => e.fecha === ds); return `<div class="${d.getMonth() !== m - 1 ? 'out' : ''} ${ds === iso(HOY) ? 'today' : ''}">${d.getDate()}${ev.map(e => `<span class="ev" title="${esc(e.producto)}">${esc(e.cliente.replace(/ \((Ejemplo|Demo)\)/, ''))}</span>`).join('')}</div>`; }).join('')}</div>
+  <div class="cal">${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(d => `<div class="h">${d}</div>`).join('')}${cells.map(d => { const ds = iso(d), ev = D.entregas.filter(e => e.fecha === ds); return `<div class="${d.getMonth() !== m - 1 ? 'out' : ''} ${ds === iso(HOY) ? 'today' : ''}">${d.getDate()}${ev.map(e => `<span class="ev ${e.estado === 'Completed' ? 'done' : ''}" title="${esc(e.producto)} · ${esc(e.transportista)}">${esc(e.cliente.replace(/ \((Ejemplo|Demo)\)/, ''))}</span>`).join('')}</div>`; }).join('')}</div>
+  ${tablaEntregas()}
   ${waBox('entregas', resumenEntregas())}`;
+}
+function tablaEntregas() {
+  const rows = D.entregas.slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return `<h3 style="margin-top:26px">Todas las entregas</h3><div class="scroll"><table class="stack"><thead><tr><th>Fecha</th><th>Cliente</th><th>Producto</th><th>Proyecto</th><th>Transporte</th><th>Estado</th></tr></thead><tbody>
+  ${rows.map(e => `<tr><td data-l="Fecha" style="white-space:nowrap">${fmt(e.fecha, {weekday:'short', day:'numeric', month:'short'})}</td><td data-l="Cliente">${esc(e.cliente)}</td><td data-l="Producto">${esc(e.producto)}</td><td data-l="Proyecto">${e.origen === 'erpnext' ? erpLink('task/' + encodeURIComponent(e.tarea), e.orden) : esc(e.orden)}</td><td data-l="Transporte">${esc(e.transportista)}</td><td data-l="Estado">${esc({Open: 'Planificada', Working: 'En curso', Completed: 'Entregada', Overdue: 'Retrasada'}[e.estado] || e.estado || 'Planificada')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---------- Tareas de montaje ----------
@@ -157,9 +173,9 @@ function resumenMontaje(tec) {
 function vMontaje() {
   const tecs = [...new Set(D.montajes.map(t => t.tecnico))];
   const rows = D.montajes.slice().sort((a, b) => a.inicio.localeCompare(b.inicio));
-  return `<h2>Tareas de montaje</h2><p class="lead">Tareas en obra por técnico. Las de ERPNext vienen del proyecto de instalación; el resumen de cada técnico sale por WhatsApp a diario.</p>
+  return `<h2>Tareas de montaje</h2><p class="lead">Tareas en obra por técnico. ${D.montajes.some(t => t.origen === 'erpnext') ? 'Salen de las tareas de tipo «Montaje» de los proyectos de ERPNext (campo «Técnico / responsable»).' : ''} El resumen de cada técnico sale por WhatsApp a diario.</p>
   <div class="scroll"><table class="stack"><thead><tr><th>Fechas</th><th>Tarea</th><th>Cliente</th><th>Técnico</th><th>Estado</th><th>Origen</th></tr></thead><tbody>
-  ${rows.map(t => `<tr><td data-l="Fechas" style="white-space:nowrap">${fmt(t.inicio)}${t.fin !== t.inicio ? ' – ' + fmt(t.fin) : ''}</td><td data-l="Tarea">${esc(t.tarea)}</td><td data-l="Cliente">${esc(t.cliente)}</td><td data-l="Técnico">${esc(t.tecnico)}</td><td data-l="Estado">${esc(t.estado)}</td><td data-l="Origen">${origen(t.origen)}</td></tr>`).join('')}</tbody></table></div>
+  ${rows.map(t => `<tr><td data-l="Fechas" style="white-space:nowrap">${fmt(t.inicio)}${t.fin !== t.inicio ? ' – ' + fmt(t.fin) : ''}</td><td data-l="Tarea">${t.id ? erpLink('task/' + encodeURIComponent(t.id), t.tarea) : esc(t.tarea)}</td><td data-l="Cliente">${esc(t.cliente)}</td><td data-l="Técnico">${esc(t.tecnico)}</td><td data-l="Estado">${esc(t.estado)}</td><td data-l="Origen">${origen(t.origen)}</td></tr>`).join('')}</tbody></table></div>
   <div class="bar" style="margin-top:22px"><label for="tec">Resumen para</label><select id="tec">${tecs.map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
   <div id="wa-montaje-box">${waBox('montaje', resumenMontaje(tecs[0]))}</div>`;
 }
@@ -212,19 +228,7 @@ function drawChart() {
   s.innerHTML = g;
 }
 
-// ---------- Medusa ----------
-function vMedusa() {
-  const m = D.fuentes.medusa || {};
-  return `<h2>Medusa</h2><p class="lead">Catálogo y tienda online. ${m.url ? 'Instancia conectada.' : 'Todavía no hay instancia de Medusa conectada: el catálogo de la demo usa datos de ejemplo.'}</p>
-  ${m.url ? `<p><a class="btn red" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir el panel de Medusa ↗</a></p>` : `<div class="box"><h3>Para conectarla</h3><ol>
-   <li>Crear la instancia de Medusa (Medusa Cloud o servidor propio).</li>
-   <li>En GitHub, añadir los secretos <b>MEDUSA_URL</b> y <b>MEDUSA_API_KEY</b> (clave secreta de administración).</li>
-   <li>Añadir la variable <b>MEDUSA_ADMIN_URL</b> con la dirección del panel; este acceso pasará a abrirlo directamente.</li>
-   <li>Lanzar «Sincronizar y publicar»: el catálogo se leerá de Medusa cada noche y los precios de ERPNext se enviarán cada hora.</li></ol></div>`}`;
-}
-
-// ---------- Router y eventos ----------
-const VISTAS = { catalogo: vCatalogo, leads: vLeads, presupuestos: vPresupuestos, produccion: vProduccion, entregas: vEntregas, montaje: vMontaje, panel: vPanel, medusa: vMedusa };
+const VISTAS = { catalogo: vCatalogo, leads: vLeads, presupuestos: vPresupuestos, produccion: vProduccion, entregas: vEntregas, montaje: vMontaje, panel: vPanel };
 const main = document.getElementById('vista');
 const chartObs = new ResizeObserver(() => drawChart());
 function render() {
@@ -242,6 +246,7 @@ main.addEventListener('click', e => {
   else if (ds.pre) { st.pre = ds.pre; render(); }
   else if (ds.firmar) { const p = D.presupuestos.find(x => x.id === ds.firmar); p.estado = 'Firmado'; p.recordatorios = []; toast('Firmado (simulado en la demo)'); render(); }
   else if (ds.mes) { const [y, m] = st.mes.split('-').map(Number), d = new Date(y, m - 1 + +ds.mes, 1); st.mes = iso(d).slice(0, 7); render(); }
+  else if (ds.tipo) { st.tipo = ds.tipo; render(); }
   else if (ds.per) { st.periodo = ds.per; try { localStorage.setItem('tv-periodo', ds.per); } catch {} render(); }
   else if (ds.copy) { if (ds.copy === 'pre') { const p = D.presupuestos.find(x => x.id === st.pre); copiar(mensajePre(p)); } else copiar(document.getElementById(ds.copy).textContent); }
   else if (t.id === 'crear') { const cli = document.getElementById('nuevo-cli').value, prev = D.presupuestos.filter(p => p.cliente === cli);
@@ -254,9 +259,7 @@ window.addEventListener('hashchange', render);
 function fuentes() {
   const e = D.fuentes.erpnext, act = e.actualizado ? new Date(e.actualizado).toLocaleString('es-ES', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : '—';
   if (e.url) document.getElementById('link-erp').href = e.url.replace(/\/$/, '') + '/desk';
-  const mu = D.fuentes.medusa?.url, lm = document.getElementById('link-medusa');
-  if (mu) { lm.href = mu; lm.target = '_blank'; lm.rel = 'noopener'; lm.textContent = 'Medusa ↗'; lm.removeAttribute('data-v'); }
-  document.getElementById('fuentes').innerHTML = `<span class="pill"><span class="dot"></span>ERPNext · ${esc(e.empresa || '')} · ${esc(act)}</span><span class="pill"><span class="dot ${D.fuentes.catalogo === 'medusa' ? '' : 'warn'}"></span>Catálogo: ${D.fuentes.catalogo === 'medusa' ? 'Medusa' : 'ejemplo, Medusa pendiente'}</span>`;
+  document.getElementById('fuentes').innerHTML = `<span class="pill"><span class="dot"></span>ERPNext · ${esc(e.empresa || '')} · ${esc(act)}</span><span class="pill"><span class="dot ${D.fuentes.catalogo === 'erpnext' ? '' : 'warn'}"></span>Catálogo: ${D.fuentes.catalogo === 'erpnext' ? 'ERPNext' : 'ejemplo'}</span>`;
 }
 async function start() {
   try { D = window.DATOS_DEMO || await fetch('data/app.json').then(r => r.json()); }
