@@ -1,5 +1,20 @@
 # TECNI-VALLÈS · Demo operativa
 
+## Operativa en una página (dentro de ERPNext)
+
+**https://demo-onlevel.z.frappe.cloud/tv** · entra con tu usuario de ERPNext.
+
+- Menú lateral: Panel (por defecto), Catálogo, Leads y oportunidades, Ofertas, Gantt de compañía, Entregas, Montaje.
+- Formularios cortos que **escriben directamente en ERPNext**: producto (con foto, render, vídeo, zona, precio y descuento), oferta, lead.
+- «Aceptada» en una oferta crea el pedido con cobros 50/40/10, el proyecto con sus fases y el pedido de compra a ON LEVEL.
+- Gantt, entregas y montaje editables (fechas, estado, técnico).
+- Asistente de texto y voz (dictado en Chrome) que navega, consulta y abre formularios.
+
+Código: `web/app/tv.js`. La página web «tv» de ERPNext solo contiene un cargador que trae ese archivo desde GitHub Pages,
+así que **cada push a `main` publica la nueva versión**. No hay claves en el navegador: usa la sesión de ERPNext.
+
+## Demo estática (pública, solo lectura)
+
 Demo web de la operativa de TECNI-VALLÈS. **Todo sale de ERPNext**: catálogo, CRM, presupuestos, cobros, proyectos, entregas y montaje.
 Se publica en **GitHub Pages** y se actualiza sola con **GitHub Actions**.
 

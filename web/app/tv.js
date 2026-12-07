@@ -419,7 +419,7 @@ function detalleOferta(q) {
   if (!q) return '';
   const [t, c] = ESTADO_OF(q), so = q.pedido && D.pedidos.find(s => s.name === q.pedido), pr = so && D.proyectos.find(p => p.sales_order === so.name);
   const paso = q.docstatus === 0 ? 1 : !so ? 2 : so.cobrado <= 0 ? 3 : (so.per_billed || 0) > 0 ? 5 : 4;
-  const pdf = `/api/method/frappe.utils.print_format.download_pdf?doctype=Quotation&name=${encodeURIComponent(q.name)}&format=${encodeURIComponent(CFG.formatoOferta)}&no_letterhead=0`;
+  const pdf = `/printview?doctype=Quotation&name=${encodeURIComponent(q.name)}&format=${encodeURIComponent(CFG.formatoOferta)}&no_letterhead=0&trigger_print=1`;
   return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${esc(sinDemo(q.customer_name || q.party_name))}</h2><span class="tag ${c}">${t}</span></div>
    <p class="lead" style="margin:4px 0 0">${enlaceErp('quotation/' + encodeURIComponent(q.name), q.name)} · ${fmt(q.transaction_date, { day: 'numeric', month: 'long', year: 'numeric' })} · válida hasta ${fmt(q.valid_till)}</p>
    <div class="pasos">${['Oferta', 'Enviada', 'Aceptada · pedido', 'Anticipo 50 %', 'Facturada'].map((n, i) => `<div class="paso ${i + 1 < paso ? 'ok' : i + 1 === paso ? 'act' : ''}">${i + 1}. ${n}</div>`).join('')}</div>
@@ -427,16 +427,16 @@ function detalleOferta(q) {
    <tr><td colspan="3" class="n">Base</td><td class="n">${eur(q.net_total)}</td></tr><tr><td colspan="3" class="n"><b>Total con IVA</b></td><td class="n"><b>${eur(q.grand_total)}</b></td></tr></table>
    <div class="bar" style="margin-top:14px">
     ${q.docstatus === 0 ? `<button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button><button data-editar-of="${esc(q.name)}">Editar</button>` : ''}
-    <a class="btn" href="${pdf}" target="_blank" rel="noopener">PDF</a>
+    <a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Abre la oferta para imprimir o «Guardar como PDF»">PDF / imprimir</a>
     <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
     <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoOferta(q))}">WhatsApp</a>
     ${q.docstatus === 1 && q.status === 'Open' ? `<button class="pri" data-aceptar="${esc(q.name)}">Aceptada → crear pedido y plan</button>` : ''}
    </div>
-   ${q.docstatus === 1 && q.status === 'Open' ? '<p class="lead" style="font-size:13px;margin:0">Envía el PDF al cliente (descárgalo y adjúntalo al email o WhatsApp). Cuando confirme por escrito, pulsa «Aceptada».</p>' : ''}
+   ${q.docstatus === 1 && q.status === 'Open' ? '<p class="lead" style="font-size:13px;margin:0">Envía la oferta al cliente: «PDF / imprimir» → «Guardar como PDF» y adjúntalo al email o WhatsApp. Cuando confirme por escrito, pulsa «Aceptada».</p>' : ''}
    ${so ? `<h3 style="margin-top:16px">Pedido ${enlaceErp('sales-order/' + encodeURIComponent(so.name), so.name)}</h3>
     <table><tr><th>Plazo</th><th>Vence</th><th class="n">Importe</th></tr>${so.plazos.map(p => `<tr><td>${esc(p.payment_term || p.description || '')}</td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td></tr>`).join('')}</table>
     <p style="margin:8px 0 0">Cobrado ${eur(so.cobrado)} de ${eur(so.grand_total)}${so.cobroBorrador ? ` · anticipo ${enlaceErp('payment-entry/' + encodeURIComponent(so.cobroBorrador.name), so.cobroBorrador.name)} pendiente de validar (con justificante)` : ''}.</p>
-    <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/api/method/frappe.utils.print_format.download_pdf?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}">Proforma PDF</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}${pr?.compra ? enlaceErp('purchase-order/' + encodeURIComponent(pr.compra.name), 'Compra ' + pr.compra.name) : ''}</div>` : ''}
+    <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/printview?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}&trigger_print=1">Proforma PDF / imprimir</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}${pr?.compra ? enlaceErp('purchase-order/' + encodeURIComponent(pr.compra.name), 'Compra ' + pr.compra.name) : ''}</div>` : ''}
   </div>`;
 }
 function formOferta(previo = {}, nombre) {
