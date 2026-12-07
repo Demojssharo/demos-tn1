@@ -1,0 +1,818 @@
+/* TECNI-VALLÈS · Operativa en una página.
+ * Se ejecuta dentro de ERPNext (página web /tv): usa la sesión del usuario conectado,
+ * lee y escribe directamente en ERPNext por su API. No guarda claves.
+ * Código fuente: github.com/Demojssharo/demos-tn1 (web/app/tv.js).
+ */
+(function () {
+'use strict';
+if (window.__TV_APP__) return; window.__TV_APP__ = true;
+
+// ---------------------------------------------------------------- configuración
+const CFG = {
+  empresa: 'TECNI-VALLÈS SL',
+  grupoCatalogo: 'Catálogo TECNI-VALLÈS',
+  tarifa: 'Tarifa TECNI-VALLÈS 2026',
+  plantillaPagos: 'TECNI-VALLÈS 50-40-10',
+  plantillaProyecto: 'TECNI-VALLÈS · Ascensor con montaje',
+  impuestos: 'Spain Tax - TV',
+  proveedorFabrica: 'On Level Quality SL',
+  formatoOferta: 'Quotation Classic',
+  formatoProforma: 'Factura proforma TECNI-VALLÈS',
+  familiasProducto: ['Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras', 'Montacargas'],
+  prefijos: { 'Ascensores unifamiliares': 'ASC', 'Plataformas elevadoras': 'PLA', 'Salvaescaleras': 'SAL', 'Montacargas': 'MON', 'Mantenimiento y servicios': 'SER' },
+};
+const IVA = 0.21;
+
+// ---------------------------------------------------------------- utilidades
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = n => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: (n || 0) % 1 ? 2 : 0 }).format(n || 0);
+const pd = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const fmt = (s, o = { day: 'numeric', month: 'short' }) => s ? pd(s).toLocaleDateString('es-ES', o) : '—';
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+const sinDemo = s => String(s || '').replace(/ \((Demo|Ejemplo)\)/, '');
+const sinNum = s => String(s || '').replace(/^\d+ · /, '').replace(/ · factura .*/, '');
+const HOY = new Date(); HOY.setHours(0, 0, 0, 0);
+const hoy = iso(HOY);
+let toastT;
+function toast(t, err) { let e = $('#tv-toast'); if (!e) { e = document.createElement('div'); e.id = 'tv-toast'; $('#tv').append(e); } e.textContent = t; e.className = err ? 'err show' : 'show'; clearTimeout(toastT); toastT = setTimeout(() => e.className = '', err ? 6000 : 2600); }
+
+// ---------------------------------------------------------------- API de ERPNext (misma sesión)
+function csrf() { return (window.frappe && frappe.csrf_token && frappe.csrf_token !== 'None') ? frappe.csrf_token : ''; }
+function errorTexto(j, t) {
+  try { if (j && j._server_messages) return JSON.parse(j._server_messages).map(m => { try { return JSON.parse(m).message; } catch { return m; } }).join(' ').replace(/<[^>]+>/g, ''); } catch {}
+  return (j && (j.exception || j.message)) || String(t || '').slice(0, 200);
+}
+async function req(url, opts = {}) {
+  const r = await fetch(url, { credentials: 'same-origin', ...opts, headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Frappe-CSRF-Token': csrf(), ...(opts.headers || {}) } });
+  const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {}
+  if (!r.ok) throw new Error(errorTexto(j, t) || ('Error ' + r.status));
+  return j;
+}
+const call = (method, args = {}) => req('/api/method/' + method, { method: 'POST', body: JSON.stringify(args) }).then(j => j.message);
+const lista = (doctype, fields, filters = [], order_by = 'modified desc', limit = 500, parent) =>
+  call('frappe.client.get_list', { doctype, fields, filters, order_by, limit_page_length: limit, ...(parent ? { parent } : {}) });
+const leer = (doctype, name) => call('frappe.client.get', { doctype, name });
+const crear = doc => call('frappe.client.insert', { doc });
+const validar = doc => call('frappe.client.submit', { doc });
+const fijar = (doctype, name, campos) => req(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(campos) }).then(j => j.data);
+async function subirArchivo(file, doctype, docname, fieldname) {
+  const fd = new FormData(); fd.append('file', file, file.name); fd.append('doctype', doctype); fd.append('docname', docname); fd.append('fieldname', fieldname); fd.append('is_private', '0');
+  const r = await fetch('/api/method/upload_file', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Frappe-CSRF-Token': csrf(), 'Accept': 'application/json' } });
+  const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo subir la foto');
+  return j.message.file_url;
+}
+
+// ---------------------------------------------------------------- datos
+const D = { cargado: false };
+async function cargar() {
+  const E = CFG.empresa;
+  const [fams, items, precios, clientes, ofertas, pedidos, cobros, facturas, leads, opps, proyectos, compras, tecnicosCampo] = await Promise.all([
+    lista('Item Group', ['name'], [['parent_item_group', '=', CFG.grupoCatalogo]], 'lft asc', 50),
+    lista('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
+    lista('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
+    lista('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
+    lista('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    lista('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
+    lista('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    lista('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    lista('Lead', ['name', 'lead_name', 'company_name', 'status', 'utm_source', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
+    lista('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date'], [['company', '=', E]], 'transaction_date desc', 300),
+    lista('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
+    lista('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    Promise.resolve(null),
+  ]);
+  const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
+  const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
+    nombresQ.length ? lista('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
+    nombresSO.length ? lista('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
+    nombresSO.length ? lista('Payment Schedule', ['parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
+    nombresP.length ? lista('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
+    lista('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
+  ]);
+  const precio = {}; precios.forEach(p => { if (!(p.item_code in precio)) precio[p.item_code] = p; });
+  Object.assign(D, {
+    familias: fams.map(f => f.name), clientes, leads, opps, compras, facturas,
+    productos: items.filter(i => !i.disabled).map(i => ({ ...i, precio: precio[i.item_code]?.price_list_rate || 0, precioId: precio[i.item_code]?.name })),
+    ofertas: ofertas.map(q => ({ ...q, lineas: lineasQ.filter(l => l.parent === q.name), pedido: (lineasSO.find(l => l.prevdoc_docname === q.name) || {}).parent || null })),
+    pedidos: pedidos.map(s => {
+      const cob = cobros.filter(c => refsPago.some(r => r.parent === c.name && r.reference_name === s.name));
+      return { ...s, lineas: lineasSO.filter(l => l.parent === s.name), plazos: plazos.filter(p => p.parent === s.name),
+        cobros: cob, cobrado: cob.filter(c => c.docstatus === 1).reduce((a, c) => a + c.paid_amount, 0),
+        cobroBorrador: cob.find(c => c.docstatus === 0) || null };
+    }),
+    proyectos: proyectos.map(p => ({ ...p, tareas: tareas.filter(t => t.project === p.name && t.exp_start_date), compra: compras.find(c => c.project === p.name) || null })),
+    tareas,
+    actualizado: new Date(),
+  });
+  D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
+  D.cargado = true;
+}
+
+// ---------------------------------------------------------------- estado y navegación
+const VISTAS = [
+  ['panel', 'Panel', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z'],
+  ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  ['leads', 'Leads y oportunidades', 'M3 4h18l-7 8v6l-4 2v-8z'],
+  ['ofertas', 'Ofertas', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8'],
+  ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
+  ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
+  ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
+];
+const st = { vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
+try { st.periodo = localStorage.getItem('tv-periodo') || 'ytd'; } catch {}
+function ir(v, extra) { if (!VISTAS.some(x => x[0] === v)) v = 'panel'; Object.assign(st, extra || {}); if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); st.vista = v; pintar(); $('#tv-main').scrollTop = 0; document.body.classList.remove('tv-menu-open'); }
+
+// ---------------------------------------------------------------- estilos
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap');
+html.tv-on, html.tv-on body{overflow:hidden!important}
+#tv{--ink:#111;--mut:#666;--rule:#e2e2e2;--soft:#f4f4f2;--red:#e4002b;--ok:#0a7d3e;position:fixed;inset:0;z-index:2147483000;display:grid;grid-template-columns:232px 1fr;background:#fff;color:var(--ink);font:15px/1.45 Archivo,system-ui,sans-serif}
+#tv *{box-sizing:border-box}
+#tv a{color:inherit}
+#tv button,#tv input,#tv select,#tv textarea{font:inherit;color:inherit}
+#tv aside{border-right:1px solid var(--ink);display:flex;flex-direction:column;padding:22px 0 14px;overflow:auto;background:#fff}
+#tv .marca{padding:0 22px 18px;border-bottom:4px solid var(--ink);margin-bottom:10px}
+#tv .marca b{display:block;font-size:22px;font-weight:800;font-stretch:112%;letter-spacing:-.01em;line-height:1}
+#tv .marca small{color:var(--mut);font-size:12px}
+#tv nav a{display:flex;gap:12px;align-items:center;padding:10px 22px;text-decoration:none;font-weight:500;border-left:4px solid transparent}
+#tv nav a:hover{background:var(--soft)}
+#tv nav a.on{border-left-color:var(--red);font-weight:700;background:var(--soft)}
+#tv nav svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
+#tv aside .pie{margin-top:auto;padding:14px 22px 0;border-top:1px solid var(--rule);font-size:12px;color:var(--mut);display:grid;gap:8px}
+#tv aside .pie a{font-weight:600;color:var(--ink)}
+#tv-main{overflow:auto;padding:30px 40px 120px;position:relative}
+#tv h1{font-size:34px;font-weight:800;font-stretch:108%;letter-spacing:-.02em;margin:0 0 4px;line-height:1.05}
+#tv h2{font-size:19px;font-weight:700;margin:28px 0 10px}
+#tv h3{font-size:16px;margin:0 0 6px}
+#tv .lead{color:var(--mut);margin:0 0 18px;max-width:70ch}
+#tv .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 16px}
+#tv .btn,#tv button{border:1.5px solid var(--ink);background:#fff;border-radius:999px;padding:7px 15px;cursor:pointer;text-decoration:none;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
+#tv .btn:hover,#tv button:hover{background:var(--soft)}
+#tv .btn.pri,#tv button.pri{background:var(--red);border-color:var(--red);color:#fff}
+#tv .btn.neg,#tv button.neg{background:var(--ink);color:#fff}
+#tv button.on{background:var(--ink);color:#fff}
+#tv button:disabled{opacity:.4;cursor:default}
+#tv button.lnk{border:0;padding:0;background:none;text-decoration:underline;font-weight:500}
+#tv .kpis{display:grid;grid-template-columns:repeat(4,1fr);border-top:4px solid var(--ink)}
+#tv .kpi{padding:16px 18px 18px 0;border-right:1px solid var(--rule)}
+#tv .kpi+.kpi{padding-left:18px}
+#tv .kpi:last-child{border-right:0}
+#tv .kpi small{display:block;color:var(--mut);font-size:13px}
+#tv .kpi b{display:block;font-size:30px;font-weight:800;font-stretch:108%;letter-spacing:-.02em;margin:4px 0}
+#tv .d{font-size:13px;font-weight:600}
+#tv .d.up{color:var(--ok)} #tv .d.down{color:var(--red)} #tv .d.na{color:var(--mut);font-weight:400}
+#tv .cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+#tv table{border-collapse:collapse;width:100%}
+#tv th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;border-bottom:1.5px solid var(--ink);padding:6px 8px 6px 0}
+#tv td{border-bottom:1px solid var(--rule);padding:9px 8px 9px 0;vertical-align:top}
+#tv td.n,#tv th.n{text-align:right;font-variant-numeric:tabular-nums}
+#tv .tag{display:inline-block;font-size:12px;border:1px solid var(--ink);border-radius:4px;padding:0 6px;white-space:nowrap}
+#tv .tag.red{border-color:var(--red);color:var(--red)} #tv .tag.ok{border-color:var(--ok);color:var(--ok)} #tv .tag.mut{border-color:var(--rule);color:var(--mut)}
+#tv .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
+#tv .card{border-top:3px solid var(--ink);background:var(--soft);padding:12px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+#tv .card:hover{outline:2px solid var(--ink)}
+#tv .card .img{aspect-ratio:4/3;background:#fff;display:grid;place-items:center;overflow:hidden}
+#tv .card .img img{width:100%;height:100%;object-fit:cover}
+#tv .card .img svg{width:70%;height:70%}
+#tv .card .meta{font-size:12px;color:var(--mut);display:flex;gap:8px;flex-wrap:wrap}
+#tv .card .pr b{font-size:20px;font-weight:800}
+#tv .card .pr s{color:var(--mut);margin-left:6px;font-size:13px}
+#tv .split{display:grid;grid-template-columns:320px 1fr;gap:26px;align-items:start}
+#tv .list{border-top:3px solid var(--ink)}
+#tv .row{display:flex;justify-content:space-between;gap:10px;width:100%;border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:11px 8px;text-align:left;background:#fff;font-weight:400}
+#tv .row:hover{background:var(--soft)} #tv .row.sel{background:var(--soft);box-shadow:inset 4px 0 var(--red)}
+#tv .row small{color:var(--mut)}
+#tv .box{border:1px solid var(--rule);padding:16px 18px;border-radius:4px}
+#tv .pasos{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0}
+#tv .paso{border-top:4px solid var(--rule);padding-top:6px;font-size:12px;color:var(--mut)}
+#tv .paso.ok{border-color:var(--ink);color:var(--ink)} #tv .paso.act{border-color:var(--red);color:var(--ink);font-weight:700}
+#tv .kanban{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:10px;overflow:auto}
+#tv .col{background:var(--soft);padding:8px;min-height:120px}
+#tv .col h4{margin:0 0 8px;font-size:13px;display:flex;justify-content:space-between}
+#tv .kc{background:#fff;border-left:3px solid var(--ink);padding:8px;margin-bottom:8px;font-size:13px}
+#tv .kc b{display:block}
+#tv .gantt{min-width:760px}
+#tv .grow{display:grid;grid-template-columns:230px 1fr;border-bottom:1px solid var(--rule);min-height:52px;align-items:center}
+#tv .glab{font-size:14px;padding:6px 10px 6px 0}
+#tv .glab small{display:block;color:var(--mut);font-size:12px}
+#tv .gtr{position:relative;height:52px}
+#tv .gtick{position:absolute;top:0;font-size:11px;color:var(--mut);border-left:1px solid var(--rule);height:100%;padding-left:3px}
+#tv .gbar{position:absolute;top:15px;height:22px;border-radius:3px;cursor:pointer;border:0;padding:0}
+#tv .gbar:hover{outline:2px solid var(--red)}
+#tv .t-prod{background:var(--ink)} #tv .t-ent{background:var(--red)} #tv .t-mon{background:#8a8a8a} #tv .t-ges{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
+#tv .gbar.done{background-image:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.5) 4px 7px)}
+#tv .ghoy{position:absolute;top:0;bottom:0;width:2px;background:var(--red);pointer-events:none}
+#tv .sw{display:inline-block;width:14px;height:10px;border-radius:2px;vertical-align:middle;margin-right:5px}
+#tv .cal{display:grid;grid-template-columns:repeat(7,1fr);border-top:1.5px solid var(--ink);border-left:1px solid var(--rule)}
+#tv .cal>div{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);min-height:86px;padding:5px;font-size:12px}
+#tv .cal .h{min-height:0;font-weight:700;color:var(--mut)}
+#tv .cal .out{background:var(--soft);color:var(--mut)} #tv .cal .hoy{outline:2px solid var(--red);outline-offset:-2px}
+#tv .ev{display:block;margin-top:4px;background:var(--ink);color:#fff;border-radius:3px;padding:2px 5px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;width:100%;text-align:left;cursor:pointer}
+#tv .ev.done{background:#bbb;text-decoration:line-through}
+#tv .wa{white-space:pre-wrap;background:var(--soft);border-left:4px solid var(--ok);padding:12px 14px;font-size:14px;margin:10px 0}
+#tv .scroll{overflow:auto}
+#tv .vacio{color:var(--mut);padding:18px 0}
+/* panel lateral de formularios */
+#tv .velo{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:5}
+#tv .cajon{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);background:#fff;z-index:6;border-left:2px solid var(--ink);display:flex;flex-direction:column}
+#tv .cajon header{padding:18px 22px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center}
+#tv .cajon header h2{margin:0}
+#tv .cajon form{padding:18px 22px;overflow:auto;display:grid;gap:12px;flex:1;align-content:start}
+#tv .cajon footer{padding:14px 22px;border-top:1px solid var(--rule);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#tv label{display:grid;gap:4px;font-size:13px;font-weight:600}
+#tv label small{font-weight:400;color:var(--mut)}
+#tv input,#tv select,#tv textarea{border:1.5px solid var(--rule);border-radius:6px;padding:8px 10px;background:#fff;width:100%;font-weight:400}
+#tv input:focus,#tv select:focus,#tv textarea:focus{outline:none;border-color:var(--ink)}
+#tv .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#tv .lin{display:grid;grid-template-columns:1fr 64px 70px 30px;gap:6px;align-items:center}
+#tv .lin button{padding:4px 8px}
+#tv .tot{display:grid;grid-template-columns:1fr auto;gap:2px 16px;justify-content:end;text-align:right;font-variant-numeric:tabular-nums}
+#tv .tot b{font-size:18px}
+/* asistente */
+#tv-bot-btn{position:fixed;right:22px;bottom:22px;z-index:7;border-radius:999px!important;padding:12px 18px!important;background:var(--ink)!important;color:#fff!important;border-color:var(--ink)!important;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+#tv-bot{position:fixed;right:22px;bottom:80px;width:min(380px,calc(100% - 24px));height:min(520px,calc(100% - 110px));background:#fff;border:2px solid var(--ink);border-radius:10px;z-index:7;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#tv-bot header{padding:10px 14px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center}
+#tv-bot .msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+#tv-bot .m{max-width:88%;padding:8px 11px;border-radius:10px;font-size:14px;white-space:pre-wrap}
+#tv-bot .m.u{align-self:flex-end;background:var(--ink);color:#fff}
+#tv-bot .m.b{align-self:flex-start;background:var(--soft)}
+#tv-bot form{display:flex;gap:6px;padding:10px;border-top:1px solid var(--rule)}
+#tv-bot form input{flex:1}
+#tv-bot .mic.rec{background:var(--red);color:#fff;border-color:var(--red)}
+#tv-bot .sug{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px}
+#tv-bot .sug button{font-size:12px;padding:4px 10px;font-weight:500}
+#tv-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.2s;z-index:9;max-width:80vw;pointer-events:none}
+#tv-toast.show{opacity:1;transform:translate(-50%,0)} #tv-toast.err{background:var(--red)}
+#tv .hamb{display:none}
+@media (max-width:900px){
+ #tv{grid-template-columns:1fr}
+ #tv aside{position:fixed;inset:0 30% 0 0;z-index:8;transform:translateX(-105%);transition:.2s}
+ body.tv-menu-open #tv aside{transform:none}
+ #tv .hamb{display:inline-flex;margin-bottom:12px}
+ #tv-main{padding:18px 16px 110px}
+ #tv .kpis{grid-template-columns:1fr 1fr} #tv .kpi{padding:12px 10px!important;border-bottom:1px solid var(--rule)}
+ #tv .cols,#tv .split{grid-template-columns:1fr}
+ #tv h1{font-size:28px}
+}
+`;
+
+// ---------------------------------------------------------------- dibujos por familia (cuando no hay foto)
+const DIBUJO = {
+  'Ascensores unifamiliares': '<rect x="70" y="20" width="100" height="130" rx="4" fill="none" stroke="#111" stroke-width="4"/><rect x="82" y="34" width="76" height="104" fill="#f4f4f2"/><line x1="120" y1="34" x2="120" y2="138" stroke="#111" stroke-width="3"/><rect x="176" y="70" width="10" height="20" rx="2" fill="#e4002b"/><line x1="40" y1="160" x2="200" y2="160" stroke="#111" stroke-width="4"/>',
+  'Plataformas elevadoras': '<line x1="60" y1="20" x2="60" y2="160" stroke="#111" stroke-width="5"/><rect x="60" y="88" width="110" height="10" fill="#111"/><path d="M90 88v-34h60v34" fill="none" stroke="#111" stroke-width="3"/><circle cx="120" cy="70" r="10" fill="#e4002b"/><line x1="30" y1="160" x2="210" y2="160" stroke="#111" stroke-width="4"/>',
+  'Salvaescaleras': '<path d="M30 160h40v-28h40v-28h40v-28h40v-28h20" fill="none" stroke="#111" stroke-width="5"/><line x1="40" y1="140" x2="200" y2="40" stroke="#111" stroke-width="3"/><rect x="104" y="72" width="30" height="34" rx="4" fill="#e4002b"/>',
+  'Montacargas': '<rect x="60" y="30" width="120" height="120" fill="none" stroke="#111" stroke-width="4"/><path d="M60 30l120 120M180 30L60 150" stroke="#ddd" stroke-width="2"/><rect x="90" y="100" width="60" height="40" fill="#e4002b"/><line x1="30" y1="160" x2="210" y2="160" stroke="#111" stroke-width="4"/>',
+  'Mantenimiento y servicios': '<rect x="70" y="30" width="100" height="125" rx="6" fill="none" stroke="#111" stroke-width="4"/><rect x="100" y="22" width="40" height="16" rx="3" fill="#111"/><path d="M88 70l10 10 20-22M88 105l10 10 20-22" fill="none" stroke="#e4002b" stroke-width="4"/>',
+};
+const imgProducto = p => p.image ? `<img src="${esc(p.image)}" alt="${esc(p.item_name)}" loading="lazy">` : `<svg viewBox="0 0 240 180" aria-hidden="true">${DIBUJO[p.item_group] || DIBUJO['Mantenimiento y servicios']}</svg>`;
+const precioFinal = p => Math.round((p.precio || 0) * (1 - (p.descuento_catalogo || 0) / 100) * 100) / 100;
+const erp = ruta => `/desk/${ruta}`;
+const enlaceErp = (ruta, txt) => `<a href="${erp(ruta)}" target="_blank" rel="noopener">${esc(txt)} ↗</a>`;
+
+// ---------------------------------------------------------------- PANEL
+function rango(per, anyo) {
+  const h = new Date(anyo, HOY.getMonth(), HOY.getDate());
+  if (per === 'dia') return [h, h];
+  if (per === 'mes') return [new Date(anyo, HOY.getMonth(), 1), h];
+  return [new Date(anyo, 0, 1), h];
+}
+function kpis(per, anyo) {
+  const [a, b] = rango(per, anyo), en = s => { if (!s) return false; const d = pd(s); return d >= a && d <= b; };
+  const of = D.ofertas.filter(q => en(q.transaction_date));
+  const ped = D.pedidos.filter(s => en(s.transaction_date));
+  const ventas = ped.reduce((s, x) => s + (x.net_total || 0), 0);
+  let conCoste = 0, coste = 0;
+  ped.forEach(s => { const pr = D.proyectos.find(p => p.sales_order === s.name); const c = pr?.compra?.net_total || 0; if (c > 0) { conCoste += s.net_total; coste += c; } });
+  return { ofertas: of.length, ofertasImp: of.reduce((s, q) => s + (q.net_total || 0), 0), pedidos: ped.length, ventas, margen: conCoste ? (conCoste - coste) / conCoste * 100 : null };
+}
+function delta(act, ant, pts) {
+  if (ant == null || (!ant && !pts)) return '<span class="d na">sin datos del año anterior</span>';
+  const d = pts ? act - ant : (act - ant) / ant * 100, up = d >= 0;
+  return `<span class="d ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(d).toFixed(1)}${pts ? ' pt' : ' %'} vs año anterior</span>`;
+}
+const pendientesCobro = () => D.pedidos.filter(s => !['Completed', 'Closed'].includes(s.status)).map(s => ({ ...s, pendiente: Math.max(0, s.grand_total - s.cobrado) })).filter(s => s.pendiente > 0.5);
+function resumenDia() {
+  const enCurso = [];
+  D.proyectos.forEach(p => p.tareas.forEach(t => { if (t.exp_start_date.slice(0, 10) <= hoy && hoy <= (t.exp_end_date || t.exp_start_date).slice(0, 10) && t.status !== 'Completed') enCurso.push(`• ${sinDemo(p.customer)}: ${sinNum(t.subject)}${t.tecnico ? ' (' + t.tecnico + ')' : ''}`); }));
+  const ent = entregas().filter(e => e.fecha >= hoy && e.fecha <= iso(addD(HOY, 7)) && e.estado !== 'Completed');
+  return `TECNI-VALLÈS · ${fmt(hoy, { weekday: 'long', day: 'numeric', month: 'long' })}\n\nHoy en curso:\n${enCurso.join('\n') || '• nada planificado'}\n\nEntregas próximos 7 días:\n${ent.map(e => `• ${fmt(e.fecha, { weekday: 'short', day: 'numeric' })}: ${sinDemo(e.cliente)} · ${e.producto}`).join('\n') || '• ninguna'}`;
+}
+function vPanel() {
+  const a = kpis(st.periodo, HOY.getFullYear()), b = kpis(st.periodo, HOY.getFullYear() - 1);
+  const pend = pendientesCobro(), totPend = pend.reduce((s, x) => s + x.pendiente, 0);
+  const nombre = { dia: 'Hoy', mes: 'Este mes', ytd: 'Este año (YTD)' }[st.periodo];
+  const abiertas = D.ofertas.filter(q => q.docstatus === 0 || q.status === 'Open');
+  const ent = entregas().filter(e => e.fecha >= hoy && e.estado !== 'Completed').slice(0, 5);
+  return `<h1>Panel</h1><p class="lead">${nombre} frente al mismo periodo del año anterior. Datos en directo de ERPNext · ${D.actualizado.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</p>
+  <div class="bar">${[['dia', 'Día'], ['mes', 'Mes'], ['ytd', 'YTD']].map(([k, t]) => `<button data-per="${k}" class="${st.periodo === k ? 'on' : ''}">${t}</button>`).join('')}<button data-act="recargar">↻ Actualizar</button></div>
+  <div class="kpis">
+   <div class="kpi"><small>Ofertas</small><b>${a.ofertas}</b><span>${eur(a.ofertasImp)}</span><br>${delta(a.ofertas, b.ofertas)}</div>
+   <div class="kpi"><small>Pedidos firmados no cobrados</small><b>${pend.length}</b><span>${eur(totPend)} pendientes</span><br><span class="d na">situación actual</span></div>
+   <div class="kpi"><small>Ventas firmadas (sin IVA)</small><b>${eur(a.ventas)}</b><span>${a.pedidos} pedido(s)</span><br>${delta(a.ventas, b.ventas)}</div>
+   <div class="kpi"><small>Rentabilidad</small><b>${a.margen == null ? '—' : a.margen.toFixed(1) + ' %'}</b><span>${a.margen == null ? 'falta el coste de compra a fábrica' : 'margen sobre venta'}</span><br>${a.margen == null || b.margen == null ? '<span class="d na">sin comparativa</span>' : delta(a.margen, b.margen, true)}</div>
+  </div>
+  <div class="cols">
+   <div><h2>Pendiente de cobro</h2>${pend.length ? `<table><tr><th>Pedido</th><th>Cliente</th><th class="n">Pendiente</th></tr>${pend.map(s => `<tr><td>${enlaceErp('sales-order/' + encodeURIComponent(s.name), s.name)}</td><td>${esc(sinDemo(s.customer))}</td><td class="n">${eur(s.pendiente)}</td></tr>`).join('')}</table>` : '<p class="vacio">Nada pendiente.</p>'}
+   <h2>Ofertas abiertas</h2>${abiertas.length ? `<table>${abiertas.slice(0, 6).map(q => `<tr><td><button class="lnk" data-ofe="${esc(q.name)}">${esc(q.name)}</button></td><td>${esc(sinDemo(q.customer_name || q.party_name))}</td><td class="n">${eur(q.net_total)}</td></tr>`).join('')}</table>` : '<p class="vacio">No hay ofertas abiertas.</p>'}</div>
+   <div><h2>Próximas entregas</h2>${ent.length ? `<table>${ent.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(sinDemo(e.cliente))}<br><small>${esc(e.producto)}</small></td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna.</p>'}
+   <h2>Resumen del día para WhatsApp</h2><div class="wa">${esc(resumenDia())}</div><div class="bar"><button data-copiar="dia">Copiar</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(resumenDia())}">Abrir en WhatsApp</a></div></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- CATÁLOGO
+function vCatalogo() {
+  const q = norm(st.buscar);
+  const ps = D.productos.filter(p => (st.familia === 'todas' || p.item_group === st.familia) && (!q || norm(p.item_name + ' ' + p.item_code + ' ' + p.description).includes(q)));
+  return `<h1>Catálogo</h1><p class="lead">Productos de ERPNext con familia, zona, precio de tarifa, descuento, foto, render y vídeo. Lo que crees o cambies aquí se guarda directamente en ERPNext.</p>
+  <div class="bar"><button class="pri" data-act="nuevo-producto">+ Nuevo producto</button><input type="search" placeholder="Buscar producto" value="${esc(st.buscar)}" data-buscar style="max-width:240px"></div>
+  <div class="bar"><button data-fam="todas" class="${st.familia === 'todas' ? 'on' : ''}">Todas (${D.productos.length})</button>${D.familias.map(f => `<button data-fam="${esc(f)}" class="${st.familia === f ? 'on' : ''}">${esc(f)} (${D.productos.filter(p => p.item_group === f).length})</button>`).join('')}</div>
+  ${ps.length ? `<div class="grid">${ps.map(p => `<article class="card" data-prod="${esc(p.item_code)}" tabindex="0" role="button" aria-label="Editar ${esc(p.item_name)}">
+    <div class="img">${imgProducto(p)}</div>
+    <div class="meta"><span>${esc(p.item_group)}</span><span>${esc(p.item_code)}</span></div>
+    <h3>${esc(p.item_name)}</h3>
+    <div class="meta"><span>Zona: <b>${esc(p.zona_catalogo || '—')}</b></span>${p.url_render ? `<a href="${esc(p.url_render)}" target="_blank" rel="noopener">Render</a>` : ''}${p.url_video ? `<a href="${esc(p.url_video)}" target="_blank" rel="noopener">Vídeo</a>` : ''}</div>
+    <div class="pr"><b>${eur(precioFinal(p))}</b>${p.descuento_catalogo ? `<s>${eur(p.precio)}</s> <span class="tag red">−${p.descuento_catalogo}%</span>` : ''} <small>sin IVA</small></div>
+    <button data-ofertar="${esc(p.item_code)}">Añadir a oferta nueva</button></article>`).join('')}</div>` : '<p class="vacio">No hay productos con ese filtro.</p>'}`;
+}
+function formProducto(codigo, previo = {}) {
+  const p = codigo ? D.productos.find(x => x.item_code === codigo) : null;
+  const v = (k, d = '') => esc(p ? (p[k] ?? d) : (previo[k] ?? d));
+  abrirCajon(p ? 'Editar producto' : 'Nuevo producto', `
+   <label>Nombre<input name="item_name" required value="${v('item_name')}" placeholder="Ascensor unifamiliar 2 paradas"></label>
+   <div class="dos"><label>Familia<select name="item_group" required>${D.familias.map(f => `<option ${((p?.item_group) || previo.item_group || st.familia) === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
+   <label>Zona<input name="zona_catalogo" value="${v('zona_catalogo', 'Interior')}" list="tv-zonas"><datalist id="tv-zonas"><option>Interior<option>Exterior<option>Barcelona y Vallès</datalist></label></div>
+   <div class="dos"><label>Precio de tarifa (€ sin IVA)<input name="precio" type="number" min="0" step="0.01" required value="${v('precio')}"></label>
+   <label>Descuento (%)<input name="descuento_catalogo" type="number" min="0" max="100" step="0.5" value="${v('descuento_catalogo', 0)}"></label></div>
+   <label>Descripción<textarea name="description" rows="3">${v('description')}</textarea></label>
+   <label>Foto <small>${p?.image ? 'ya tiene foto; sube otra para cambiarla' : 'JPG o PNG'}</small><input name="foto" type="file" accept="image/*"></label>
+   <label>Enlace al render 3D<input name="url_render" type="url" value="${v('url_render')}" placeholder="https://"></label>
+   <label>Enlace al vídeo<input name="url_video" type="url" value="${v('url_video')}" placeholder="https://"></label>
+   ${p ? `<p class="lead" style="margin:0">Código ${esc(p.item_code)} · ${enlaceErp('item/' + encodeURIComponent(p.item_code), 'abrir en ERPNext')}</p>` : ''}`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">${p ? 'Guardar cambios' : 'Crear producto'}</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f)); const foto = f.foto.files[0];
+    const campos = { item_name: d.item_name.trim(), item_group: d.item_group, description: d.description || d.item_name, zona_catalogo: d.zona_catalogo, descuento_catalogo: +d.descuento_catalogo || 0, url_render: d.url_render || null, url_video: d.url_video || null, standard_rate: +d.precio };
+    let codigo = p?.item_code;
+    if (p) await fijar('Item', codigo, campos);
+    else {
+      const pref = 'TV-' + (CFG.prefijos[d.item_group] || norm(d.item_group).slice(0, 3).toUpperCase());
+      let n = D.productos.filter(x => x.item_code.startsWith(pref)).length + 1;
+      while (D.productos.some(x => x.item_code === `${pref}-${String(n).padStart(2, '0')}`)) n++;
+      codigo = `${pref}-${String(n).padStart(2, '0')}`;
+      await crear({ doctype: 'Item', item_code: codigo, ...campos, stock_uom: 'Nos', is_stock_item: 0, is_sales_item: 1, is_purchase_item: 1, include_item_in_manufacturing: 0 });
+    }
+    if (p?.precioId) await fijar('Item Price', p.precioId, { price_list_rate: +d.precio });
+    else await crear({ doctype: 'Item Price', item_code: codigo, price_list: CFG.tarifa, price_list_rate: +d.precio, currency: 'EUR' });
+    if (foto) { const url = await subirArchivo(foto, 'Item', codigo, 'image'); await fijar('Item', codigo, { image: url }); }
+    await recargar(); toast(p ? 'Producto actualizado en ERPNext' : `Producto ${codigo} creado en ERPNext`);
+  });
+}
+
+// ---------------------------------------------------------------- LEADS Y OPORTUNIDADES
+const ETAPAS = ['Nuevo lead', 'Contactado', 'Visita técnica', 'Presupuesto enviado', 'Negociación', 'Ganado'];
+function embudo() {
+  const r = [], EL = { Lead: 'Nuevo lead', Open: 'Contactado', Replied: 'Contactado', Interested: 'Contactado' };
+  D.leads.forEach(l => { if (EL[l.status]) r.push({ id: l.name, tipo: 'Lead', ruta: 'lead', cliente: l.company_name || l.lead_name, contacto: l.lead_name, etapa: EL[l.status], importe: 0, origen: l.utm_source }); });
+  D.opps.forEach(o => { if (['Open', 'Replied', 'Quotation'].includes(o.status)) r.push({ id: o.name, tipo: 'Oportunidad', ruta: 'opportunity', cliente: o.customer_name || o.party_name, etapa: o.sales_stage || 'Contactado', importe: o.opportunity_amount || 0, prob: o.probability }); });
+  D.ofertas.forEach(q => { const e = q.docstatus === 0 || q.status === 'Open' ? 'Presupuesto enviado' : q.status === 'Ordered' ? 'Ganado' : null; if (e) r.push({ id: q.name, tipo: 'Oferta', ruta: 'quotation', cliente: q.customer_name || q.party_name, etapa: e, importe: q.net_total }); });
+  return r;
+}
+function vLeads() {
+  const E = embudo(), abiertos = E.filter(x => x.etapa !== 'Ganado');
+  return `<h1>Leads y oportunidades</h1><p class="lead">${abiertos.length} abiertos · ${eur(abiertos.reduce((s, x) => s + x.importe, 0))} en juego. Los leads y oportunidades viven en el CRM de ERPNext.</p>
+  <div class="bar"><button class="pri" data-act="nuevo-lead">+ Nuevo lead</button><a class="btn" href="${erp('lead')}" target="_blank" rel="noopener">Leads en ERPNext ↗</a><a class="btn" href="${erp('opportunity')}" target="_blank" rel="noopener">Oportunidades ↗</a></div>
+  <div class="kanban">${ETAPAS.map(et => { const c = E.filter(x => x.etapa === et); return `<div class="col"><h4><span>${et}</span><span>${c.length}</span></h4>${c.map(x => `<div class="kc"><b>${esc(sinDemo(x.cliente))}</b><small>${x.tipo} · ${enlaceErp(x.ruta + '/' + encodeURIComponent(x.id), x.id)}</small>${x.importe ? `<div>${eur(x.importe)}${x.prob ? ' · ' + x.prob + ' %' : ''}</div>` : ''}${x.origen ? `<small>Origen: ${esc(x.origen)}</small>` : ''}${x.tipo !== 'Oferta' ? `<div style="margin-top:6px"><button class="lnk" data-ofcli="${esc(x.cliente)}">Crear oferta</button></div>` : ''}</div>`).join('') || '<small class="vacio">—</small>'}</div>`; }).join('')}</div>`;
+}
+function formLead(previo = {}) {
+  abrirCajon('Nuevo lead', `
+   <label>Nombre de contacto<input name="lead_name" required value="${esc(previo.lead_name || '')}"></label>
+   <label>Empresa o familia<input name="company_name" value="${esc(previo.company_name || '')}"></label>
+   <div class="dos"><label>Teléfono<input name="mobile_no" type="tel"></label><label>Email<input name="email_id" type="email"></label></div>
+   <label>Origen<select name="utm_source"><option value="">—</option>${['Web', 'WhatsApp', 'Teléfono', 'Distribuidor ON LEVEL', 'Recomendación'].map(o => `<option>${o}</option>`).join('')}</select></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear lead</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    const doc = { doctype: 'Lead', lead_name: d.lead_name, company_name: d.company_name, mobile_no: d.mobile_no, email_id: d.email_id, company: CFG.empresa, status: 'Lead' };
+    if (d.utm_source) doc.utm_source = d.utm_source;
+    try { await crear(doc); } catch (e) { if (doc.utm_source && /utm|source|Origen/i.test(e.message)) { delete doc.utm_source; await crear(doc); } else throw e; }
+    await recargar(); toast('Lead creado en ERPNext');
+  });
+}
+
+// ---------------------------------------------------------------- OFERTAS
+const ESTADO_OF = q => q.docstatus === 0 ? ['Borrador', 'mut'] : q.status === 'Ordered' ? ['Aceptada · pedido', 'ok'] : q.status === 'Lost' ? ['Perdida', 'red'] : q.status === 'Expired' ? ['Caducada', 'red'] : ['Enviada', ''];
+function vOfertas() {
+  const qs = D.ofertas;
+  const sel = qs.find(q => q.name === st.oferta) || qs[0];
+  return `<h1>Ofertas</h1><p class="lead">Presupuestos de TECNI-VALLÈS en ERPNext. Al aceptarla el cliente, «Aceptada» crea el pedido con cobros 50/40/10, el proyecto (Gantt) y el pedido de compra a ON LEVEL.</p>
+  <div class="bar"><button class="pri" data-act="nueva-oferta">+ Nueva oferta</button></div>
+  ${qs.length ? `<div class="split"><div class="list">${qs.map(q => { const [t, c] = ESTADO_OF(q); return `<button class="row ${q === sel ? 'sel' : ''}" data-ofe="${esc(q.name)}"><span>${esc(sinDemo(q.customer_name || q.party_name))}<br><small>${esc(q.name)} · ${fmt(q.transaction_date)}</small></span><span style="text-align:right">${eur(q.net_total)}<br><span class="tag ${c}">${t}</span></span></button>`; }).join('')}</div>
+  <div>${detalleOferta(sel)}</div></div>` : '<p class="vacio">Todavía no hay ofertas.</p>'}`;
+}
+function textoOferta(q) {
+  return `Hola,\n\nTe enviamos la oferta ${q.name} de TECNI-VALLÈS:\n${q.lineas.map(l => `• ${l.item_name} × ${l.qty}: ${eur(l.amount)}`).join('\n')}\nTotal: ${eur(q.grand_total)} (IVA incluido).\nValidez hasta el ${fmt(q.valid_till, { day: 'numeric', month: 'long', year: 'numeric' })}.\n\nForma de pago: 50 % a la aceptación (Bizum o transferencia), 40 % a la entrega del material y 10 % tras la revisión de la instalación.\n\nPara aceptarla, responde a este mensaje con tu conformidad. Quedamos a tu disposición.\n\nTECNI-VALLÈS`;
+}
+function detalleOferta(q) {
+  if (!q) return '';
+  const [t, c] = ESTADO_OF(q), so = q.pedido && D.pedidos.find(s => s.name === q.pedido), pr = so && D.proyectos.find(p => p.sales_order === so.name);
+  const paso = q.docstatus === 0 ? 1 : !so ? 2 : so.cobrado <= 0 ? 3 : (so.per_billed || 0) > 0 ? 5 : 4;
+  const pdf = `/api/method/frappe.utils.print_format.download_pdf?doctype=Quotation&name=${encodeURIComponent(q.name)}&format=${encodeURIComponent(CFG.formatoOferta)}&no_letterhead=0`;
+  return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${esc(sinDemo(q.customer_name || q.party_name))}</h2><span class="tag ${c}">${t}</span></div>
+   <p class="lead" style="margin:4px 0 0">${enlaceErp('quotation/' + encodeURIComponent(q.name), q.name)} · ${fmt(q.transaction_date, { day: 'numeric', month: 'long', year: 'numeric' })} · válida hasta ${fmt(q.valid_till)}</p>
+   <div class="pasos">${['Oferta', 'Enviada', 'Aceptada · pedido', 'Anticipo 50 %', 'Facturada'].map((n, i) => `<div class="paso ${i + 1 < paso ? 'ok' : i + 1 === paso ? 'act' : ''}">${i + 1}. ${n}</div>`).join('')}</div>
+   <table><tr><th>Producto</th><th class="n">Ud.</th><th class="n">Dto.</th><th class="n">Importe</th></tr>${q.lineas.map(l => `<tr><td>${esc(l.item_name)}<br><small style="color:#666">${esc(l.item_code)}</small></td><td class="n">${l.qty}</td><td class="n">${l.discount_percentage ? l.discount_percentage + ' %' : '—'}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}
+   <tr><td colspan="3" class="n">Base</td><td class="n">${eur(q.net_total)}</td></tr><tr><td colspan="3" class="n"><b>Total con IVA</b></td><td class="n"><b>${eur(q.grand_total)}</b></td></tr></table>
+   <div class="bar" style="margin-top:14px">
+    ${q.docstatus === 0 ? `<button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button><button data-editar-of="${esc(q.name)}">Editar</button>` : ''}
+    <a class="btn" href="${pdf}" target="_blank" rel="noopener">PDF</a>
+    <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
+    <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoOferta(q))}">WhatsApp</a>
+    ${q.docstatus === 1 && q.status === 'Open' ? `<button class="pri" data-aceptar="${esc(q.name)}">Aceptada → crear pedido y plan</button>` : ''}
+   </div>
+   ${q.docstatus === 1 && q.status === 'Open' ? '<p class="lead" style="font-size:13px;margin:0">Envía el PDF al cliente (descárgalo y adjúntalo al email o WhatsApp). Cuando confirme por escrito, pulsa «Aceptada».</p>' : ''}
+   ${so ? `<h3 style="margin-top:16px">Pedido ${enlaceErp('sales-order/' + encodeURIComponent(so.name), so.name)}</h3>
+    <table><tr><th>Plazo</th><th>Vence</th><th class="n">Importe</th></tr>${so.plazos.map(p => `<tr><td>${esc(p.payment_term || p.description || '')}</td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td></tr>`).join('')}</table>
+    <p style="margin:8px 0 0">Cobrado ${eur(so.cobrado)} de ${eur(so.grand_total)}${so.cobroBorrador ? ` · anticipo ${enlaceErp('payment-entry/' + encodeURIComponent(so.cobroBorrador.name), so.cobroBorrador.name)} pendiente de validar (con justificante)` : ''}.</p>
+    <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/api/method/frappe.utils.print_format.download_pdf?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}">Proforma PDF</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}${pr?.compra ? enlaceErp('purchase-order/' + encodeURIComponent(pr.compra.name), 'Compra ' + pr.compra.name) : ''}</div>` : ''}
+  </div>`;
+}
+function formOferta(previo = {}, nombre) {
+  const q = nombre ? D.ofertas.find(x => x.name === nombre) : null;
+  let lineas = q ? q.lineas.map(l => ({ item_code: l.item_code, qty: l.qty, dto: l.discount_percentage || 0 })) : (previo.lineas || []);
+  if (!lineas.length) lineas = [{ item_code: '', qty: 1, dto: 0 }];
+  const opts = sel => `<option value="">Elige producto…</option>${D.familias.map(f => `<optgroup label="${esc(f)}">${D.productos.filter(p => p.item_group === f).map(p => `<option value="${esc(p.item_code)}" ${p.item_code === sel ? 'selected' : ''}>${esc(p.item_name)} · ${eur(p.precio)}</option>`).join('')}</optgroup>`).join('')}`;
+  const filas = () => lineas.map((l, i) => `<div class="lin" data-i="${i}"><select name="it${i}" data-lin="item">${opts(l.item_code)}</select><input name="q${i}" type="number" min="1" step="1" value="${l.qty}" data-lin="qty" aria-label="Unidades"><input name="d${i}" type="number" min="0" max="100" step="0.5" value="${l.dto}" data-lin="dto" aria-label="Descuento %"><button type="button" data-quitar="${i}" aria-label="Quitar línea">×</button></div>`).join('');
+  const totales = () => { const base = lineas.reduce((s, l) => { const p = D.productos.find(x => x.item_code === l.item_code); return s + (p ? p.precio * l.qty * (1 - l.dto / 100) : 0); }, 0); return `<span>Base</span><span>${eur(base)}</span><span>IVA 21 %</span><span>${eur(base * IVA)}</span><span><b>Total</b></span><b>${eur(base * (1 + IVA))}</b>`; };
+  const cliente = q ? q.party_name : (previo.cliente || '');
+  abrirCajon(q ? 'Editar oferta ' + q.name : 'Nueva oferta', `
+   <label>Cliente <small>elige uno o escribe un nombre nuevo y se crea</small><input name="cliente" required list="tv-clientes" value="${esc(cliente)}" autocomplete="off"><datalist id="tv-clientes">${D.clientes.map(c => `<option value="${esc(c.name)}">`).join('')}</datalist></label>
+   <div><div class="lin" style="font-size:12px;color:#666;font-weight:600"><span>Producto</span><span>Ud.</span><span>Dto. %</span><span></span></div><div id="tv-lineas">${filas()}</div>
+   <button type="button" data-addlin style="margin-top:6px">+ Línea</button></div>
+   <div class="dos"><label>Válida hasta<input name="valid_till" type="date" value="${q?.valid_till || iso(addD(HOY, 30))}"></label><label>Forma de pago<input value="50 % · 40 % · 10 %" disabled></label></div>
+   <div class="tot" id="tv-tot">${totales()}</div>`,
+  `<button type="button" data-cerrar>Cancelar</button><button type="submit" name="modo" value="borrador">Guardar borrador</button><button class="pri" type="submit" name="modo" value="validar">Guardar y validar</button>`,
+  async (f, modo) => {
+    const nombreCli = f.cliente.value.trim();
+    const ls = lineas.filter(l => l.item_code && l.qty > 0);
+    if (!ls.length) throw new Error('Añade al menos un producto');
+    const party = await asegurarCliente(nombreCli);
+    const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null);
+    const doc = { doctype: 'Quotation', quotation_to: 'Customer', party_name: party, company: CFG.empresa, transaction_date: q?.transaction_date || hoy, valid_till: f.valid_till.value, selling_price_list: CFG.tarifa, currency: 'EUR', order_type: 'Sales',
+      payment_terms_template: CFG.plantillaPagos,
+      items: ls.map(l => ({ item_code: l.item_code, qty: +l.qty, discount_percentage: +l.dto || 0 })) };
+    if (tax) { doc.taxes_and_charges = tax.name; doc.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, included_in_print_rate: t.included_in_print_rate })); }
+    let guardada;
+    if (q) { const actual = await leer('Quotation', q.name); Object.assign(actual, doc, { items: doc.items }); guardada = await call('frappe.client.save', { doc: actual }); }
+    else guardada = await crear(doc);
+    if (modo === 'validar') await validar(guardada);
+    st.oferta = guardada.name; await recargar(); ir('ofertas');
+    toast(`Oferta ${guardada.name} ${modo === 'validar' ? 'validada' : 'guardada'} en ERPNext`);
+  }, cajon => {
+    const repintar = () => { $('#tv-lineas', cajon).innerHTML = filas(); $('#tv-tot', cajon).innerHTML = totales(); };
+    cajon.addEventListener('input', e => { const fila = e.target.closest('.lin[data-i]'); if (!fila || !e.target.dataset.lin) return; const l = lineas[+fila.dataset.i], k = e.target.dataset.lin;
+      if (k === 'item') { l.item_code = e.target.value; const p = D.productos.find(x => x.item_code === l.item_code); l.dto = p?.descuento_catalogo || 0; repintar(); } else { l[k] = +e.target.value || 0; $('#tv-tot', cajon).innerHTML = totales(); } });
+    cajon.addEventListener('click', e => { if (e.target.matches('[data-addlin]')) { lineas.push({ item_code: '', qty: 1, dto: 0 }); repintar(); } else if (e.target.dataset.quitar) { lineas.splice(+e.target.dataset.quitar, 1); if (!lineas.length) lineas.push({ item_code: '', qty: 1, dto: 0 }); repintar(); } });
+  });
+}
+async function asegurarCliente(nombre) {
+  const ex = D.clientes.find(c => c.name === nombre || norm(c.customer_name) === norm(nombre));
+  if (ex) return ex.name;
+  const ind = /^(fam[ií]lia|sr|sra|d\.|dña)\b/i.test(nombre);
+  const c = await crear({ doctype: 'Customer', customer_name: nombre, customer_type: ind ? 'Individual' : 'Company', customer_group: ind ? 'Individual' : 'Commercial', territory: 'Spain' });
+  D.clientes.push(c); return c.name;
+}
+function aceptarOferta(nombre) {
+  const q = D.ofertas.find(x => x.name === nombre);
+  abrirCajon('Oferta aceptada', `
+   <p class="lead" style="margin:0">${esc(sinDemo(q.customer_name || q.party_name))} · ${esc(q.name)} · ${eur(q.grand_total)} con IVA</p>
+   <p style="margin:0">Se creará en ERPNext:</p>
+   <ul style="margin:0 0 4px 18px;padding:0"><li>el <b>pedido de venta</b> con cobros 50 % · 40 % · 10 %,</li><li>el <b>proyecto</b> con sus fases de producción, entrega y montaje (Gantt),</li><li>el <b>pedido de compra a ON LEVEL</b> en borrador (precio a confirmar).</li></ul>
+   <label>Fecha de entrega prevista<input type="date" name="fecha" required value="${iso(addD(HOY, 45))}" min="${hoy}"></label>
+   <label>Aceptación del cliente <small>adjúntala después al pedido en ERPNext (email, WhatsApp o PDF firmado)</small><select name="via"><option>Email</option><option>WhatsApp</option><option>PDF firmado</option><option>Teléfono (confirmar por escrito)</option></select></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear pedido y plan</button>`,
+  async f => {
+    const fecha = f.fecha.value;
+    const so = await call('erpnext.selling.doctype.quotation.quotation.make_sales_order', { source_name: nombre });
+    so.delivery_date = fecha; so.transaction_date = hoy; (so.items || []).forEach(i => i.delivery_date = fecha);
+    so.payment_terms_template = CFG.plantillaPagos; so.payment_schedule = [];
+    so.po_no = 'Aceptación por ' + f.via.value; so.po_date = hoy;
+    let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
+    const soV = await validar(soG);
+    const plan = await crearPlan(soV);
+    st.oferta = nombre; await recargar(); ir('ofertas');
+    toast(`Pedido ${soV.name} · proyecto ${plan.proyecto}${plan.compra ? ' · compra ' + plan.compra : ''}`);
+  });
+}
+async function crearPlan(so) {
+  const ex = await lista('Project', ['name'], [['sales_order', '=', so.name]], 'creation asc', 1);
+  let proyecto = ex[0]?.name;
+  if (!proyecto) {
+    const prod = (so.items[0] || {}).item_name || 'Instalación';
+    const p = await crear({ doctype: 'Project', project_name: `${prod} · ${so.customer_name || so.customer} · ${so.name}`, customer: so.customer, company: so.company, sales_order: so.name, expected_start_date: hoy, project_template: CFG.plantillaProyecto });
+    proyecto = p.name;
+  }
+  let compra = null;
+  const lineas = so.items.filter(i => CFG.familiasProducto.includes(i.item_group));
+  if (lineas.length) {
+    const ya = await lista('Purchase Order', ['name'], [['project', '=', proyecto], ['docstatus', '<', 2]], 'creation asc', 1);
+    if (!ya.length) {
+      const f = iso(addD(HOY, 26));
+      compra = (await crear({ doctype: 'Purchase Order', supplier: CFG.proveedorFabrica, company: so.company, transaction_date: hoy, schedule_date: f, project: proyecto,
+        items: lineas.map(i => ({ item_code: i.item_code, qty: i.qty, rate: 0, schedule_date: f, project: proyecto, sales_order: so.name })) })).name;
+    } else compra = ya[0].name;
+  }
+  return { proyecto, compra };
+}
+
+// ---------------------------------------------------------------- GANTT
+const TIPOS = ['Producción', 'Entrega', 'Montaje', 'Gestión'];
+const TCLS = { 'Producción': 't-prod', 'Entrega': 't-ent', 'Montaje': 't-mon', 'Gestión': 't-ges' };
+const ESTADOS = [['Open', 'Planificada'], ['Working', 'En curso'], ['Completed', 'Hecha'], ['Overdue', 'Retrasada']];
+const estadoTxt = s => (ESTADOS.find(e => e[0] === s) || [s, s])[1];
+function vGantt() {
+  const ps = D.proyectos.filter(p => p.tareas.length && !['Completed'].includes(p.status));
+  if (!ps.length) return `<h1>Gantt de compañía</h1><p class="vacio">No hay proyectos en curso. Se crean al aceptar una oferta.</p>`;
+  const vis = t => st.tipo === 'Todo' || (t.type || 'Gestión') === st.tipo;
+  const ts = ps.flatMap(p => p.tareas);
+  const lo = addD(pd(ts.reduce((m, t) => t.exp_start_date < m ? t.exp_start_date : m, '9999')), -3);
+  const hi = addD(pd(ts.reduce((m, t) => (t.exp_end_date || t.exp_start_date) > m ? (t.exp_end_date || t.exp_start_date) : m, '0000')), 3);
+  const span = (hi - lo) / 864e5 + 1, x = s => ((pd(s) - lo) / 864e5) / span * 100;
+  const ticks = []; for (let d = new Date(lo); d <= hi; d = addD(d, 7)) ticks.push(iso(d));
+  return `<h1>Gantt de compañía</h1><p class="lead">Todos los proyectos con sus fases. Pulsa una barra para cambiar fechas, estado o responsable: se guarda en ERPNext.</p>
+  <div class="bar">${['Todo', ...TIPOS].map(t => `<button data-tipo="${t}" class="${st.tipo === t ? 'on' : ''}">${t === 'Todo' ? 'Todo' : `<span class="sw ${TCLS[t]}"></span>${t}`}</button>`).join('')}<a class="btn" href="${erp('task/view/gantt')}" target="_blank" rel="noopener">Gantt en ERPNext ↗</a></div>
+  <div class="scroll"><div class="gantt"><div class="grow" style="min-height:24px"><span></span><div class="gtr" style="height:24px">${ticks.map(t => `<span class="gtick" style="left:${x(t)}%">${fmt(t)}</span>`).join('')}</div></div>
+  ${ps.map(p => `<div class="grow" id="g-${esc(p.name)}"><div class="glab"><b>${esc(sinDemo(p.customer))}</b><small>${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}${p.compra ? ' · compra ' + enlaceErp('purchase-order/' + encodeURIComponent(p.compra.name), p.compra.name) : ''}</small></div>
+   <div class="gtr">${p.tareas.filter(vis).map(t => { const fin = (t.exp_end_date || t.exp_start_date).slice(0, 10); return `<button class="gbar ${TCLS[t.type] || 't-ges'} ${t.status === 'Completed' ? 'done' : ''}" data-tarea="${esc(t.name)}" title="${esc(sinNum(t.subject))}${t.tecnico ? ' · ' + esc(t.tecnico) : ''}: ${fmt(t.exp_start_date)} – ${fmt(fin)} · ${estadoTxt(t.status)}" style="left:${x(t.exp_start_date)}%;width:${Math.max(.7, x(fin) - x(t.exp_start_date) + 100 / span)}%"></button>`; }).join('')}<span class="ghoy" style="left:${x(hoy)}%"></span></div></div>`).join('')}
+  </div></div>
+  <div class="bar" style="margin-top:12px;font-size:13px;color:#666">${TIPOS.map(t => `<span><span class="sw ${TCLS[t]}"></span>${t}</span>`).join('')}<span>Rayado: hecha · Línea roja: hoy</span></div>`;
+}
+function formTarea(id) {
+  const t = D.tareas.find(x => x.name === id); if (!t) return;
+  const p = D.proyectos.find(x => x.name === t.project);
+  abrirCajon(sinNum(t.subject), `
+   <p class="lead" style="margin:0">${esc(sinDemo(p?.customer))} · ${enlaceErp('task/' + encodeURIComponent(t.name), t.name)} · ${esc(t.type || '')}</p>
+   <div class="dos"><label>Inicio<input type="date" name="exp_start_date" value="${t.exp_start_date.slice(0, 10)}" required></label><label>Fin<input type="date" name="exp_end_date" value="${(t.exp_end_date || t.exp_start_date).slice(0, 10)}" required></label></div>
+   <div class="dos"><label>Estado<select name="status">${ESTADOS.map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+   <label>${t.type === 'Entrega' ? 'Transporte' : 'Técnico / responsable'}<input name="tecnico" value="${esc(t.tecnico || '')}" list="tv-tecs"><datalist id="tv-tecs">${[...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar en ERPNext</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    if (d.exp_end_date < d.exp_start_date) throw new Error('La fecha de fin es anterior al inicio');
+    await fijar('Task', t.name, { exp_start_date: d.exp_start_date, exp_end_date: d.exp_end_date, status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress });
+    await recargar(); toast('Tarea actualizada en ERPNext');
+  });
+}
+
+// ---------------------------------------------------------------- ENTREGAS
+function entregas() {
+  return D.proyectos.flatMap(p => p.tareas.filter(t => t.type === 'Entrega').map(t => ({ id: t.name, fecha: t.exp_start_date.slice(0, 10), cliente: p.customer, producto: p.project_name.split(' · ')[0], proyecto: p.name, transporte: t.tecnico || 'Sin asignar', estado: t.status }))).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+function vEntregas() {
+  const E = entregas();
+  if (!st.mes) st.mes = (E.find(e => e.fecha >= hoy)?.fecha || hoy).slice(0, 7);
+  const [y, m] = st.mes.split('-').map(Number), first = new Date(y, m - 1, 1), start = addD(first, -((first.getDay() + 6) % 7));
+  const cells = []; for (let i = 0; i < 42; i++) cells.push(addD(start, i));
+  return `<h1>Entregas</h1><p class="lead">Entregas de material en obra (hito del 40 %). Salen de las tareas «Entrega» de cada proyecto; pulsa una para cambiar fecha, transporte o marcarla entregada.</p>
+  <div class="bar"><button data-mes="-1" aria-label="Mes anterior">←</button><b style="min-width:10em;text-align:center;text-transform:capitalize">${first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</b><button data-mes="1" aria-label="Mes siguiente">→</button></div>
+  <div class="cal">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="h">${d}</div>`).join('')}${cells.map(d => { const ds = iso(d), ev = E.filter(e => e.fecha === ds); return `<div class="${d.getMonth() !== m - 1 ? 'out' : ''} ${ds === hoy ? 'hoy' : ''}">${d.getDate()}${ev.map(e => `<button class="ev ${e.estado === 'Completed' ? 'done' : ''}" data-tarea="${esc(e.id)}" title="${esc(e.producto)} · ${esc(e.transporte)}">${esc(sinDemo(e.cliente))}</button>`).join('')}</div>`; }).join('')}</div>
+  <h2>Todas las entregas</h2>${E.length ? `<div class="scroll"><table><tr><th>Fecha</th><th>Cliente</th><th>Producto</th><th>Transporte</th><th>Estado</th><th></th></tr>${E.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(sinDemo(e.cliente))}</td><td>${esc(e.producto)}</td><td>${esc(e.transporte)}</td><td>${estadoTxt(e.estado)}</td><td>${e.estado !== 'Completed' ? `<button data-hecha="${esc(e.id)}">Entregada</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay entregas planificadas.</p>'}`;
+}
+
+// ---------------------------------------------------------------- MONTAJE
+function montajes() {
+  return D.proyectos.flatMap(p => p.tareas.filter(t => t.type === 'Montaje').map(t => ({ ...t, cliente: p.customer }))).sort((a, b) => a.exp_start_date.localeCompare(b.exp_start_date));
+}
+function vMontaje() {
+  const M = montajes().filter(t => !st.tecnico || (t.tecnico || 'Sin asignar') === st.tecnico);
+  const tecs = [...new Set(montajes().map(t => t.tecnico || 'Sin asignar'))].sort();
+  return `<h1>Montaje</h1><p class="lead">Plan de montaje en obra por técnico. Salen de las tareas «Montaje» de cada proyecto; cambia el técnico o márcalas hechas y se guarda en ERPNext.</p>
+  <div class="bar"><button data-tec="" class="${!st.tecnico ? 'on' : ''}">Todos</button>${tecs.map(t => `<button data-tec="${esc(t)}" class="${st.tecnico === t ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>
+  ${M.length ? `<div class="scroll"><table><tr><th>Fechas</th><th>Tarea</th><th>Cliente</th><th>Técnico</th><th>Estado</th><th></th></tr>${M.map(t => `<tr><td style="white-space:nowrap">${fmt(t.exp_start_date)}${t.exp_end_date && t.exp_end_date.slice(0, 10) !== t.exp_start_date.slice(0, 10) ? ' – ' + fmt(t.exp_end_date) : ''}</td><td><button class="lnk" data-tarea="${esc(t.name)}">${esc(sinNum(t.subject))}</button></td><td>${esc(sinDemo(t.cliente))}</td><td>${esc(t.tecnico || 'Sin asignar')}</td><td>${estadoTxt(t.status)}</td><td>${t.status !== 'Completed' ? `<button data-hecha="${esc(t.name)}">Hecha</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay tareas de montaje.</p>'}`;
+}
+
+// ---------------------------------------------------------------- cajón (formularios)
+function abrirCajon(titulo, cuerpo, pie, alGuardar, alAbrir) {
+  cerrarCajon();
+  const velo = document.createElement('div'); velo.className = 'velo'; velo.dataset.cerrar = '1';
+  const c = document.createElement('div'); c.className = 'cajon'; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', titulo);
+  c.innerHTML = `<header><h2>${esc(titulo)}</h2><button type="button" data-cerrar aria-label="Cerrar">×</button></header><form novalidate>${cuerpo}</form><footer>${pie}</footer>`;
+  const f = $('form', c);
+  $('footer', c).querySelectorAll('button[type=submit]').forEach(b => b.setAttribute('form', ''));
+  c.addEventListener('click', async e => {
+    const b = e.target.closest('button[type=submit]'); if (!b) return;
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    const botones = c.querySelectorAll('footer button'); botones.forEach(x => x.disabled = true); const txt = b.textContent; b.textContent = 'Guardando…';
+    try { await alGuardar(f, b.value); cerrarCajon(); } catch (err) { toast(err.message || String(err), true); } finally { botones.forEach(x => x.disabled = false); b.textContent = txt; }
+  });
+  f.addEventListener('submit', e => { e.preventDefault(); c.querySelector('footer button.pri')?.click(); });
+  $('#tv').append(velo, c);
+  if (alAbrir) alAbrir(c);
+  setTimeout(() => f.querySelector('input:not([type=file]),select,textarea')?.focus(), 30);
+}
+function cerrarCajon() { document.querySelectorAll('#tv .cajon, #tv .velo').forEach(e => e.remove()); }
+
+// ---------------------------------------------------------------- pintar
+function pintar() {
+  document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
+  const m = $('#tv-main');
+  if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
+  const f = { panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
+}
+async function recargar() { await cargar(); pintar(); }
+
+// ---------------------------------------------------------------- eventos
+async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || String(e), true); } }
+function eventos() {
+  const root = $('#tv');
+  root.addEventListener('click', e => {
+    const t = e.target.closest('[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    if (!t || t.closest('#tv-bot')) return;
+    const ds = t.dataset;
+    if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
+    if (t.closest('.cajon')) return;
+    if (ds.v) { e.preventDefault(); ir(ds.v); }
+    else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
+    else if (ds.act === 'recargar') accion(async () => { await recargar(); toast('Datos actualizados'); });
+    else if (ds.act === 'nuevo-producto') formProducto(null);
+    else if (ds.act === 'nueva-oferta') formOferta();
+    else if (ds.act === 'nuevo-lead') formLead();
+    else if (ds.per) { st.periodo = ds.per; try { localStorage.setItem('tv-periodo', ds.per); } catch {} pintar(); }
+    else if (ds.fam) { st.familia = ds.fam; pintar(); }
+    else if (ds.ofertar) { e.stopPropagation(); formOferta({ lineas: [{ item_code: ds.ofertar, qty: 1, dto: D.productos.find(p => p.item_code === ds.ofertar)?.descuento_catalogo || 0 }] }); }
+    else if (ds.prod) formProducto(ds.prod);
+    else if (ds.ofe) ir('ofertas', { oferta: ds.ofe });
+    else if (ds.ofcli) formOferta({ cliente: ds.ofcli });
+    else if (ds.enviar) accion(async () => { const d = await leer('Quotation', ds.enviar); await validar(d); await recargar(); toast('Oferta validada: ya puedes enviar el PDF'); });
+    else if (ds.editarOf) formOferta({}, ds.editarOf);
+    else if (ds.aceptar) aceptarOferta(ds.aceptar);
+    else if (ds.irgantt) { ir('gantt', { tipo: 'Todo' }); setTimeout(() => document.getElementById('g-' + ds.irgantt)?.scrollIntoView({ block: 'center' }), 50); }
+    else if (ds.tipo) { st.tipo = ds.tipo; pintar(); }
+    else if (ds.tarea) formTarea(ds.tarea);
+    else if (ds.mes) { const [y, m] = st.mes.split('-').map(Number); st.mes = iso(new Date(y, m - 1 + +ds.mes, 1)).slice(0, 7); pintar(); }
+    else if (ds.hecha) accion(async () => { await fijar('Task', ds.hecha, { status: 'Completed', progress: 100 }); await recargar(); toast('Marcada como hecha en ERPNext'); });
+    else if (ds.tec !== undefined) { st.tecnico = ds.tec; pintar(); }
+    else if (ds.copiar) accion(async () => { await navigator.clipboard.writeText(resumenDia()); toast('Copiado'); });
+  });
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
+  root.addEventListener('input', e => { if (e.target.matches('[data-buscar]')) { st.buscar = e.target.value; const pos = e.target.selectionStart; pintar(); const i = $('[data-buscar]'); i.focus(); i.setSelectionRange(pos, pos); } });
+  window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
+}
+
+// ---------------------------------------------------------------- ASISTENTE (texto y voz)
+const BOT = { abierto: false, voz: false, rec: null, escuchando: false, hist: [] };
+const SUGERENCIAS = ['¿Qué hay hoy?', 'Ventas este año', 'Pendiente de cobro', 'Entregas esta semana', 'Nueva oferta para Família Puig', 'Ir al Gantt', 'Ayuda'];
+const AYUDA = `Puedo navegar, consultar y abrir formularios. Prueba:
+• «ir a catálogo / ofertas / gantt / entregas / montaje / leads / panel»
+• «nuevo producto Plataforma 2 m»
+• «nueva oferta para Hotel Sitges con ascensor 2 paradas»
+• «nuevo lead Marta de Clínica Sabadell»
+• «ventas este mes», «ofertas abiertas», «pendiente de cobro»
+• «entregas esta semana», «montajes de Marc», «qué hay hoy»
+• «precio del montacargas»
+Pulsa el micrófono para hablar.`;
+function botMsg(txt, quien = 'b') {
+  BOT.hist.push([quien, txt]); const box = $('#tv-bot .msgs'); if (!box) return;
+  const d = document.createElement('div'); d.className = 'm ' + quien; d.textContent = txt; box.append(d); box.scrollTop = box.scrollHeight;
+  if (quien === 'b' && BOT.voz && 'speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt.replace(/•/g, '')); u.lang = 'es-ES'; speechSynthesis.speak(u); }
+}
+function buscarProducto(t) {
+  const q = norm(t).split(' ').filter(w => w.length > 2 && !['con', 'del', 'para', 'una', 'uno', 'los', 'las'].includes(w));
+  let mejor = null, pts = 0;
+  D.productos.forEach(p => { const n = norm(p.item_name + ' ' + p.item_code + ' ' + p.item_group); const s = q.reduce((a, w) => a + (n.includes(w) ? (w.length > 4 ? 2 : 1) : n.includes(w.slice(0, 5)) ? 1 : 0), 0); if (s > pts) { pts = s; mejor = p; } });
+  return pts >= 1 ? mejor : null;
+}
+function buscarCliente(t) {
+  const n = norm(t); if (!n) return null;
+  return D.clientes.find(c => norm(c.customer_name) === n) || D.clientes.find(c => norm(sinDemo(c.customer_name)).includes(n) || n.includes(norm(sinDemo(c.customer_name)))) || null;
+}
+function periodoDe(t) { return /\bhoy\b|\bdia\b/.test(t) ? 'dia' : /\bmes\b/.test(t) ? 'mes' : 'ytd'; }
+function responder(entrada) {
+  const t = norm(entrada);
+  if (!t) return;
+  if (!D.cargado) return botMsg('Todavía estoy cargando los datos de ERPNext.');
+  if (/^(ayuda|help|que puedes hacer|como funciona)/.test(t)) return botMsg(AYUDA);
+  // crear
+  let m;
+  if ((m = t.match(/(nuevo|nueva|crea|crear|alta|anade|añade)( un| una| el)? (producto|articulo)\s*(.*)/))) {
+    formProducto(null, { item_name: entrada.split(/producto|artículo|articulo/i).pop().trim().replace(/^[:,]\s*/, '') });
+    return botMsg('Abro el formulario de producto nuevo. Completa familia y precio y pulsa «Crear producto».');
+  }
+  if ((m = t.match(/(nueva|nuevo|crea|crear|haz|hacer|prepara)( una| un)? (oferta|presupuesto)(.*)/))) {
+    const resto = entrada.replace(/^.*?(oferta|presupuesto)/i, '');
+    const [cliTxt, prodTxt] = resto.split(/\bcon\b/i);
+    const cliLimpio = (cliTxt || '').replace(/^\s*(para|a|de)\s+/i, '').trim();
+    const cli = buscarCliente(cliLimpio), prod = prodTxt ? buscarProducto(prodTxt) : null;
+    ir('ofertas');
+    formOferta({ cliente: cli ? cli.name : cliLimpio, lineas: prod ? [{ item_code: prod.item_code, qty: 1, dto: prod.descuento_catalogo || 0 }] : [] });
+    return botMsg(`Abro una oferta nueva${cli || cliLimpio ? ' para ' + sinDemo(cli ? cli.name : cliLimpio) + (cli ? '' : ' (cliente nuevo)') : ''}${prod ? ' con ' + prod.item_name : ''}. Revisa las líneas y pulsa «Guardar y validar».`);
+  }
+  if ((m = t.match(/(nuevo|nueva|crea|crear|alta)( un| una)? (lead|contacto|cliente potencial)\s*(.*)/))) {
+    const resto = entrada.replace(/^.*?(lead|contacto|cliente potencial)/i, '').trim();
+    const [nom, emp] = resto.split(/\bde\b/i);
+    ir('leads'); formLead({ lead_name: (nom || '').trim(), company_name: (emp || '').trim() });
+    return botMsg('Abro el formulario de lead nuevo.');
+  }
+  // consultas
+  if (/(que hay hoy|resumen|como vamos|buenos dias)/.test(t)) { ir('panel'); return botMsg(resumenDia()); }
+  if (/(venta|vendido|facturado)/.test(t)) {
+    const per = periodoDe(t), a = kpis(per, HOY.getFullYear()), b = kpis(per, HOY.getFullYear() - 1);
+    st.periodo = per; ir('panel');
+    return botMsg(`Ventas firmadas ${({ dia: 'hoy', mes: 'este mes', ytd: 'este año' })[per]}: ${eur(a.ventas)} sin IVA en ${a.pedidos} pedido(s). Mismo periodo del año pasado: ${eur(b.ventas)}.${a.margen != null ? ` Rentabilidad ${a.margen.toFixed(1)} %.` : ''}`);
+  }
+  if (/(cobr|deben|pendiente de pago|impagad)/.test(t)) {
+    const p = pendientesCobro(); ir('panel');
+    return botMsg(p.length ? `Pendiente de cobro: ${eur(p.reduce((s, x) => s + x.pendiente, 0))} en ${p.length} pedido(s):\n${p.map(s => `• ${sinDemo(s.customer)}: ${eur(s.pendiente)}`).join('\n')}` : 'No hay pedidos pendientes de cobro.');
+  }
+  if (/(oferta|presupuesto)s? (abiert|pendient|enviad)/.test(t) || /cuantas ofertas/.test(t)) {
+    const ab = D.ofertas.filter(q => q.docstatus === 0 || q.status === 'Open'); ir('ofertas');
+    return botMsg(ab.length ? `${ab.length} oferta(s) abiertas por ${eur(ab.reduce((s, q) => s + q.net_total, 0))}:\n${ab.map(q => `• ${sinDemo(q.customer_name || q.party_name)}: ${eur(q.net_total)} (${ESTADO_OF(q)[0]})`).join('\n')}` : 'No hay ofertas abiertas.');
+  }
+  if (/entrega/.test(t)) {
+    const dias = /hoy/.test(t) ? 0 : /mes/.test(t) ? 31 : 7, hasta = iso(addD(HOY, dias));
+    const E = entregas().filter(e => e.fecha >= hoy && e.fecha <= hasta && e.estado !== 'Completed'); ir('entregas');
+    return botMsg(E.length ? `Entregas ${dias === 0 ? 'hoy' : dias === 7 ? 'en los próximos 7 días' : 'en el próximo mes'}:\n${E.map(e => `• ${fmt(e.fecha, { weekday: 'short', day: 'numeric' })}: ${sinDemo(e.cliente)} · ${e.producto}`).join('\n')}` : `No hay entregas ${dias === 0 ? 'hoy' : 'en ese plazo'}.`);
+  }
+  const tec = [...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].find(x => t.includes(norm(x)));
+  if (tec || /montaje|tecnico/.test(t)) {
+    if (tec) st.tecnico = tec; ir('montaje');
+    const M = montajes().filter(x => x.status !== 'Completed' && (!tec || x.tecnico === tec) && (x.exp_end_date || x.exp_start_date).slice(0, 10) >= hoy).slice(0, 6);
+    return botMsg(M.length ? `Próximos montajes${tec ? ' de ' + tec : ''}:\n${M.map(x => `• ${fmt(x.exp_start_date)}: ${sinNum(x.subject)} · ${sinDemo(x.cliente)}${tec ? '' : ' (' + (x.tecnico || 'sin asignar') + ')'}`).join('\n')}` : 'No hay montajes pendientes.');
+  }
+  if (/(precio|cuesta|vale|tarifa)/.test(t)) {
+    const p = buscarProducto(t.replace(/precio|cuesta|vale|tarifa|cuanto|del|de la|el|la/g, ' '));
+    if (p) { ir('catalogo', { buscar: '' }); return botMsg(`${p.item_name}: ${eur(p.precio)} de tarifa${p.descuento_catalogo ? `, con el ${p.descuento_catalogo} % de descuento queda en ${eur(precioFinal(p))}` : ''} (sin IVA).`); }
+    return botMsg('No he encontrado ese producto en el catálogo.');
+  }
+  // navegación
+  const NAV = [['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
+  if (/erpnext|escritorio/.test(t)) { window.open('/desk', '_blank'); return botMsg('Abro ERPNext en otra pestaña.'); }
+  const n = NAV.find(([, re]) => re.test(t));
+  if (n) { ir(n[0]); return botMsg('Vamos a ' + VISTAS.find(v => v[0] === n[0])[1] + '.'); }
+  const p = buscarProducto(t); if (p) { ir('catalogo'); formProducto(p.item_code); return botMsg(`Te abro la ficha de ${p.item_name}.`); }
+  const c = buscarCliente(entrada); if (c) { const q = D.ofertas.find(x => x.party_name === c.name); if (q) { ir('ofertas', { oferta: q.name }); return botMsg(`Te enseño la oferta ${q.name} de ${sinDemo(c.name)}.`); } }
+  botMsg('No te he entendido. Escribe «ayuda» para ver lo que puedo hacer.');
+}
+function botPintar() {
+  let b = $('#tv-bot');
+  if (!BOT.abierto) { b?.remove(); return; }
+  if (b) return;
+  b = document.createElement('div'); b.id = 'tv-bot'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Asistente');
+  const vozOk = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  b.innerHTML = `<header><b>Asistente</b><span><label style="display:inline-flex;gap:4px;align-items:center;font-weight:400;font-size:12px"><input type="checkbox" data-voz ${BOT.voz ? 'checked' : ''} style="width:auto"> responder en voz alta</label> <button type="button" data-botcerrar aria-label="Cerrar">×</button></span></header>
+   <div class="msgs" aria-live="polite"></div><div class="sug">${SUGERENCIAS.map(s => `<button type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+   <form><input placeholder="Escribe o pulsa el micro…" aria-label="Mensaje"><button type="button" class="mic" data-mic ${vozOk ? '' : 'disabled title="Este navegador no permite dictado; usa Chrome"'} aria-label="Hablar">🎤</button><button class="pri" type="submit">Enviar</button></form>`;
+  $('#tv').append(b);
+  BOT.hist.forEach(([q, txt]) => { const d = document.createElement('div'); d.className = 'm ' + q; d.textContent = txt; $('.msgs', b).append(d); });
+  if (!BOT.hist.length) botMsg('Hola. Puedo llevarte a cualquier sección, responder consultas y abrir los formularios de producto, oferta o lead. Escribe o habla.');
+  const inp = $('input:not([type=checkbox])', b);
+  $('form', b).addEventListener('submit', e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; inp.value = ''; botMsg(v, 'u'); responder(v); });
+  b.addEventListener('click', e => {
+    if (e.target.dataset.sug) { botMsg(e.target.dataset.sug, 'u'); responder(e.target.dataset.sug); }
+    else if (e.target.matches('[data-botcerrar]')) { BOT.abierto = false; botPintar(); }
+    else if (e.target.closest('[data-mic]')) escuchar(e.target.closest('[data-mic]'));
+  });
+  b.addEventListener('change', e => { if (e.target.matches('[data-voz]')) { BOT.voz = e.target.checked; if (!BOT.voz && window.speechSynthesis) speechSynthesis.cancel(); } });
+  setTimeout(() => inp.focus(), 30);
+}
+function escuchar(btn) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return toast('Este navegador no permite dictado por voz. Prueba con Chrome.', true);
+  if (BOT.escuchando && BOT.rec) { BOT.rec.stop(); return; }
+  const r = new SR(); BOT.rec = r; r.lang = 'es-ES'; r.interimResults = true; r.maxAlternatives = 1;
+  const inp = $('#tv-bot form input:not([type=checkbox])');
+  r.onstart = () => { BOT.escuchando = true; btn.classList.add('rec'); inp.placeholder = 'Te escucho…'; };
+  r.onresult = e => { const txt = [...e.results].map(x => x[0].transcript).join(''); inp.value = txt; if (e.results[e.results.length - 1].isFinal) { inp.value = ''; botMsg(txt, 'u'); responder(txt); } };
+  r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Micrófono: ' + (e.error === 'not-allowed' ? 'permiso denegado' : e.error), true); };
+  r.onend = () => { BOT.escuchando = false; btn.classList.remove('rec'); inp.placeholder = 'Escribe o pulsa el micro…'; };
+  r.start();
+}
+
+// ---------------------------------------------------------------- arranque
+async function usuario() { try { return await req('/api/method/frappe.auth.get_logged_user').then(j => j.message); } catch { return 'Guest'; } }
+async function iniciar() {
+  const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
+  document.documentElement.classList.add('tv-on');
+  const root = document.createElement('div'); root.id = 'tv';
+  root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
+   <nav aria-label="Secciones">${VISTAS.map(([k, t, d]) => `<a href="#${k}" data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
+   <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
+   <div class="pie"><span id="tv-user"></span><span>Todo se lee y guarda en ERPNext en directo.</span></div></aside>
+   <main id="tv-main" tabindex="-1"></main>
+   <button id="tv-bot-btn" type="button" aria-label="Abrir asistente">💬 Asistente</button>`;
+  document.body.append(root);
+  eventos();
+  $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
+  const u = await usuario();
+  if (!u || u === 'Guest') { $('#tv-main').innerHTML = `<h1>Inicia sesión</h1><p class="lead">Esta página usa tu usuario de ERPNext.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent('/tv' + location.hash)}">Entrar en ERPNext</a>`; return; }
+  $('#tv-user').textContent = u;
+  st.vista = (location.hash.slice(1) && VISTAS.some(v => v[0] === location.hash.slice(1))) ? location.hash.slice(1) : 'panel';
+  pintar();
+  try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
+  pintar();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();
