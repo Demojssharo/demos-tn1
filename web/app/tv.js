@@ -159,6 +159,7 @@ const VISTAS = [
   ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
   ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
+  ['ayuda', 'Ayuda', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'],
 ];
 const USUARIO = { id: '', nombre: '', empleado: false };
 const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
@@ -301,7 +302,16 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv fieldset.bomset{border:1px solid var(--rule);border-radius:6px;padding:10px 12px}
 #tv fieldset.bomset legend{font-weight:700;font-size:13px;padding:0 4px}
 #tv label.chk{display:flex;gap:8px;align-items:center;font-weight:600}
-#tv label.chk input{width:auto}
+#tv input[type=checkbox]{-webkit-appearance:checkbox!important;appearance:auto!important;width:18px!important;height:18px!important;min-width:18px;padding:0!important;margin:0;border:0!important;background:none!important;box-shadow:none!important;accent-color:var(--red);cursor:pointer}
+#tv input[type=checkbox]::before,#tv input[type=checkbox]::after{display:none!important;content:none!important}
+#tv .chkbox{border:1.5px solid var(--rule);border-radius:6px;padding:10px 12px;display:grid;gap:4px;cursor:pointer}
+#tv .chkbox:has(input:checked){border-color:var(--ink);background:var(--soft)}
+#tv .chkbox small{font-weight:400;color:var(--mut);font-size:12px;line-height:1.35}
+#tv details.ayuda{border:1px solid var(--rule);border-left:4px solid var(--ink);border-radius:4px;padding:10px 14px;margin:0 0 18px;background:#fff}
+#tv details.ayuda summary{cursor:pointer;font-weight:700}
+#tv details.ayuda ul{margin:8px 0 0 18px;padding:0} #tv details.ayuda li{margin:4px 0}
+#tv .ayuda-pag section{border-top:3px solid var(--ink);padding:14px 0 6px;margin-top:18px}
+#tv .ayuda-pag dt{font-weight:700;margin-top:10px} #tv .ayuda-pag dd{margin:2px 0 0;color:#333}
 #tv .img.ficha{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;overflow:hidden}
 #tv .img.ficha img{width:100%;height:100%;object-fit:cover} #tv .img.ficha svg{width:60%}
 @media (max-width:900px){
@@ -383,6 +393,46 @@ function vPanel() {
   </div>`;
 }
 
+// ---------------------------------------------------------------- AYUDA
+const AYUDA_CAMPOS = {
+  vende: 'Marcado: el producto se puede poner en ofertas y pedidos, y publicar en la home. Desmarcado: es un material o servicio interno (por ejemplo, un componente de una lista de materiales) que se compra o se usa pero no se ofrece al cliente.',
+  home: 'Marcado: aparece en la home de compradores (/home) con foto, render, vídeo y precio, y el comprador puede pedir visita, oferta o comprarlo. Solo es posible si también «Se vende».',
+  bom: 'Déjala vacía para un producto sencillo: al venderlo se pide el equipo completo a ON LEVEL con precio a confirmar. Si la rellenas, cada línea es lo que hay que comprar para instalarlo (equipo de ON LEVEL, albañil, pintor, montaje…) con su proveedor y coste: al aceptar una venta se crea un pedido de compra por proveedor y el margen se calcula solo.',
+  zona: 'dónde se instala: interior, exterior o zona de servicio',
+};
+const AYUDA_BLOQUES = {
+  catalogo: ['Cómo funciona el catálogo', [
+    '<b>Es la base maestra</b>: cada producto es un artículo de ERPNext. Lo que cambias aquí cambia en ERPNext.',
+    '<b>Se vende</b>: el producto se puede ofertar y vender. Si no, es un material o servicio interno.',
+    '<b>Mostrar en la home</b>: lo publica en la home de compradores. Requiere «Se vende».',
+    '<b>Lista de materiales</b> (opcional): qué hay que comprar para instalarlo, con proveedor por línea (ON LEVEL, albañil, pintor, montaje). Al aceptar una venta genera un pedido de compra por proveedor.',
+    '<b>Producto sencillo</b>: sin lista de materiales; al venderlo se pide el equipo completo a ON LEVEL.']],
+  solicitudes: ['Cómo funcionan las solicitudes', [
+    'Llegan desde la home cuando un comprador pide <b>visita</b>, <b>oferta</b> o <b>compra</b>.',
+    '<b>Visita</b> → «Crear oportunidad»: entra en el embudo en la etapa «Visita técnica».',
+    '<b>Oferta</b> → «Preparar oferta»: abre la oferta con el cliente y el producto ya puestos.',
+    '<b>Compra</b> → «Crear pedido y plan»: oferta validada → pedido 50/40/10 → proyecto → pedidos de compra por proveedor.',
+    '«Invitar comprador» crea un usuario con perfil Comprador: solo verá la home y sus solicitudes.']],
+};
+const cajaAyuda = k => { const [t, ls] = AYUDA_BLOQUES[k]; return `<details class="ayuda"><summary>ⓘ ${t}</summary><ul>${ls.map(l => `<li>${l}</li>`).join('')}</ul></details>`; };
+function vAyuda() {
+  return `<h1>Ayuda</h1><p class="lead">Cómo está organizada la operativa de TECNI-VALLÈS. Todo se guarda en ERPNext.</p><div class="ayuda-pag">
+  <section><h2>1. El catálogo es la base maestra</h2><dl>
+   <dt>Se vende</dt><dd>${AYUDA_CAMPOS.vende}</dd>
+   <dt>Mostrar en la home</dt><dd>${AYUDA_CAMPOS.home}</dd>
+   <dt>Lista de materiales (opcional)</dt><dd>${AYUDA_CAMPOS.bom}</dd>
+   <dt>Precio de tarifa y descuento</dt><dd>El precio va a la tarifa «${CFG.tarifa}». El descuento se aplica en las ofertas y en la home. Los costes de compra van a la tarifa «${CFG.tarifaCostes}».</dd>
+   <dt>Foto, render y vídeo</dt><dd>Los ve el comprador en la home y salen en la ficha del producto.</dd></dl></section>
+  <section><h2>2. Perfiles</h2><dl>
+   <dt>Comprador</dt><dd>Usuario web con el perfil «Comprador TV». Entra por <b>${location.origin}/home</b> y solo ve los productos publicados y sus propias solicitudes. Desde la home puede <b>pedir visita</b>, <b>pedir oferta</b> o <b>comprar</b>. No ve costes, clientes ni ofertas de otros.</dd>
+   <dt>Empleado</dt><dd>Usuario de sistema de ERPNext. Entra por <b>${location.origin}/tv</b> y lo ve todo: Panel, Home, Catálogo, Solicitudes, Leads, Ofertas, Gantt, Entregas y Montaje.</dd>
+   <dt>Dar de alta un comprador</dt><dd>Solicitudes → «Invitar comprador». Recibe un email para elegir su contraseña; si no llega, se la pone un administrador en ERPNext → Usuarios.</dd></dl></section>
+  <section><h2>3. De la venta a la compra</h2><dl>
+   <dt>Aceptar una oferta</dt><dd>Crea el pedido de venta con cobros 50 % · 40 % · 10 %, el proyecto con sus fases (Gantt, entregas, montaje) y <b>un pedido de compra por proveedor</b> a partir de la lista de materiales. Sin lista de materiales, el equipo se pide a ON LEVEL.</dd>
+   <dt>Rentabilidad</dt><dd>El Panel calcula el margen con el coste de esos pedidos de compra.</dd></dl></section>
+  <section><h2>Asistente</h2><p>${esc(AYUDA).replace(/\n/g, '<br>')}</p></section></div>`;
+}
+
 // ---------------------------------------------------------------- CATÁLOGO (base maestra)
 const FILTROS_CAT = [['todos', 'Todos'], ['home', 'En la home'], ['bom', 'Con lista de materiales'], ['simple', 'Sencillos'], ['novende', 'No se venden']];
 const pasaFiltro = p => ({ todos: true, home: p.mostrar_en_home && p.is_sales_item, bom: !!p.bom, simple: !p.bom, novende: !p.is_sales_item })[st.filtroCat];
@@ -390,6 +440,7 @@ function vCatalogo() {
   const q = norm(st.buscar);
   const ps = D.productos.filter(p => (st.familia === 'todas' || p.item_group === st.familia) && pasaFiltro(p) && (!q || norm(p.item_name + ' ' + p.item_code + ' ' + p.description).includes(q)));
   return `<h1>Catálogo</h1><p class="lead">Base maestra de productos en ERPNext. Cada producto puede venderse o no, aparecer o no en la home de compradores y llevar una lista de materiales (compra a ON LEVEL, albañil, pintor, montaje) que genera los pedidos de compra al aceptar una venta.</p>
+  ${cajaAyuda('catalogo')}
   <div class="bar"><button class="pri" data-act="nuevo-producto">+ Nuevo producto</button><input type="search" placeholder="Buscar producto" value="${esc(st.buscar)}" data-buscar style="max-width:240px"></div>
   <div class="bar">${FILTROS_CAT.map(([k, t]) => `<button data-fcat="${k}" class="${st.filtroCat === k ? 'on' : ''}">${t} (${D.productos.filter(p => (st.familia === 'todas' || p.item_group === st.familia) && ({ todos: true, home: p.mostrar_en_home && p.is_sales_item, bom: !!p.bom, simple: !p.bom, novende: !p.is_sales_item })[k]).length})</button>`).join('')}</div>
   <div class="bar"><button data-fam="todas" class="${st.familia === 'todas' ? 'on' : ''}">Todas las familias</button>${D.familias.map(f => `<button data-fam="${esc(f)}" class="${st.familia === f ? 'on' : ''}">${esc(f)}</button>`).join('')}</div>
@@ -415,16 +466,19 @@ function formProducto(codigo, previo = {}) {
   abrirCajon(p ? 'Editar producto' : 'Nuevo producto', `
    <label>Nombre<input name="item_name" required value="${v('item_name')}" placeholder="Ascensor unifamiliar 2 paradas"></label>
    <div class="dos"><label>Familia<select name="item_group" required>${D.familias.map(f => `<option ${((p?.item_group) || previo.item_group || (st.familia !== 'todas' ? st.familia : '')) === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
-   <label>Zona<input name="zona_catalogo" value="${v('zona_catalogo', 'Interior')}" list="tv-zonas"><datalist id="tv-zonas"><option>Interior<option>Exterior<option>Barcelona y Vallès</datalist></label></div>
-   <div class="dos"><label class="chk"><input type="checkbox" name="is_sales_item" ${p ? (p.is_sales_item ? 'checked' : '') : 'checked'}> Se vende</label>
-   <label class="chk"><input type="checkbox" name="mostrar_en_home" ${p?.mostrar_en_home ? 'checked' : ''}> Mostrar en la home de compradores</label></div>
+   <label>Zona <small>${AYUDA_CAMPOS.zona}</small><input name="zona_catalogo" value="${v('zona_catalogo', 'Interior')}" list="tv-zonas"><datalist id="tv-zonas"><option>Interior<option>Exterior<option>Barcelona y Vallès</datalist></label></div>
+   <div class="dos"><label class="chkbox"><span class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="is_sales_item" ${p ? (p.is_sales_item ? 'checked' : '') : 'checked'}> Se vende</span>
+     <small>${AYUDA_CAMPOS.vende}</small></label>
+   <label class="chkbox"><span class="chk" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="mostrar_en_home" ${p?.mostrar_en_home ? 'checked' : ''}> Mostrar en la home</span>
+     <small>${AYUDA_CAMPOS.home}</small></label></div>
    <div class="dos"><label>Precio de tarifa (€ sin IVA)<input name="precio" type="number" min="0" step="0.01" required value="${v('precio')}"></label>
-   <label>Descuento (%)<input name="descuento_catalogo" type="number" min="0" max="100" step="0.5" value="${v('descuento_catalogo', 0)}"></label></div>
+   <label>Descuento (%) <small>se aplica solo en ofertas y en la home</small><input name="descuento_catalogo" type="number" min="0" max="100" step="0.5" value="${v('descuento_catalogo', 0)}"></label></div>
    <label>Descripción<textarea name="description" rows="3">${v('description')}</textarea></label>
    <label>Foto <small>${p?.image ? 'ya tiene foto; sube otra para cambiarla' : 'JPG o PNG'}</small><input name="foto" type="file" accept="image/*"></label>
-   <div class="dos"><label>Enlace al render 3D<input name="url_render" type="url" value="${v('url_render')}" placeholder="https://"></label>
-   <label>Enlace al vídeo<input name="url_video" type="url" value="${v('url_video')}" placeholder="https://"></label></div>
+   <div class="dos"><label>Enlace al render 3D <small>visor 3D o imagen; lo ve el comprador</small><input name="url_render" type="url" value="${v('url_render')}" placeholder="https://"></label>
+   <label>Enlace al vídeo <small>YouTube, Vimeo…; lo ve el comprador</small><input name="url_video" type="url" value="${v('url_video')}" placeholder="https://"></label></div>
    <fieldset class="bomset"><legend>Lista de materiales <small>opcional</small></legend>
+    <p class="lead" style="margin:0 0 8px;font-size:12px">${AYUDA_CAMPOS.bom}</p>
     <div class="lb cab"><span>Componente o servicio</span><span>Ud.</span><span>Proveedor</span><span>Coste €</span><span></span></div>
     <div id="tv-bom">${filasBom()}</div>
     <datalist id="tv-comps">${D.comprables.map(c => `<option value="${esc(c.item_code)}">${esc(c.item_name)}</option>`).join('')}</datalist>
@@ -461,7 +515,12 @@ function formProducto(codigo, previo = {}) {
         if (k === 'comp' && D.costes[l.comp]) { l.coste = D.costes[l.comp].price_list_rate; const prevProv = (D.productos.flatMap(x => x.bom?.lineas || []).find(x => x.item_code === l.comp) || {}).proveedor; if (prevProv && !l.prov) l.prov = prevProv; repintar(); } }
       $('#tv-bomres', cajon).textContent = resumen($('form', cajon));
     });
-    cajon.addEventListener('change', e => { if (e.target.dataset.b === 'comp') repintar(); });
+    cajon.addEventListener('change', e => {
+      if (e.target.dataset.b === 'comp') repintar();
+      const f = $('form', cajon);
+      if (e.target.name === 'mostrar_en_home' && e.target.checked && !f.is_sales_item.checked) { f.is_sales_item.checked = true; toast('Para mostrarlo en la home tiene que venderse: he marcado también «Se vende».'); }
+      if (e.target.name === 'is_sales_item' && !e.target.checked && f.mostrar_en_home.checked) { f.mostrar_en_home.checked = false; toast('Si no se vende, no puede estar en la home: lo he quitado de la home.'); }
+    });
     cajon.addEventListener('click', e => {
       if (e.target.matches('[data-addb]')) { bom.push({ comp: '', qty: 1, prov: '', coste: 0 }); repintar(); }
       else if (e.target.dataset.qb) { bom.splice(+e.target.dataset.qb, 1); repintar(); }
@@ -791,7 +850,7 @@ const pasaSol = x => st.filtroSol === 'todas' || (st.filtroSol === 'abiertas' ? 
 const TIPO_SOL = { Visita: 'Visita técnica', Oferta: 'Oferta', Compra: 'Compra' };
 function vSolicitudes() {
   const xs = D.solicitudes.filter(pasaSol), sel = xs.find(x => x.name === st.sol) || xs[0];
-  return `<h1>Solicitudes</h1><p class="lead">Peticiones que llegan desde la home: visitas técnicas, ofertas y compras. Conviértelas en oportunidad, oferta o pedido en un clic.</p>
+  return `<h1>Solicitudes</h1><p class="lead">Peticiones que llegan desde la home: visitas técnicas, ofertas y compras. Conviértelas en oportunidad, oferta o pedido en un clic.</p>${cajaAyuda('solicitudes')}
   <div class="bar">${FILTROS_SOL.map(([k, t]) => `<button data-fsol="${k}" class="${st.filtroSol === k ? 'on' : ''}">${t} (${D.solicitudes.filter(x => k === 'todas' || (k === 'abiertas' ? ['Nueva', 'En curso'].includes(x.estado) : x.estado === k)).length})</button>`).join('')}<button data-act="invitar">+ Invitar comprador</button></div>
   ${xs.length ? `<div class="split"><div class="list">${xs.map(x => `<button class="row ${x === sel ? 'sel' : ''}" data-sol="${esc(x.name)}"><span><b>${TIPO_SOL[x.tipo]}</b> · ${esc(x.nombre)}<br><small>${esc(x.producto_nombre || '')} · ${fmt(x.creation)}</small></span><span class="tag ${x.estado === 'Nueva' ? 'red' : x.estado === 'Convertida' ? 'ok' : x.estado === 'Descartada' ? 'mut' : ''}">${esc(x.estado)}</span></button>`).join('')}</div><div>${detalleSol(sel)}</div></div>` : '<p class="vacio">No hay solicitudes con ese filtro.</p>'}`;
 }
@@ -865,7 +924,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
   const nb = $('#tv nav a[data-v=solicitudes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length;
@@ -1009,7 +1068,10 @@ function responder(entrada) {
     return botMsg('No he encontrado ese producto en el catálogo.');
   }
   // navegación
-  const NAV = [['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
+  if (/(que hace|que significa|para que sirve|explica).*(se vende|vende)/.test(t)) return botMsg('«Se vende»: ' + AYUDA_CAMPOS.vende);
+  if (/(que hace|que significa|para que sirve|explica).*(home)/.test(t)) return botMsg('«Mostrar en la home»: ' + AYUDA_CAMPOS.home);
+  if (/(que hace|que significa|para que sirve|explica).*(lista de materiales|materiales|bom)/.test(t)) return botMsg('Lista de materiales: ' + AYUDA_CAMPOS.bom);
+  const NAV = [['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
   if (/erpnext|escritorio/.test(t)) { window.open('/desk', '_blank'); return botMsg('Abro ERPNext en otra pestaña.'); }
   const n = NAV.find(([, re]) => re.test(t));
   if (n) { ir(n[0]); return botMsg('Vamos a ' + VISTAS.find(v => v[0] === n[0])[1] + '.'); }
