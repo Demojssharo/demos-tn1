@@ -2,16 +2,30 @@
 
 ## Operativa en una página (dentro de ERPNext)
 
-**https://demo-onlevel.z.frappe.cloud/tv** · entra con tu usuario de ERPNext.
+| URL | Quién | Qué ve |
+|---|---|---|
+| **https://demo-onlevel.z.frappe.cloud/tv** | Empleados (usuarios de sistema) | Todo: Panel, Home, Catálogo, Solicitudes, Leads, Ofertas, Gantt, Entregas, Montaje |
+| **https://demo-onlevel.z.frappe.cloud/home** | Compradores (rol «Comprador TV», usuario web) | Solo la home: productos publicados, pedir visita / oferta / comprar y sus solicitudes |
 
-- Menú lateral: Panel (por defecto), Catálogo, Leads y oportunidades, Ofertas, Gantt de compañía, Entregas, Montaje.
-- Formularios cortos que **escriben directamente en ERPNext**: producto (con foto, render, vídeo, zona, precio y descuento), oferta, lead.
-- «Aceptada» en una oferta crea el pedido con cobros 50/40/10, el proyecto con sus fases y el pedido de compra a ON LEVEL.
-- Gantt, entregas y montaje editables (fechas, estado, técnico).
-- Asistente de texto y voz (dictado en Chrome) que navega, consulta y abre formularios.
+**Perfiles.** El perfil sale del tipo de usuario de ERPNext: *System User* = empleado; *Website User* con rol
+«Comprador TV» = comprador. Los compradores solo tienen permiso de lectura sobre «TV Producto Home» y de crear/leer
+sus propias «TV Solicitud»: no pueden ver artículos internos, costes, clientes ni ofertas. Los empleados invitan
+compradores desde *Solicitudes → Invitar comprador*.
 
-Código: `web/app/tv.js`. La página web «tv» de ERPNext solo contiene un cargador que trae ese archivo desde GitHub Pages,
-así que **cada push a `main` publica la nueva versión**. No hay claves en el navegador: usa la sesión de ERPNext.
+**Catálogo = base maestra.** Cada artículo tiene:
+- «Se vende» (`is_sales_item`) y «Mostrar en la home» (`mostrar_en_home`).
+- Lista de materiales opcional (BOM de ERPNext) con **proveedor por línea** (campo `proveedor` en BOM Item) y coste
+  de la tarifa de compras «Costes TECNI-VALLÈS 2026». Producto sencillo = sin lista de materiales.
+- La home es un espejo (doctype «TV Producto Home») que la app mantiene sincronizado al guardar productos.
+
+**Flujo de venta.** Home → solicitud (visita, oferta o compra) → *Solicitudes* → oportunidad / oferta / pedido →
+«Aceptada» crea el pedido de venta 50/40/10, el proyecto con 10 fases y **un pedido de compra por proveedor** a partir
+de la lista de materiales (ON LEVEL, albañil, pintor, montaje). Sin lista de materiales, el equipo se pide a ON LEVEL.
+El margen del Panel sale de esos pedidos de compra.
+
+Código: `web/app/tv.js`. Las páginas web «tv» y «home» de ERPNext solo contienen un cargador que trae ese archivo
+desde GitHub Pages: cada push a `main` publica la nueva versión (GitHub Pages puede tardar hasta 10 minutos en servirla).
+No hay claves en el navegador: usa la sesión de ERPNext.
 
 ## Demo estática (pública, solo lectura)
 
