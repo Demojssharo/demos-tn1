@@ -12,6 +12,7 @@ const CFG = {
   empresa: 'TECNI-VALLÈS SL',
   grupoCatalogo: 'Catálogo TECNI-VALLÈS',
   tarifa: 'Tarifa TECNI-VALLÈS 2026',
+  tarifaCostes: 'Costes TECNI-VALLÈS 2026',
   plantillaPagos: 'TECNI-VALLÈS 50-40-10',
   plantillaProyecto: 'TECNI-VALLÈS · Ascensor con montaje',
   impuestos: 'Spain Tax - TV',
@@ -71,7 +72,7 @@ async function cargar() {
   const E = CFG.empresa;
   const [fams, items, precios, clientes, ofertas, pedidos, cobros, facturas, leads, opps, proyectos, compras, tecnicosCampo] = await Promise.all([
     lista('Item Group', ['name'], [['parent_item_group', '=', CFG.grupoCatalogo]], 'lft asc', 50),
-    lista('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
+    lista('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     lista('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     lista('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
     lista('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
@@ -92,10 +93,23 @@ async function cargar() {
     nombresP.length ? lista('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
     lista('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
+  const fNoCat = CFG.familiasProducto.concat(['Mantenimiento y servicios']);
+  const [home, solicitudes, boms, costes, comprables, proveedores] = await Promise.all([
+    lista('TV Producto Home', CAMPOS_HOME, [], 'orden asc', 500).catch(() => []),
+    lista('TV Solicitud', CAMPOS_SOL, [], 'creation desc', 500).catch(() => []),
+    lista('BOM', ['name', 'item', 'total_cost', 'is_default'], [['is_active', '=', 1], ['is_default', '=', 1], ['docstatus', '=', 1], ['company', '=', E]], 'modified desc', 500),
+    lista('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifaCostes]], 'modified desc', 2000),
+    lista('Item', ['item_code', 'item_name', 'item_group'], [['is_purchase_item', '=', 1], ['disabled', '=', 0], ['item_group', 'not in', fNoCat]], 'item_name asc', 2000),
+    lista('Supplier', ['name'], [['disabled', '=', 0]], 'name asc', 500),
+  ]);
+  const lineasBom = boms.length ? await lista('BOM Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'proveedor'], [['parent', 'in', boms.map(b => b.name)]], 'idx asc', 5000, 'BOM') : [];
+  const coste = {}; costes.forEach(c => { if (!(c.item_code in coste)) coste[c.item_code] = c; });
+  Object.assign(D, { home, solicitudes, costes: coste, comprables, proveedores: proveedores.map(x => x.name) });
   const precio = {}; precios.forEach(p => { if (!(p.item_code in precio)) precio[p.item_code] = p; });
   Object.assign(D, {
     familias: fams.map(f => f.name), clientes, leads, opps, compras, facturas,
-    productos: items.filter(i => !i.disabled).map(i => ({ ...i, precio: precio[i.item_code]?.price_list_rate || 0, precioId: precio[i.item_code]?.name })),
+    productos: items.filter(i => !i.disabled).map(i => { const b = boms.find(x => x.item === i.item_code); return { ...i, precio: precio[i.item_code]?.price_list_rate || 0, precioId: precio[i.item_code]?.name,
+      bom: b ? { name: b.name, coste: b.total_cost, lineas: lineasBom.filter(l => l.parent === b.name) } : null }; }),
     ofertas: ofertas.map(q => ({ ...q, lineas: lineasQ.filter(l => l.parent === q.name), pedido: (lineasSO.find(l => l.prevdoc_docname === q.name) || {}).parent || null })),
     pedidos: pedidos.map(s => {
       const cob = cobros.filter(c => refsPago.some(r => r.parent === c.name && r.reference_name === s.name));
@@ -103,7 +117,7 @@ async function cargar() {
         cobros: cob, cobrado: cob.filter(c => c.docstatus === 1).reduce((a, c) => a + c.paid_amount, 0),
         cobroBorrador: cob.find(c => c.docstatus === 0) || null };
     }),
-    proyectos: proyectos.map(p => ({ ...p, tareas: tareas.filter(t => t.project === p.name && t.exp_start_date), compra: compras.find(c => c.project === p.name) || null })),
+    proyectos: proyectos.map(p => ({ ...p, tareas: tareas.filter(t => t.project === p.name && t.exp_start_date), compras: compras.filter(c => c.project === p.name) })),
     tareas,
     actualizado: new Date(),
   });
@@ -111,17 +125,43 @@ async function cargar() {
   D.cargado = true;
 }
 
+const CAMPOS_HOME = ['name', 'item', 'item_name', 'familia', 'zona', 'precio', 'descuento', 'imagen', 'render', 'video', 'descripcion', 'orden', 'publicado'];
+const CAMPOS_SOL = ['name', 'tipo', 'producto', 'producto_nombre', 'cantidad', 'estado', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'fecha_preferida', 'notas', 'cliente', 'oportunidad', 'oferta', 'pedido', 'owner', 'creation'];
+async function cargarComprador() {
+  const [home, sol] = await Promise.all([
+    lista('TV Producto Home', CAMPOS_HOME, [['publicado', '=', 1]], 'orden asc', 500),
+    lista('TV Solicitud', CAMPOS_SOL, [['owner', '=', USUARIO.id]], 'creation desc', 200).catch(() => []),
+  ]);
+  Object.assign(D, { home, solicitudes: sol, actualizado: new Date(), cargado: true });
+}
+// La home de compradores es un espejo (TV Producto Home) de los productos marcados: así el comprador
+// solo puede leer lo publicado y nunca costes ni productos internos.
+function datosHome(p) { return { item: p.item_code, item_name: p.item_name, familia: p.item_group, zona: p.zona_catalogo || '', precio: p.precio || 0, descuento: p.descuento_catalogo || 0, imagen: p.image || '', render: p.url_render || '', video: p.url_video || '', descripcion: p.description || '', publicado: p.mostrar_en_home && p.is_sales_item ? 1 : 0 }; }
+async function sincronizarHome() {
+  let cambios = 0;
+  for (const p of D.productos) {
+    const h = D.home.find(x => x.item === p.item_code), d = datosHome(p);
+    if (!h) { if (d.publicado) { await crear({ doctype: 'TV Producto Home', ...d, orden: D.home.length + 1 }); cambios++; } continue; }
+    if (Object.keys(d).some(k => String(h[k] ?? '') !== String(d[k] ?? ''))) { await fijar('TV Producto Home', h.name, d); cambios++; }
+  }
+  if (cambios) D.home = await lista('TV Producto Home', CAMPOS_HOME, [], 'orden asc', 500);
+  return cambios;
+}
+
 // ---------------------------------------------------------------- estado y navegación
 const VISTAS = [
   ['panel', 'Panel', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z'],
+  ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  ['solicitudes', 'Solicitudes', 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5'],
   ['leads', 'Leads y oportunidades', 'M3 4h18l-7 8v6l-4 2v-8z'],
   ['ofertas', 'Ofertas', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8'],
   ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
   ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
 ];
-const st = { vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
+const USUARIO = { id: '', nombre: '', empleado: false };
+const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
 try { st.periodo = localStorage.getItem('tv-periodo') || 'ytd'; } catch {}
 function ir(v, extra) { if (!VISTAS.some(x => x[0] === v)) v = 'panel'; Object.assign(st, extra || {}); if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); st.vista = v; pintar(); $('#tv-main').scrollTop = 0; document.body.classList.remove('tv-menu-open'); }
 
@@ -247,7 +287,27 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.2s;z-index:9;max-width:80vw;pointer-events:none}
 #tv-toast.show{opacity:1;transform:translate(-50%,0)} #tv-toast.err{background:var(--red)}
 #tv .hamb{display:none}
+#tv.comprador{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+#tv.comprador header.top{display:flex;justify-content:space-between;align-items:center;padding:14px 40px;border-bottom:4px solid var(--ink);gap:12px;flex-wrap:wrap}
+#tv.comprador header.top b{font-size:22px;font-weight:800;font-stretch:112%}
+#tv.comprador header.top .u{color:var(--mut);font-size:13px}
+#tv .hero{border-bottom:1px solid var(--rule);margin-bottom:8px;padding-bottom:6px}
+#tv .aviso{background:#fff4f5;border-left:4px solid var(--red);padding:10px 14px;margin-bottom:18px;font-size:14px}
+#tv nav a[data-badge]:not([data-badge=""])::after{content:attr(data-badge);margin-left:auto;background:var(--red);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;font-weight:700}
+#tv .lb{display:grid;grid-template-columns:1.6fr 52px 1.2fr 78px 28px;gap:6px;align-items:start;margin-bottom:6px}
+#tv .lb small{display:block;color:var(--mut);font-size:11px;font-weight:400;margin-top:2px}
+#tv .lb.cab{font-size:11px;color:var(--mut);font-weight:600}
+#tv .lb button{padding:5px 8px}
+#tv fieldset.bomset{border:1px solid var(--rule);border-radius:6px;padding:10px 12px}
+#tv fieldset.bomset legend{font-weight:700;font-size:13px;padding:0 4px}
+#tv label.chk{display:flex;gap:8px;align-items:center;font-weight:600}
+#tv label.chk input{width:auto}
+#tv .img.ficha{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;overflow:hidden}
+#tv .img.ficha img{width:100%;height:100%;object-fit:cover} #tv .img.ficha svg{width:60%}
 @media (max-width:900px){
+ #tv.comprador header.top{padding:12px 16px}
+ #tv .lb{grid-template-columns:1fr 50px;}
+ #tv .lb select,#tv .lb input[data-b=coste]{grid-column:span 1}
  #tv{grid-template-columns:1fr}
  #tv aside{position:fixed;inset:0 30% 0 0;z-index:8;transform:translateX(-105%);transition:.2s}
  body.tv-menu-open #tv aside{transform:none}
@@ -285,7 +345,7 @@ function kpis(per, anyo) {
   const ped = D.pedidos.filter(s => en(s.transaction_date));
   const ventas = ped.reduce((s, x) => s + (x.net_total || 0), 0);
   let conCoste = 0, coste = 0;
-  ped.forEach(s => { const pr = D.proyectos.find(p => p.sales_order === s.name); const c = pr?.compra?.net_total || 0; if (c > 0) { conCoste += s.net_total; coste += c; } });
+  ped.forEach(s => { const pr = D.proyectos.find(p => p.sales_order === s.name); const c = (pr?.compras || []).reduce((a, x) => a + (x.net_total || 0), 0); if (c > 0) { conCoste += s.net_total; coste += c; } });
   return { ofertas: of.length, ofertasImp: of.reduce((s, q) => s + (q.net_total || 0), 0), pedidos: ped.length, ventas, margen: conCoste ? (conCoste - coste) / conCoste * 100 : null };
 }
 function delta(act, ant, pts) {
@@ -315,46 +375,67 @@ function vPanel() {
    <div class="kpi"><small>Rentabilidad</small><b>${a.margen == null ? '—' : a.margen.toFixed(1) + ' %'}</b><span>${a.margen == null ? 'falta el coste de compra a fábrica' : 'margen sobre venta'}</span><br>${a.margen == null || b.margen == null ? '<span class="d na">sin comparativa</span>' : delta(a.margen, b.margen, true)}</div>
   </div>
   <div class="cols">
-   <div><h2>Pendiente de cobro</h2>${pend.length ? `<table><tr><th>Pedido</th><th>Cliente</th><th class="n">Pendiente</th></tr>${pend.map(s => `<tr><td>${enlaceErp('sales-order/' + encodeURIComponent(s.name), s.name)}</td><td>${esc(sinDemo(s.customer))}</td><td class="n">${eur(s.pendiente)}</td></tr>`).join('')}</table>` : '<p class="vacio">Nada pendiente.</p>'}
+   <div>${(() => { const nv = (D.solicitudes || []).filter(x => x.estado === 'Nueva'); return `<h2>Solicitudes nuevas desde la home</h2>${nv.length ? `<table>${nv.slice(0, 6).map(x => `<tr><td><button class="lnk" data-v="solicitudes" data-solir="${esc(x.name)}">${esc(TIPO_SOL[x.tipo])}</button></td><td>${esc(x.nombre)}<br><small>${esc(x.producto_nombre || '')}</small></td><td>${fmt(x.creation)}</td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna pendiente.</p>'}`; })()}
+   <h2>Pendiente de cobro</h2>${pend.length ? `<table><tr><th>Pedido</th><th>Cliente</th><th class="n">Pendiente</th></tr>${pend.map(s => `<tr><td>${enlaceErp('sales-order/' + encodeURIComponent(s.name), s.name)}</td><td>${esc(sinDemo(s.customer))}</td><td class="n">${eur(s.pendiente)}</td></tr>`).join('')}</table>` : '<p class="vacio">Nada pendiente.</p>'}
    <h2>Ofertas abiertas</h2>${abiertas.length ? `<table>${abiertas.slice(0, 6).map(q => `<tr><td><button class="lnk" data-ofe="${esc(q.name)}">${esc(q.name)}</button></td><td>${esc(sinDemo(q.customer_name || q.party_name))}</td><td class="n">${eur(q.net_total)}</td></tr>`).join('')}</table>` : '<p class="vacio">No hay ofertas abiertas.</p>'}</div>
    <div><h2>Próximas entregas</h2>${ent.length ? `<table>${ent.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(sinDemo(e.cliente))}<br><small>${esc(e.producto)}</small></td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna.</p>'}
    <h2>Resumen del día para WhatsApp</h2><div class="wa">${esc(resumenDia())}</div><div class="bar"><button data-copiar="dia">Copiar</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(resumenDia())}">Abrir en WhatsApp</a></div></div>
   </div>`;
 }
 
-// ---------------------------------------------------------------- CATÁLOGO
+// ---------------------------------------------------------------- CATÁLOGO (base maestra)
+const FILTROS_CAT = [['todos', 'Todos'], ['home', 'En la home'], ['bom', 'Con lista de materiales'], ['simple', 'Sencillos'], ['novende', 'No se venden']];
+const pasaFiltro = p => ({ todos: true, home: p.mostrar_en_home && p.is_sales_item, bom: !!p.bom, simple: !p.bom, novende: !p.is_sales_item })[st.filtroCat];
 function vCatalogo() {
   const q = norm(st.buscar);
-  const ps = D.productos.filter(p => (st.familia === 'todas' || p.item_group === st.familia) && (!q || norm(p.item_name + ' ' + p.item_code + ' ' + p.description).includes(q)));
-  return `<h1>Catálogo</h1><p class="lead">Productos de ERPNext con familia, zona, precio de tarifa, descuento, foto, render y vídeo. Lo que crees o cambies aquí se guarda directamente en ERPNext.</p>
+  const ps = D.productos.filter(p => (st.familia === 'todas' || p.item_group === st.familia) && pasaFiltro(p) && (!q || norm(p.item_name + ' ' + p.item_code + ' ' + p.description).includes(q)));
+  return `<h1>Catálogo</h1><p class="lead">Base maestra de productos en ERPNext. Cada producto puede venderse o no, aparecer o no en la home de compradores y llevar una lista de materiales (compra a ON LEVEL, albañil, pintor, montaje) que genera los pedidos de compra al aceptar una venta.</p>
   <div class="bar"><button class="pri" data-act="nuevo-producto">+ Nuevo producto</button><input type="search" placeholder="Buscar producto" value="${esc(st.buscar)}" data-buscar style="max-width:240px"></div>
-  <div class="bar"><button data-fam="todas" class="${st.familia === 'todas' ? 'on' : ''}">Todas (${D.productos.length})</button>${D.familias.map(f => `<button data-fam="${esc(f)}" class="${st.familia === f ? 'on' : ''}">${esc(f)} (${D.productos.filter(p => p.item_group === f).length})</button>`).join('')}</div>
-  ${ps.length ? `<div class="grid">${ps.map(p => `<article class="card" data-prod="${esc(p.item_code)}" tabindex="0" role="button" aria-label="Editar ${esc(p.item_name)}">
+  <div class="bar">${FILTROS_CAT.map(([k, t]) => `<button data-fcat="${k}" class="${st.filtroCat === k ? 'on' : ''}">${t} (${D.productos.filter(p => (st.familia === 'todas' || p.item_group === st.familia) && ({ todos: true, home: p.mostrar_en_home && p.is_sales_item, bom: !!p.bom, simple: !p.bom, novende: !p.is_sales_item })[k]).length})</button>`).join('')}</div>
+  <div class="bar"><button data-fam="todas" class="${st.familia === 'todas' ? 'on' : ''}">Todas las familias</button>${D.familias.map(f => `<button data-fam="${esc(f)}" class="${st.familia === f ? 'on' : ''}">${esc(f)}</button>`).join('')}</div>
+  ${ps.length ? `<div class="grid">${ps.map(p => { const m = p.bom && precioFinal(p) ? Math.round((precioFinal(p) - p.bom.coste) / precioFinal(p) * 100) : null; return `<article class="card" data-prod="${esc(p.item_code)}" tabindex="0" role="button" aria-label="Editar ${esc(p.item_name)}">
     <div class="img">${imgProducto(p)}</div>
+    <div class="meta">${p.mostrar_en_home && p.is_sales_item ? '<span class="tag red">Home</span>' : ''}${p.bom ? `<span class="tag">Lista de materiales · ${p.bom.lineas.length}</span>` : '<span class="tag mut">Sencillo</span>'}${p.is_sales_item ? '' : '<span class="tag mut">No se vende</span>'}</div>
     <div class="meta"><span>${esc(p.item_group)}</span><span>${esc(p.item_code)}</span></div>
     <h3>${esc(p.item_name)}</h3>
     <div class="meta"><span>Zona: <b>${esc(p.zona_catalogo || '—')}</b></span>${p.url_render ? `<a href="${esc(p.url_render)}" target="_blank" rel="noopener">Render</a>` : ''}${p.url_video ? `<a href="${esc(p.url_video)}" target="_blank" rel="noopener">Vídeo</a>` : ''}</div>
     <div class="pr"><b>${eur(precioFinal(p))}</b>${p.descuento_catalogo ? `<s>${eur(p.precio)}</s> <span class="tag red">−${p.descuento_catalogo}%</span>` : ''} <small>sin IVA</small></div>
-    <button data-ofertar="${esc(p.item_code)}">Añadir a oferta nueva</button></article>`).join('')}</div>` : '<p class="vacio">No hay productos con ese filtro.</p>'}`;
+    ${p.bom ? `<div class="meta"><span>Coste ${eur(p.bom.coste)}</span>${m != null ? `<span class="${m < 10 ? 'tag red' : ''}">Margen ${m} %</span>` : ''}</div>` : ''}
+    ${p.is_sales_item ? `<button data-ofertar="${esc(p.item_code)}">Añadir a oferta nueva</button>` : ''}</article>`; }).join('')}</div>` : '<p class="vacio">No hay productos con ese filtro.</p>'}`;
 }
 function formProducto(codigo, previo = {}) {
   const p = codigo ? D.productos.find(x => x.item_code === codigo) : null;
   const v = (k, d = '') => esc(p ? (p[k] ?? d) : (previo[k] ?? d));
+  const nombreDe = c => (D.comprables.find(x => x.item_code === c) || D.productos.find(x => x.item_code === c) || {}).item_name || '';
+  let bom = p?.bom ? p.bom.lineas.map(l => ({ comp: l.item_code, qty: l.qty, prov: l.proveedor || '', coste: l.rate })) : [];
+  const filasBom = () => bom.map((l, i) => `<div class="lb" data-i="${i}"><div><input data-b="comp" list="tv-comps" value="${esc(l.comp)}" placeholder="Código o nombre nuevo" aria-label="Componente"><small>${esc(nombreDe(l.comp) || (l.comp ? 'nuevo: se creará como servicio/material de compra' : ''))}</small></div>
+    <input data-b="qty" type="number" min="1" step="1" value="${l.qty}" aria-label="Cantidad"><select data-b="prov" aria-label="Proveedor"><option value="">Proveedor…</option>${D.proveedores.map(x => `<option ${x === l.prov ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+    <input data-b="coste" type="number" min="0" step="1" value="${l.coste}" aria-label="Coste unitario"><button type="button" data-qb="${i}" aria-label="Quitar">×</button></div>`).join('');
+  const resumen = f => { const c = bom.reduce((a, l) => a + (+l.coste || 0) * (+l.qty || 0), 0), pv = (+(f?.precio?.value ?? p?.precio ?? 0)) * (1 - (+(f?.descuento_catalogo?.value ?? p?.descuento_catalogo ?? 0)) / 100); return bom.length ? `Coste ${eur(c)} · precio final ${eur(pv)} · margen ${pv ? Math.round((pv - c) / pv * 100) + ' %' : '—'}` : 'Producto sencillo: sin lista de materiales. Al venderlo se pide el equipo completo a ON LEVEL.'; };
   abrirCajon(p ? 'Editar producto' : 'Nuevo producto', `
    <label>Nombre<input name="item_name" required value="${v('item_name')}" placeholder="Ascensor unifamiliar 2 paradas"></label>
-   <div class="dos"><label>Familia<select name="item_group" required>${D.familias.map(f => `<option ${((p?.item_group) || previo.item_group || st.familia) === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
+   <div class="dos"><label>Familia<select name="item_group" required>${D.familias.map(f => `<option ${((p?.item_group) || previo.item_group || (st.familia !== 'todas' ? st.familia : '')) === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
    <label>Zona<input name="zona_catalogo" value="${v('zona_catalogo', 'Interior')}" list="tv-zonas"><datalist id="tv-zonas"><option>Interior<option>Exterior<option>Barcelona y Vallès</datalist></label></div>
+   <div class="dos"><label class="chk"><input type="checkbox" name="is_sales_item" ${p ? (p.is_sales_item ? 'checked' : '') : 'checked'}> Se vende</label>
+   <label class="chk"><input type="checkbox" name="mostrar_en_home" ${p?.mostrar_en_home ? 'checked' : ''}> Mostrar en la home de compradores</label></div>
    <div class="dos"><label>Precio de tarifa (€ sin IVA)<input name="precio" type="number" min="0" step="0.01" required value="${v('precio')}"></label>
    <label>Descuento (%)<input name="descuento_catalogo" type="number" min="0" max="100" step="0.5" value="${v('descuento_catalogo', 0)}"></label></div>
    <label>Descripción<textarea name="description" rows="3">${v('description')}</textarea></label>
    <label>Foto <small>${p?.image ? 'ya tiene foto; sube otra para cambiarla' : 'JPG o PNG'}</small><input name="foto" type="file" accept="image/*"></label>
-   <label>Enlace al render 3D<input name="url_render" type="url" value="${v('url_render')}" placeholder="https://"></label>
-   <label>Enlace al vídeo<input name="url_video" type="url" value="${v('url_video')}" placeholder="https://"></label>
-   ${p ? `<p class="lead" style="margin:0">Código ${esc(p.item_code)} · ${enlaceErp('item/' + encodeURIComponent(p.item_code), 'abrir en ERPNext')}</p>` : ''}`,
+   <div class="dos"><label>Enlace al render 3D<input name="url_render" type="url" value="${v('url_render')}" placeholder="https://"></label>
+   <label>Enlace al vídeo<input name="url_video" type="url" value="${v('url_video')}" placeholder="https://"></label></div>
+   <fieldset class="bomset"><legend>Lista de materiales <small>opcional</small></legend>
+    <div class="lb cab"><span>Componente o servicio</span><span>Ud.</span><span>Proveedor</span><span>Coste €</span><span></span></div>
+    <div id="tv-bom">${filasBom()}</div>
+    <datalist id="tv-comps">${D.comprables.map(c => `<option value="${esc(c.item_code)}">${esc(c.item_name)}</option>`).join('')}</datalist>
+    <div class="bar" style="margin:8px 0 0"><button type="button" data-addb>+ Componente</button>${['ON LEVEL (equipo)', 'Albañil', 'Pintor', 'Montaje'].map(t => `<button type="button" data-rapido="${t}">+ ${t}</button>`).join('')}</div>
+    <p class="lead" id="tv-bomres" style="margin:8px 0 0;font-size:13px">${resumen()}</p></fieldset>
+   ${p ? `<p class="lead" style="margin:0">Código ${esc(p.item_code)} · ${enlaceErp('item/' + encodeURIComponent(p.item_code), 'artículo en ERPNext')}${p.bom ? ' · ' + enlaceErp('bom/' + encodeURIComponent(p.bom.name), p.bom.name) : ''}</p>` : ''}`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">${p ? 'Guardar cambios' : 'Crear producto'}</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f)); const foto = f.foto.files[0];
-    const campos = { item_name: d.item_name.trim(), item_group: d.item_group, description: d.description || d.item_name, zona_catalogo: d.zona_catalogo, descuento_catalogo: +d.descuento_catalogo || 0, url_render: d.url_render || null, url_video: d.url_video || null, standard_rate: +d.precio };
+    const campos = { item_name: d.item_name.trim(), item_group: d.item_group, description: d.description || d.item_name, zona_catalogo: d.zona_catalogo, descuento_catalogo: +d.descuento_catalogo || 0,
+      url_render: d.url_render || null, url_video: d.url_video || null, standard_rate: +d.precio, is_sales_item: f.is_sales_item.checked ? 1 : 0, mostrar_en_home: f.mostrar_en_home.checked ? 1 : 0 };
     let codigo = p?.item_code;
     if (p) await fijar('Item', codigo, campos);
     else {
@@ -362,13 +443,54 @@ function formProducto(codigo, previo = {}) {
       let n = D.productos.filter(x => x.item_code.startsWith(pref)).length + 1;
       while (D.productos.some(x => x.item_code === `${pref}-${String(n).padStart(2, '0')}`)) n++;
       codigo = `${pref}-${String(n).padStart(2, '0')}`;
-      await crear({ doctype: 'Item', item_code: codigo, ...campos, stock_uom: 'Nos', is_stock_item: 0, is_sales_item: 1, is_purchase_item: 1, include_item_in_manufacturing: 0 });
+      await crear({ doctype: 'Item', item_code: codigo, ...campos, stock_uom: 'Nos', is_stock_item: 0, is_purchase_item: 1, include_item_in_manufacturing: 0 });
     }
     if (p?.precioId) await fijar('Item Price', p.precioId, { price_list_rate: +d.precio });
     else await crear({ doctype: 'Item Price', item_code: codigo, price_list: CFG.tarifa, price_list_rate: +d.precio, currency: 'EUR' });
     if (foto) { const url = await subirArchivo(foto, 'Item', codigo, 'image'); await fijar('Item', codigo, { image: url }); }
-    await recargar(); toast(p ? 'Producto actualizado en ERPNext' : `Producto ${codigo} creado en ERPNext`);
+    await guardarBom(codigo, p?.bom, bom.filter(l => l.comp && +l.qty > 0));
+    await recargar();
+    const n = await sincronizarHome().catch(e => { toast('Producto guardado, pero la home no se actualizó: ' + e.message, true); return 0; });
+    if (n) pintar();
+    toast(p ? 'Producto actualizado en ERPNext' : `Producto ${codigo} creado en ERPNext`);
+  }, cajon => {
+    const repintar = () => { $('#tv-bom', cajon).innerHTML = filasBom(); $('#tv-bomres', cajon).textContent = resumen($('form', cajon)); };
+    cajon.addEventListener('input', e => {
+      const fila = e.target.closest('.lb[data-i]');
+      if (fila && e.target.dataset.b) { const l = bom[+fila.dataset.i], k = e.target.dataset.b; l[k] = e.target.value;
+        if (k === 'comp' && D.costes[l.comp]) { l.coste = D.costes[l.comp].price_list_rate; const prevProv = (D.productos.flatMap(x => x.bom?.lineas || []).find(x => x.item_code === l.comp) || {}).proveedor; if (prevProv && !l.prov) l.prov = prevProv; repintar(); } }
+      $('#tv-bomres', cajon).textContent = resumen($('form', cajon));
+    });
+    cajon.addEventListener('change', e => { if (e.target.dataset.b === 'comp') repintar(); });
+    cajon.addEventListener('click', e => {
+      if (e.target.matches('[data-addb]')) { bom.push({ comp: '', qty: 1, prov: '', coste: 0 }); repintar(); }
+      else if (e.target.dataset.qb) { bom.splice(+e.target.dataset.qb, 1); repintar(); }
+      else if (e.target.dataset.rapido) {
+        const R = { 'ON LEVEL (equipo)': ['', CFG.proveedorFabrica], 'Albañil': ['OLQ-ALB', 'Albañilería Demo SL'], 'Pintor': ['TV-SRV-PINT', 'Pinturas Demo SL'], 'Montaje': ['OLQ-MONT', 'Montajes Demo SL'] }[e.target.dataset.rapido];
+        bom.push({ comp: R[0], qty: 1, prov: R[1], coste: D.costes[R[0]]?.price_list_rate || 0 }); repintar();
+      }
+    });
   });
+}
+async function guardarBom(codigo, actual, lineas) {
+  const firma = ls => JSON.stringify(ls.map(l => [l.comp ?? l.item_code, +(l.qty), l.prov ?? l.proveedor ?? '', +(l.coste ?? l.rate)]));
+  if (firma(lineas) === firma(actual?.lineas || [])) return;
+  // componentes nuevos y costes en la tarifa de compras
+  for (const l of lineas) {
+    let item = D.comprables.find(x => x.item_code === l.comp) || D.productos.find(x => x.item_code === l.comp);
+    if (!item) {
+      const n = (D.comprables.filter(x => x.item_code.startsWith('TV-CMP-')).length + 1);
+      const nuevo = await crear({ doctype: 'Item', item_code: `TV-CMP-${String(n).padStart(3, '0')}`, item_name: l.comp.slice(0, 140), item_group: 'Services', stock_uom: 'Nos', is_stock_item: 0, is_sales_item: 0, is_purchase_item: 1 });
+      D.comprables.push(nuevo); l.comp = nuevo.item_code;
+    }
+    const c = D.costes[l.comp];
+    if (c && +c.price_list_rate !== +l.coste) await fijar('Item Price', c.name, { price_list_rate: +l.coste });
+    else if (!c) D.costes[l.comp] = await crear({ doctype: 'Item Price', item_code: l.comp, price_list: CFG.tarifaCostes, price_list_rate: +l.coste || 0, currency: 'EUR' });
+  }
+  if (!lineas.length) { if (actual) await fijar('BOM', actual.name, { is_active: 0, is_default: 0 }); return; }
+  const b = await crear({ doctype: 'BOM', item: codigo, company: CFG.empresa, quantity: 1, is_active: 1, is_default: 1, currency: 'EUR', rm_cost_as_per: 'Price List', buying_price_list: CFG.tarifaCostes,
+    set_rate_of_sub_assembly_item_based_on_bom: 0, with_operations: 0, items: lineas.map(l => ({ item_code: l.comp, qty: +l.qty, proveedor: l.prov || CFG.proveedorFabrica })) });
+  await validar(b);
 }
 
 // ---------------------------------------------------------------- LEADS Y OPORTUNIDADES
@@ -436,14 +558,14 @@ function detalleOferta(q) {
    ${so ? `<h3 style="margin-top:16px">Pedido ${enlaceErp('sales-order/' + encodeURIComponent(so.name), so.name)}</h3>
     <table><tr><th>Plazo</th><th>Vence</th><th class="n">Importe</th></tr>${so.plazos.map(p => `<tr><td>${esc(p.payment_term || p.description || '')}</td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td></tr>`).join('')}</table>
     <p style="margin:8px 0 0">Cobrado ${eur(so.cobrado)} de ${eur(so.grand_total)}${so.cobroBorrador ? ` · anticipo ${enlaceErp('payment-entry/' + encodeURIComponent(so.cobroBorrador.name), so.cobroBorrador.name)} pendiente de validar (con justificante)` : ''}.</p>
-    <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/printview?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}&trigger_print=1">Proforma PDF / imprimir</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}${pr?.compra ? enlaceErp('purchase-order/' + encodeURIComponent(pr.compra.name), 'Compra ' + pr.compra.name) : ''}</div>` : ''}
+    <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/printview?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}&trigger_print=1">Proforma PDF / imprimir</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}</div>${pr?.compras.length ? `<table style="margin-top:8px"><tr><th>Compra</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th></tr>${pr.compras.map(c => `<tr><td>${enlaceErp('purchase-order/' + encodeURIComponent(c.name), c.name)}</td><td>${esc(c.supplier)}</td><td class="n">${c.net_total ? eur(c.net_total) : 'a confirmar'}</td><td>${c.docstatus === 0 ? 'Borrador' : esc(c.status)}</td></tr>`).join('')}<tr><td colspan="2" class="n">Coste</td><td class="n"><b>${eur(pr.compras.reduce((a, c) => a + (c.net_total || 0), 0))}</b></td><td>margen ${so.net_total ? Math.round((so.net_total - pr.compras.reduce((a, c) => a + (c.net_total || 0), 0)) / so.net_total * 100) + ' %' : '—'}</td></tr></table>` : ''}` : ''}
   </div>`;
 }
 function formOferta(previo = {}, nombre) {
   const q = nombre ? D.ofertas.find(x => x.name === nombre) : null;
   let lineas = q ? q.lineas.map(l => ({ item_code: l.item_code, qty: l.qty, dto: l.discount_percentage || 0 })) : (previo.lineas || []);
   if (!lineas.length) lineas = [{ item_code: '', qty: 1, dto: 0 }];
-  const opts = sel => `<option value="">Elige producto…</option>${D.familias.map(f => `<optgroup label="${esc(f)}">${D.productos.filter(p => p.item_group === f).map(p => `<option value="${esc(p.item_code)}" ${p.item_code === sel ? 'selected' : ''}>${esc(p.item_name)} · ${eur(p.precio)}</option>`).join('')}</optgroup>`).join('')}`;
+  const opts = sel => `<option value="">Elige producto…</option>${D.familias.map(f => `<optgroup label="${esc(f)}">${D.productos.filter(p => p.item_group === f && p.is_sales_item).map(p => `<option value="${esc(p.item_code)}" ${p.item_code === sel ? 'selected' : ''}>${esc(p.item_name)} · ${eur(p.precio)}</option>`).join('')}</optgroup>`).join('')}`;
   const filas = () => lineas.map((l, i) => `<div class="lin" data-i="${i}"><select name="it${i}" data-lin="item">${opts(l.item_code)}</select><input name="q${i}" type="number" min="1" step="1" value="${l.qty}" data-lin="qty" aria-label="Unidades"><input name="d${i}" type="number" min="0" max="100" step="0.5" value="${l.dto}" data-lin="dto" aria-label="Descuento %"><button type="button" data-quitar="${i}" aria-label="Quitar línea">×</button></div>`).join('');
   const totales = () => { const base = lineas.reduce((s, l) => { const p = D.productos.find(x => x.item_code === l.item_code); return s + (p ? p.precio * l.qty * (1 - l.dto / 100) : 0); }, 0); return `<span>Base</span><span>${eur(base)}</span><span>IVA 21 %</span><span>${eur(base * IVA)}</span><span><b>Total</b></span><b>${eur(base * (1 + IVA))}</b>`; };
   const cliente = q ? q.party_name : (previo.cliente || '');
@@ -468,7 +590,9 @@ function formOferta(previo = {}, nombre) {
     if (q) { const actual = await leer('Quotation', q.name); Object.assign(actual, doc, { items: doc.items }); guardada = await call('frappe.client.save', { doc: actual }); }
     else guardada = await crear(doc);
     if (modo === 'validar') await validar(guardada);
+    if (previo.solicitud) await fijar('TV Solicitud', previo.solicitud, { oferta: guardada.name, cliente: party, estado: previo.aceptar ? 'En curso' : 'Convertida' });
     st.oferta = guardada.name; await recargar(); ir('ofertas');
+    if (previo.aceptar && modo === 'validar') setTimeout(() => aceptarOferta(guardada.name), 50);
     toast(`Oferta ${guardada.name} ${modo === 'validar' ? 'validada' : 'guardada'} en ERPNext`);
   }, cajon => {
     const repintar = () => { $('#tv-lineas', cajon).innerHTML = filas(); $('#tv-tot', cajon).innerHTML = totales(); };
@@ -489,7 +613,7 @@ function aceptarOferta(nombre) {
   abrirCajon('Oferta aceptada', `
    <p class="lead" style="margin:0">${esc(sinDemo(q.customer_name || q.party_name))} · ${esc(q.name)} · ${eur(q.grand_total)} con IVA</p>
    <p style="margin:0">Se creará en ERPNext:</p>
-   <ul style="margin:0 0 4px 18px;padding:0"><li>el <b>pedido de venta</b> con cobros 50 % · 40 % · 10 %,</li><li>el <b>proyecto</b> con sus fases de producción, entrega y montaje (Gantt),</li><li>el <b>pedido de compra a ON LEVEL</b> en borrador (precio a confirmar).</li></ul>
+   <ul style="margin:0 0 4px 18px;padding:0"><li>el <b>pedido de venta</b> con cobros 50 % · 40 % · 10 %,</li><li>el <b>proyecto</b> con sus fases de producción, entrega y montaje (Gantt),</li><li>los <b>pedidos de compra</b> en borrador, uno por proveedor, según la lista de materiales (ON LEVEL, albañil, pintor, montaje).</li></ul>
    <label>Fecha de entrega prevista<input type="date" name="fecha" required value="${iso(addD(HOY, 45))}" min="${hoy}"></label>
    <label>Aceptación del cliente <small>adjúntala después al pedido en ERPNext (email, WhatsApp o PDF firmado)</small><select name="via"><option>Email</option><option>WhatsApp</option><option>PDF firmado</option><option>Teléfono (confirmar por escrito)</option></select></label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear pedido y plan</button>`,
@@ -502,8 +626,10 @@ function aceptarOferta(nombre) {
     let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
     const soV = await validar(soG);
     const plan = await crearPlan(soV);
+    const sol = (D.solicitudes || []).find(x => x.oferta === nombre);
+    if (sol) await fijar('TV Solicitud', sol.name, { pedido: soV.name, estado: 'Convertida' });
     st.oferta = nombre; await recargar(); ir('ofertas');
-    toast(`Pedido ${soV.name} · proyecto ${plan.proyecto}${plan.compra ? ' · compra ' + plan.compra : ''}`);
+    toast(`Pedido ${soV.name} · proyecto ${plan.proyecto} · ${plan.compras.length} pedido(s) de compra`);
   });
 }
 async function crearPlan(so) {
@@ -514,17 +640,25 @@ async function crearPlan(so) {
     const p = await crear({ doctype: 'Project', project_name: `${prod} · ${so.customer_name || so.customer} · ${so.name}`, customer: so.customer, company: so.company, sales_order: so.name, expected_start_date: hoy, project_template: CFG.plantillaProyecto });
     proyecto = p.name;
   }
-  let compra = null;
-  const lineas = so.items.filter(i => CFG.familiasProducto.includes(i.item_group));
-  if (lineas.length) {
-    const ya = await lista('Purchase Order', ['name'], [['project', '=', proyecto], ['docstatus', '<', 2]], 'creation asc', 1);
-    if (!ya.length) {
-      const f = iso(addD(HOY, 26));
-      compra = (await crear({ doctype: 'Purchase Order', supplier: CFG.proveedorFabrica, company: so.company, transaction_date: hoy, schedule_date: f, project: proyecto,
-        items: lineas.map(i => ({ item_code: i.item_code, qty: i.qty, rate: 0, schedule_date: f, project: proyecto, sales_order: so.name })) })).name;
-    } else compra = ya[0].name;
+  const ya = await lista('Purchase Order', ['name'], [['project', '=', proyecto], ['docstatus', '<', 2]], 'creation asc', 50);
+  if (ya.length) return { proyecto, compras: ya.map(x => x.name) };
+  // Plan de compra: la lista de materiales de cada producto, agrupada por proveedor (ON LEVEL, albañil, pintor, montaje…).
+  // Sin lista de materiales, el equipo completo se pide a ON LEVEL con precio a confirmar.
+  const porProv = {};
+  const add = (prov, l) => (porProv[prov] = porProv[prov] || []).push(l);
+  for (const i of so.items) {
+    const p = D.productos.find(x => x.item_code === i.item_code);
+    if (p?.bom?.lineas.length) p.bom.lineas.forEach(l => add(l.proveedor || CFG.proveedorFabrica, { item_code: l.item_code, qty: l.qty * i.qty, rate: l.rate || 0 }));
+    else if (CFG.familiasProducto.includes(i.item_group)) add(CFG.proveedorFabrica, { item_code: i.item_code, qty: i.qty, rate: 0 });
   }
-  return { proyecto, compra };
+  const compras = [];
+  for (const [prov, ls] of Object.entries(porProv)) {
+    const f = iso(addD(HOY, prov === CFG.proveedorFabrica ? 26 : 40));
+    const po = await crear({ doctype: 'Purchase Order', supplier: prov, company: so.company, transaction_date: hoy, schedule_date: f, project: proyecto, buying_price_list: CFG.tarifaCostes, currency: 'EUR',
+      items: ls.map(l => ({ item_code: l.item_code, qty: l.qty, rate: l.rate, schedule_date: f, project: proyecto, sales_order: so.name })) });
+    compras.push(po.name);
+  }
+  return { proyecto, compras };
 }
 
 // ---------------------------------------------------------------- GANTT
@@ -544,7 +678,7 @@ function vGantt() {
   return `<h1>Gantt de compañía</h1><p class="lead">Todos los proyectos con sus fases. Pulsa una barra para cambiar fechas, estado o responsable: se guarda en ERPNext.</p>
   <div class="bar">${['Todo', ...TIPOS].map(t => `<button data-tipo="${t}" class="${st.tipo === t ? 'on' : ''}">${t === 'Todo' ? 'Todo' : `<span class="sw ${TCLS[t]}"></span>${t}`}</button>`).join('')}<a class="btn" href="${erp('task/view/gantt')}" target="_blank" rel="noopener">Gantt en ERPNext ↗</a></div>
   <div class="scroll"><div class="gantt"><div class="grow" style="min-height:24px"><span></span><div class="gtr" style="height:24px">${ticks.map(t => `<span class="gtick" style="left:${x(t)}%">${fmt(t)}</span>`).join('')}</div></div>
-  ${ps.map(p => `<div class="grow" id="g-${esc(p.name)}"><div class="glab"><b>${esc(sinDemo(p.customer))}</b><small>${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}${p.compra ? ' · compra ' + enlaceErp('purchase-order/' + encodeURIComponent(p.compra.name), p.compra.name) : ''}</small></div>
+  ${ps.map(p => `<div class="grow" id="g-${esc(p.name)}"><div class="glab"><b>${esc(sinDemo(p.customer))}</b><small>${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}${p.compras.length ? ' · ' + p.compras.length + ' compra(s)' : ''}</small></div>
    <div class="gtr">${p.tareas.filter(vis).map(t => { const fin = (t.exp_end_date || t.exp_start_date).slice(0, 10); return `<button class="gbar ${TCLS[t.type] || 't-ges'} ${t.status === 'Completed' ? 'done' : ''}" data-tarea="${esc(t.name)}" title="${esc(sinNum(t.subject))}${t.tecnico ? ' · ' + esc(t.tecnico) : ''}: ${fmt(t.exp_start_date)} – ${fmt(fin)} · ${estadoTxt(t.status)}" style="left:${x(t.exp_start_date)}%;width:${Math.max(.7, x(fin) - x(t.exp_start_date) + 100 / span)}%"></button>`; }).join('')}<span class="ghoy" style="left:${x(hoy)}%"></span></div></div>`).join('')}
   </div></div>
   <div class="bar" style="margin-top:12px;font-size:13px;color:#666">${TIPOS.map(t => `<span><span class="sw ${TCLS[t]}"></span>${t}</span>`).join('')}<span>Rayado: hecha · Línea roja: hoy</span></div>`;
@@ -593,6 +727,106 @@ function vMontaje() {
   ${M.length ? `<div class="scroll"><table><tr><th>Fechas</th><th>Tarea</th><th>Cliente</th><th>Técnico</th><th>Estado</th><th></th></tr>${M.map(t => `<tr><td style="white-space:nowrap">${fmt(t.exp_start_date)}${t.exp_end_date && t.exp_end_date.slice(0, 10) !== t.exp_start_date.slice(0, 10) ? ' – ' + fmt(t.exp_end_date) : ''}</td><td><button class="lnk" data-tarea="${esc(t.name)}">${esc(sinNum(t.subject))}</button></td><td>${esc(sinDemo(t.cliente))}</td><td>${esc(t.tecnico || 'Sin asignar')}</td><td>${estadoTxt(t.status)}</td><td>${t.status !== 'Completed' ? `<button data-hecha="${esc(t.name)}">Hecha</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay tareas de montaje.</p>'}`;
 }
 
+// ---------------------------------------------------------------- HOME (compradores)
+const precioHome = h => Math.round((h.precio || 0) * (1 - (h.descuento || 0) / 100) * 100) / 100;
+const imgHome = h => h.imagen ? `<img src="${esc(h.imagen)}" alt="${esc(h.item_name)}" loading="lazy">` : `<svg viewBox="0 0 240 180" aria-hidden="true">${DIBUJO[h.familia] || DIBUJO['Mantenimiento y servicios']}</svg>`;
+const ESTADO_SOL = { 'Nueva': ['Recibida', ''], 'En curso': ['En curso', ''], 'Convertida': ['Atendida', 'ok'], 'Descartada': ['Cerrada', 'mut'] };
+function vHome() {
+  const hs = (D.home || []).filter(h => h.publicado);
+  const fams = [...new Set(hs.map(h => h.familia))];
+  const mias = USUARIO.empleado ? [] : D.solicitudes;
+  return `${USUARIO.empleado ? `<div class="aviso">Vista previa de la home de compradores: <b>${location.origin}/home</b>. Solo muestra los productos marcados «Mostrar en la home» en el Catálogo (${hs.length}). Los compradores no ven nada más.</div>` : ''}
+  <section class="hero"><h1>Ascensores, plataformas y salvaescaleras</h1><p class="lead">Elige un producto y pide una visita técnica, una oferta a medida o cómpralo directamente. Instalación en Barcelona y el Vallès.</p></section>
+  ${fams.map(f => `<h2>${esc(f)}</h2><div class="grid">${hs.filter(h => h.familia === f).map(h => `<article class="card" data-hprod="${esc(h.name)}" tabindex="0" role="button" aria-label="Ver ${esc(h.item_name)}">
+    <div class="img">${imgHome(h)}</div><h3>${esc(h.item_name)}</h3><p style="margin:0;font-size:14px">${esc(h.descripcion)}</p>
+    <div class="meta"><span>Zona: <b>${esc(h.zona || '—')}</b></span>${h.render ? '<span>Render 3D</span>' : ''}${h.video ? '<span>Vídeo</span>' : ''}</div>
+    <div class="pr"><b>${eur(precioHome(h))}</b>${h.descuento ? `<s>${eur(h.precio)}</s>` : ''} <small>+ IVA</small></div>
+    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
+  ${!USUARIO.empleado ? `<h2 id="mis-solicitudes">Mis solicitudes</h2>${mias.length ? `<table><tr><th>Fecha</th><th>Solicitud</th><th>Producto</th><th>Estado</th></tr>${mias.map(x => `<tr><td>${fmt(x.creation)}</td><td>${esc(x.tipo === 'Compra' ? 'Compra' : x.tipo === 'Visita' ? 'Visita técnica' : 'Oferta')}</td><td>${esc(x.producto_nombre || '')}${x.cantidad > 1 ? ' × ' + x.cantidad : ''}</td><td><span class="tag ${ESTADO_SOL[x.estado]?.[1] || ''}">${ESTADO_SOL[x.estado]?.[0] || esc(x.estado)}</span></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no has hecho ninguna solicitud.</p>'}` : ''}`;
+}
+function fichaHome(name) {
+  const h = D.home.find(x => x.name === name); if (!h) return;
+  abrirCajon(h.item_name, `<div class="img ficha">${imgHome(h)}</div>
+   <p>${esc(h.descripcion)}</p>
+   <div class="meta"><span>${esc(h.familia)}</span><span>Zona: <b>${esc(h.zona || '—')}</b></span></div>
+   <div class="pr"><b style="font-size:26px">${eur(precioHome(h))}</b>${h.descuento ? ` <s>${eur(h.precio)}</s> <span class="tag red">−${h.descuento}%</span>` : ''} <small>+ IVA · ${eur(precioHome(h) * (1 + IVA))} con IVA</small></div>
+   <div class="bar">${h.render ? `<a class="btn" href="${esc(h.render)}" target="_blank" rel="noopener">Ver render 3D</a>` : ''}${h.video ? `<a class="btn" href="${esc(h.video)}" target="_blank" rel="noopener">Ver vídeo</a>` : ''}</div>
+   <p class="lead" style="font-size:13px">Precio orientativo del equipo instalado. La obra civil depende del hueco; en la visita técnica lo concretamos.</p>`,
+  `<button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>`, async () => {});
+}
+function formSolicitud(tipo, name) {
+  const h = D.home.find(x => x.name === name); if (!h) return;
+  const T = { Visita: 'Pedir visita técnica', Oferta: 'Pedir oferta', Compra: 'Comprar' }[tipo];
+  abrirCajon(`${T} · ${h.item_name}`, `
+   ${tipo === 'Compra' ? `<div class="box"><b>${esc(h.item_name)}</b><br>${eur(precioHome(h))} + IVA por unidad.<br><small>Forma de pago: 50 % al confirmar el pedido (Bizum o transferencia), 40 % a la entrega del material y 10 % tras la revisión de la instalación. Te enviaremos la proforma del 50 %.</small></div>` : ''}
+   <div class="dos"><label>Nombre y apellidos<input name="nombre" required value="${esc(USUARIO.nombre)}"></label><label>Teléfono<input name="telefono" type="tel" required></label></div>
+   <label>Email<input name="email" type="email" value="${esc(USUARIO.empleado ? '' : USUARIO.id)}"></label>
+   <div class="dos"><label>Dirección de la obra<input name="direccion" ${tipo !== 'Oferta' ? 'required' : ''}></label><label>Población<input name="poblacion" required></label></div>
+   ${tipo === 'Visita' ? `<label>Fecha preferida para la visita<input name="fecha_preferida" type="date" min="${iso(addD(HOY, 1))}"></label>` : `<label>Unidades<input name="cantidad" type="number" min="1" step="1" value="1" required></label>`}
+   <label>${tipo === 'Visita' ? 'Cuéntanos tu caso' : 'Notas'} <small>opcional</small><textarea name="notas" rows="3" placeholder="${tipo === 'Visita' ? 'Plantas, tipo de escalera, medidas aproximadas…' : 'Medidas, plazo deseado, dudas…'}"></textarea></label>
+   ${tipo === 'Compra' ? '<label class="chk"><input type="checkbox" name="acepto" required> Acepto el precio y la forma de pago indicados</label>' : ''}`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">${tipo === 'Compra' ? 'Confirmar compra' : 'Enviar solicitud'}</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    await crear({ doctype: 'TV Solicitud', tipo, producto: h.name, cantidad: +d.cantidad || 1, nombre: d.nombre, telefono: d.telefono, email: d.email, direccion: d.direccion, poblacion: d.poblacion, fecha_preferida: d.fecha_preferida || null, notas: d.notas, estado: 'Nueva' });
+    await recargar();
+    toast({ Visita: 'Solicitud de visita enviada. Te llamaremos para concretar el día.', Oferta: 'Solicitud de oferta enviada. Te la enviaremos en breve.', Compra: 'Compra registrada. Te enviaremos la proforma del 50 % para confirmarla.' }[tipo]);
+  });
+}
+
+// ---------------------------------------------------------------- SOLICITUDES (empleados)
+const FILTROS_SOL = [['abiertas', 'Abiertas'], ['Nueva', 'Nuevas'], ['En curso', 'En curso'], ['Convertida', 'Convertidas'], ['Descartada', 'Descartadas'], ['todas', 'Todas']];
+const pasaSol = x => st.filtroSol === 'todas' || (st.filtroSol === 'abiertas' ? ['Nueva', 'En curso'].includes(x.estado) : x.estado === st.filtroSol);
+const TIPO_SOL = { Visita: 'Visita técnica', Oferta: 'Oferta', Compra: 'Compra' };
+function vSolicitudes() {
+  const xs = D.solicitudes.filter(pasaSol), sel = xs.find(x => x.name === st.sol) || xs[0];
+  return `<h1>Solicitudes</h1><p class="lead">Peticiones que llegan desde la home: visitas técnicas, ofertas y compras. Conviértelas en oportunidad, oferta o pedido en un clic.</p>
+  <div class="bar">${FILTROS_SOL.map(([k, t]) => `<button data-fsol="${k}" class="${st.filtroSol === k ? 'on' : ''}">${t} (${D.solicitudes.filter(x => k === 'todas' || (k === 'abiertas' ? ['Nueva', 'En curso'].includes(x.estado) : x.estado === k)).length})</button>`).join('')}<button data-act="invitar">+ Invitar comprador</button></div>
+  ${xs.length ? `<div class="split"><div class="list">${xs.map(x => `<button class="row ${x === sel ? 'sel' : ''}" data-sol="${esc(x.name)}"><span><b>${TIPO_SOL[x.tipo]}</b> · ${esc(x.nombre)}<br><small>${esc(x.producto_nombre || '')} · ${fmt(x.creation)}</small></span><span class="tag ${x.estado === 'Nueva' ? 'red' : x.estado === 'Convertida' ? 'ok' : x.estado === 'Descartada' ? 'mut' : ''}">${esc(x.estado)}</span></button>`).join('')}</div><div>${detalleSol(sel)}</div></div>` : '<p class="vacio">No hay solicitudes con ese filtro.</p>'}`;
+}
+function detalleSol(x) {
+  if (!x) return '';
+  const h = D.home.find(y => y.name === x.producto);
+  const acc = x.estado === 'Descartada' || x.estado === 'Convertida' ? '' : x.tipo === 'Visita'
+    ? `<button class="pri" data-solvisita="${esc(x.name)}" ${x.oportunidad ? 'disabled' : ''}>Crear oportunidad · visita técnica</button><button data-soloferta="${esc(x.name)}">Preparar oferta</button>`
+    : x.tipo === 'Oferta' ? `<button class="pri" data-soloferta="${esc(x.name)}">Preparar oferta</button>`
+    : `<button class="pri" data-solcompra="${esc(x.name)}">Crear pedido y plan</button>`;
+  return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${TIPO_SOL[x.tipo]} · ${esc(x.nombre)}</h2><span class="tag">${esc(x.estado)}</span></div>
+   <p class="lead" style="margin:4px 0 12px">${enlaceErp('tv-solicitud/' + encodeURIComponent(x.name), x.name)} · ${fmt(x.creation, { day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(x.owner)}</p>
+   <table><tr><td>Producto</td><td>${esc(x.producto_nombre || '')}${x.cantidad > 1 ? ' × ' + x.cantidad : ''}${h ? ` · ${eur(precioHome(h))} + IVA` : ''}</td></tr>
+   <tr><td>Teléfono</td><td>${x.telefono ? `<a href="tel:${esc(x.telefono)}">${esc(x.telefono)}</a> · <a href="https://wa.me/${esc(String(x.telefono).replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}" target="_blank" rel="noopener">WhatsApp</a>` : '—'}</td></tr>
+   <tr><td>Email</td><td>${x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : '—'}</td></tr>
+   <tr><td>Obra</td><td>${esc([x.direccion, x.poblacion].filter(Boolean).join(', ') || '—')}</td></tr>
+   ${x.fecha_preferida ? `<tr><td>Fecha preferida</td><td>${fmt(x.fecha_preferida, { weekday: 'long', day: 'numeric', month: 'long' })}</td></tr>` : ''}
+   ${x.notas ? `<tr><td>Notas</td><td>${esc(x.notas)}</td></tr>` : ''}
+   ${x.oportunidad ? `<tr><td>Oportunidad</td><td>${enlaceErp('opportunity/' + encodeURIComponent(x.oportunidad), x.oportunidad)}</td></tr>` : ''}
+   ${x.oferta ? `<tr><td>Oferta</td><td><button class="lnk" data-ofe="${esc(x.oferta)}">${esc(x.oferta)}</button></td></tr>` : ''}
+   ${x.pedido ? `<tr><td>Pedido</td><td>${enlaceErp('sales-order/' + encodeURIComponent(x.pedido), x.pedido)}</td></tr>` : ''}</table>
+   <div class="bar" style="margin-top:14px">${acc}${x.estado === 'Nueva' ? `<button data-solestado="En curso" data-s="${esc(x.name)}">Marcar en curso</button>` : ''}${!['Descartada', 'Convertida'].includes(x.estado) ? `<button data-solestado="Descartada" data-s="${esc(x.name)}">Descartar</button>` : ''}</div></div>`;
+}
+const lineaDeSol = x => { const h = D.home.find(y => y.name === x.producto); const p = h && D.productos.find(y => y.item_code === h.item); return p ? [{ item_code: p.item_code, qty: x.cantidad || 1, dto: p.descuento_catalogo || 0 }] : []; };
+async function solVisita(name) {
+  const x = D.solicitudes.find(y => y.name === name);
+  const cli = await asegurarCliente(x.nombre);
+  const h = D.home.find(y => y.name === x.producto);
+  const o = await crear({ doctype: 'Opportunity', opportunity_from: 'Customer', party_name: cli, company: CFG.empresa, sales_stage: 'Visita técnica', opportunity_amount: h ? precioHome(h) * (x.cantidad || 1) : 0, currency: 'EUR', status: 'Open',
+    contact_email: x.email || null, contact_mobile: x.telefono || null, expected_closing: x.fecha_preferida || null });
+  await fijar('TV Solicitud', name, { oportunidad: o.name, cliente: cli, estado: 'En curso' });
+  await recargar(); toast(`Oportunidad ${o.name} creada en etapa «Visita técnica»`);
+}
+function formInvitar() {
+  abrirCajon('Invitar comprador', `
+   <p class="lead" style="margin:0">Crea un usuario con perfil <b>Comprador TV</b>: solo verá la home (${location.origin}/home) y sus propias solicitudes. Recibirá un email para elegir su contraseña.</p>
+   <div class="dos"><label>Nombre<input name="first_name" required></label><label>Apellidos<input name="last_name"></label></div>
+   <label>Email<input name="email" type="email" required></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear e invitar</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    await crear({ doctype: 'User', email: d.email.trim().toLowerCase(), first_name: d.first_name, last_name: d.last_name, user_type: 'Website User', send_welcome_email: 1, enabled: 1, roles: [{ role: 'Comprador TV' }] });
+    toast('Comprador creado. Si el email de bienvenida no llega, pon la contraseña desde ERPNext → Usuarios.');
+  });
+}
+
 // ---------------------------------------------------------------- cajón (formularios)
 function abrirCajon(titulo, cuerpo, pie, alGuardar, alAbrir) {
   cerrarCajon();
@@ -620,27 +854,42 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
+  const nb = $('#tv nav a[data-v=solicitudes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length;
+  if (nb) nb.dataset.badge = nuevas || '';
 }
-async function recargar() { await cargar(); pintar(); }
+async function recargar() { if (USUARIO.empleado) await cargar(); else await cargarComprador(); pintar(); }
 
 // ---------------------------------------------------------------- eventos
 async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || String(e), true); } }
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
+    if (ds.pedir) { e.stopPropagation(); cerrarCajon(); formSolicitud(ds.pedir, ds.h); return; }
     if (t.closest('.cajon')) return;
-    if (ds.v) { e.preventDefault(); ir(ds.v); }
+    if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : undefined); }
     else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
     else if (ds.act === 'recargar') accion(async () => { await recargar(); toast('Datos actualizados'); });
     else if (ds.act === 'nuevo-producto') formProducto(null);
     else if (ds.act === 'nueva-oferta') formOferta();
     else if (ds.act === 'nuevo-lead') formLead();
+    else if (ds.act === 'invitar') formInvitar();
+    else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname); });
+    else if (ds.act === 'mis') document.getElementById('mis-solicitudes')?.scrollIntoView({ behavior: 'smooth' });
+    else if (ds.hprod) fichaHome(ds.hprod);
+    else if (ds.fcat) { st.filtroCat = ds.fcat; pintar(); }
+    else if (ds.fsol) { st.filtroSol = ds.fsol; st.sol = null; pintar(); }
+    else if (ds.sol) { st.sol = ds.sol; pintar(); }
+    else if (ds.solvisita) accion(() => solVisita(ds.solvisita));
+    else if (ds.soloferta) { const x = D.solicitudes.find(y => y.name === ds.soloferta); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name }); }
+    else if (ds.solcompra) { const x = D.solicitudes.find(y => y.name === ds.solcompra); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name, aceptar: true }); toast('Revisa la oferta y pulsa «Guardar y validar»: después se crea el pedido.'); }
+    else if (ds.solestado) accion(async () => { await fijar('TV Solicitud', ds.s, { estado: ds.solestado }); await recargar(); toast('Solicitud: ' + ds.solestado); });
     else if (ds.per) { st.periodo = ds.per; try { localStorage.setItem('tv-periodo', ds.per); } catch {} pintar(); }
     else if (ds.fam) { st.familia = ds.fam; pintar(); }
     else if (ds.ofertar) { e.stopPropagation(); formOferta({ lineas: [{ item_code: ds.ofertar, qty: 1, dto: D.productos.find(p => p.item_code === ds.ofertar)?.descuento_catalogo || 0 }] }); }
@@ -749,7 +998,7 @@ function responder(entrada) {
     return botMsg('No he encontrado ese producto en el catálogo.');
   }
   // navegación
-  const NAV = [['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
+  const NAV = [['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
   if (/erpnext|escritorio/.test(t)) { window.open('/desk', '_blank'); return botMsg('Abro ERPNext en otra pestaña.'); }
   const n = NAV.find(([, re]) => re.test(t));
   if (n) { ir(n[0]); return botMsg('Vamos a ' + VISTAS.find(v => v[0] === n[0])[1] + '.'); }
@@ -793,26 +1042,42 @@ function escuchar(btn) {
 
 // ---------------------------------------------------------------- arranque
 async function usuario() { try { return await req('/api/method/frappe.auth.get_logged_user').then(j => j.message); } catch { return 'Guest'; } }
+function cookie(k) { const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; }
 async function iniciar() {
   const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
   document.documentElement.classList.add('tv-on');
   const root = document.createElement('div'); root.id = 'tv';
+  document.body.append(root);
+  const u = await usuario();
+  USUARIO.id = u; USUARIO.nombre = (cookie('full_name') || '').replace(/^"|"$/g, ''); USUARIO.empleado = cookie('system_user') === 'yes';
+  if (!u || u === 'Guest') {
+    root.classList.add('comprador');
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b></header><main id="tv-main"><h1>Bienvenido</h1><p class="lead">Entra con tu usuario para ver los productos, pedir una visita, una oferta o comprar.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.hash)}">Entrar</a></main>`;
+    return;
+  }
+  if (!USUARIO.empleado) {
+    // Perfil comprador: solo la home y sus solicitudes. Sin menú interno ni asistente.
+    root.classList.add('comprador');
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="bar" style="margin:0"><button class="lnk" data-act="mis">Mis solicitudes</button><span class="u">${esc(USUARIO.nombre || u)}</span><button data-act="salir">Salir</button></span></header><main id="tv-main" tabindex="-1"></main>`;
+    eventos(); pintar();
+    try { await cargarComprador(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudo cargar</h1><p class="lead">${esc(e.message)}</p>`; return; }
+    pintar(); return;
+  }
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
    <nav aria-label="Secciones">${VISTAS.map(([k, t, d]) => `<a href="#${k}" data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
    <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
-   <div class="pie"><span id="tv-user"></span><span>Todo se lee y guarda en ERPNext en directo.</span></div></aside>
+   <div class="pie"><span id="tv-user"></span><span>Perfil empleado · todo se lee y guarda en ERPNext en directo.</span></div></aside>
    <main id="tv-main" tabindex="-1"></main>
    <button id="tv-bot-btn" type="button" aria-label="Abrir asistente">💬 Asistente</button>`;
-  document.body.append(root);
   eventos();
   $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
-  const u = await usuario();
-  if (!u || u === 'Guest') { $('#tv-main').innerHTML = `<h1>Inicia sesión</h1><p class="lead">Esta página usa tu usuario de ERPNext.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent('/tv' + location.hash)}">Entrar en ERPNext</a>`; return; }
-  $('#tv-user').textContent = u;
-  st.vista = (location.hash.slice(1) && VISTAS.some(v => v[0] === location.hash.slice(1))) ? location.hash.slice(1) : 'panel';
+  $('#tv-user').textContent = USUARIO.nombre || u;
+  const h = location.hash.slice(1);
+  st.vista = (h && VISTAS.some(v => v[0] === h)) ? h : (location.pathname.replace(/\/$/, '') === '/home' ? 'home' : 'panel');
   pintar();
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
   pintar();
+  sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
