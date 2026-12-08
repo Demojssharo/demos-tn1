@@ -483,6 +483,7 @@ async function guardarBom(codigo, actual, lineas) {
       const nuevo = await crear({ doctype: 'Item', item_code: `TV-CMP-${String(n).padStart(3, '0')}`, item_name: l.comp.slice(0, 140), item_group: 'Services', stock_uom: 'Nos', is_stock_item: 0, is_sales_item: 0, is_purchase_item: 1 });
       D.comprables.push(nuevo); l.comp = nuevo.item_code;
     }
+    if (!D.comprables.some(x => x.item_code === l.comp)) await fijar('Item', l.comp, { is_purchase_item: 1 }).catch(() => {});
     const c = D.costes[l.comp];
     if (c && +c.price_list_rate !== +l.coste) await fijar('Item Price', c.name, { price_list_rate: +l.coste });
     else if (!c) D.costes[l.comp] = await crear({ doctype: 'Item Price', item_code: l.comp, price_list: CFG.tarifaCostes, price_list_rate: +l.coste || 0, currency: 'EUR' });
@@ -552,7 +553,7 @@ function detalleOferta(q) {
     <a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Abre la oferta para imprimir o «Guardar como PDF»">PDF / imprimir</a>
     <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
     <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoOferta(q))}">WhatsApp</a>
-    ${q.docstatus === 1 && q.status === 'Open' ? `<button class="pri" data-aceptar="${esc(q.name)}">Aceptada → crear pedido y plan</button>` : ''}
+    ${q.docstatus === 1 && q.status === 'Open' ? `<button class="pri" data-aceptar="${esc(q.name)}">Aceptada → crear pedido y plan</button>` : ''}${so && (!pr || !pr.compras.length) ? `<button class="pri" data-aceptar="${esc(q.name)}">Completar plan de compra</button>` : ''}
    </div>
    ${q.docstatus === 1 && q.status === 'Open' ? '<p class="lead" style="font-size:13px;margin:0">Envía la oferta al cliente: «PDF / imprimir» → «Guardar como PDF» y adjúntalo al email o WhatsApp. Cuando confirme por escrito, pulsa «Aceptada».</p>' : ''}
    ${so ? `<h3 style="margin-top:16px">Pedido ${enlaceErp('sales-order/' + encodeURIComponent(so.name), so.name)}</h3>
@@ -619,6 +620,16 @@ function aceptarOferta(nombre) {
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear pedido y plan</button>`,
   async f => {
     const fecha = f.fecha.value;
+    // Si un intento anterior ya creó el pedido, no se duplica: solo se completa el plan.
+    const previo = await lista('Sales Order Item', ['parent'], [['prevdoc_docname', '=', nombre], ['docstatus', '=', 1]], 'creation asc', 1, 'Sales Order');
+    if (previo.length) {
+      const soV = await leer('Sales Order', previo[0].parent);
+      const plan = await crearPlan(soV);
+      const sol = (D.solicitudes || []).find(x => x.oferta === nombre);
+      if (sol) await fijar('TV Solicitud', sol.name, { pedido: soV.name, estado: 'Convertida' });
+      st.oferta = nombre; await recargar(); ir('ofertas');
+      return toast(`Pedido ${soV.name} ya existía · plan completado: ${plan.compras.length} pedido(s) de compra`);
+    }
     const so = await call('erpnext.selling.doctype.quotation.quotation.make_sales_order', { source_name: nombre });
     so.delivery_date = fecha; so.transaction_date = hoy; (so.items || []).forEach(i => i.delivery_date = fecha);
     so.payment_terms_template = CFG.plantillaPagos; so.payment_schedule = [];
