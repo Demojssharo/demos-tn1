@@ -633,7 +633,7 @@ function aceptarOferta(nombre) {
     const so = await call('erpnext.selling.doctype.quotation.quotation.make_sales_order', { source_name: nombre });
     so.delivery_date = fecha; so.transaction_date = hoy; (so.items || []).forEach(i => i.delivery_date = fecha);
     so.payment_terms_template = CFG.plantillaPagos; so.payment_schedule = [];
-    so.po_no = 'Aceptación por ' + f.via.value; so.po_date = hoy;
+    so.po_no = `Aceptación ${nombre} · ${f.via.value}`; so.po_date = hoy;
     let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
     const soV = await validar(soG);
     const plan = await crearPlan(soV);
