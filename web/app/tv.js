@@ -987,7 +987,7 @@ function productoDeProyecto(p) {
   const n = norm(p.project_name.split(' · ')[0]); const prod = D.productos.find(x => x.bom && norm(x.item_name) === n);
   return prod ? { prod, uds: 1 } : null;
 }
-function faseDeLinea(l) { const n = norm(l.item_name + ' ' + l.item_code); return /alba|obra/.test(n) ? /obra civil/i : /pintur/.test(n) ? /pintura/i : /montaje/.test(n) ? /montaje (mec|del)/i : /fabricaci/i; }
+function faseDeLinea(l) { const n = norm(l.item_name + ' ' + l.item_code); return /pintur/.test(n) ? /pintura/i : /montaje/.test(n) ? /montaje (mec|del)/i : /alba|obra civil/.test(n) ? /obra civil/i : /fabricaci/i; }
 async function completarPresupuestos() {
   let n = 0;
   for (const p of D.proyectos.filter(x => x.status !== 'Completed' && x.tareas.length)) {
