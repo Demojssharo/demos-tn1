@@ -70,45 +70,46 @@ async function subirArchivo(file, doctype, docname, fieldname) {
 // ---------------------------------------------------------------- datos
 const D = { cargado: false };
 async function cargar() {
+  const seguro = (...x) => lista(...x).catch(() => []);
   const E = CFG.empresa;
   const [fams, items, precios, clientes, ofertas, pedidos, cobros, facturas, leads, opps, proyectos, compras, tecnicosCampo] = await Promise.all([
-    lista('Item Group', ['name'], [['parent_item_group', '=', CFG.grupoCatalogo]], 'lft asc', 50),
-    lista('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
-    lista('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
-    lista('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
-    lista('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
-    lista('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
-    lista('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    lista('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    lista('Lead', ['name', 'lead_name', 'company_name', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
-    lista('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
-    lista('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
-    lista('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Item Group', ['name'], [['parent_item_group', '=', CFG.grupoCatalogo]], 'lft asc', 50),
+    seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
+    seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
+    seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
+    seguro('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
+    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Lead', ['name', 'lead_name', 'company_name', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
+    seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
+    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
+    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
   const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
-    nombresQ.length ? lista('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
-    nombresSO.length ? lista('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
-    nombresSO.length ? lista('Payment Schedule', ['parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
-    nombresP.length ? lista('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
-    lista('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
+    nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
+    nombresSO.length ? seguro('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
+    nombresSO.length ? seguro('Payment Schedule', ['parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
+    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
+    seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
   const fNoCat = CFG.familiasProducto.concat(['Mantenimiento y servicios']);
   const [gastos, canales] = await Promise.all([
-    lista('TV Gasto Marketing', ['name', 'fecha', 'canal', 'campana', 'importe', 'notas'], [], 'fecha desc', 2000).catch(() => []),
-    lista('UTM Source', ['name'], [], 'name asc', 500).catch(() => []),
+    seguro('TV Gasto Marketing', ['name', 'fecha', 'canal', 'campana', 'importe', 'notas'], [], 'fecha desc', 2000).catch(() => []),
+    seguro('UTM Source', ['name'], [], 'name asc', 500).catch(() => []),
   ]);
   D.gastos = gastos; D.canales = canales.map(x => x.name);
   const [home, solicitudes, boms, costes, comprables, proveedores] = await Promise.all([
-    lista('TV Producto Home', CAMPOS_HOME, [], 'orden asc', 500).catch(() => []),
-    lista('TV Solicitud', CAMPOS_SOL, [], 'creation desc', 500).catch(() => []),
-    lista('BOM', ['name', 'item', 'total_cost', 'is_default'], [['is_active', '=', 1], ['is_default', '=', 1], ['docstatus', '=', 1], ['company', '=', E]], 'modified desc', 500),
-    lista('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifaCostes]], 'modified desc', 2000),
-    lista('Item', ['item_code', 'item_name', 'item_group'], [['is_purchase_item', '=', 1], ['disabled', '=', 0], ['item_group', 'not in', fNoCat]], 'item_name asc', 2000),
-    lista('Supplier', ['name'], [['disabled', '=', 0]], 'name asc', 500),
+    seguro('TV Producto Home', CAMPOS_HOME, [], 'orden asc', 500).catch(() => []),
+    seguro('TV Solicitud', CAMPOS_SOL, [], 'creation desc', 500).catch(() => []),
+    seguro('BOM', ['name', 'item', 'total_cost', 'is_default'], [['is_active', '=', 1], ['is_default', '=', 1], ['docstatus', '=', 1], ['company', '=', E]], 'modified desc', 500),
+    seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifaCostes]], 'modified desc', 2000),
+    seguro('Item', ['item_code', 'item_name', 'item_group'], [['is_purchase_item', '=', 1], ['disabled', '=', 0], ['item_group', 'not in', fNoCat]], 'item_name asc', 2000),
+    seguro('Supplier', ['name'], [['disabled', '=', 0]], 'name asc', 500),
   ]);
-  const lineasBom = boms.length ? await lista('BOM Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'proveedor'], [['parent', 'in', boms.map(b => b.name)]], 'idx asc', 5000, 'BOM') : [];
+  const lineasBom = boms.length ? await seguro('BOM Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'proveedor'], [['parent', 'in', boms.map(b => b.name)]], 'idx asc', 5000, 'BOM') : [];
   const coste = {}; costes.forEach(c => { if (!(c.item_code in coste)) coste[c.item_code] = c; });
   Object.assign(D, { home, solicitudes, costes: coste, comprables, proveedores: proveedores.map(x => x.name) });
   const precio = {}; precios.forEach(p => { if (!(p.item_code in precio)) precio[p.item_code] = p; });
@@ -133,10 +134,16 @@ async function cargar() {
 
 const CAMPOS_HOME = ['name', 'item', 'item_name', 'familia', 'zona', 'precio', 'descuento', 'imagen', 'render', 'video', 'descripcion', 'orden', 'publicado'];
 const CAMPOS_SOL = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'gclid', 'fbclid', 'referrer', 'landing_page', 'name', 'tipo', 'producto', 'producto_nombre', 'cantidad', 'estado', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'fecha_preferida', 'notas', 'cliente', 'oportunidad', 'oferta', 'pedido', 'owner', 'creation'];
+function homeIncrustada() { try { const e = document.getElementById('tv-home-data'); return e ? JSON.parse(e.textContent) : null; } catch { return null; } }
+async function homeDesdeServidor() {
+  // La página /home lleva los productos publicados incrustados (así los ve también quien no ha entrado).
+  try { const t = await (await fetch('/home', { credentials: 'omit', headers: { Accept: 'text/html' } })).text(); const m = t.match(/<script type="application\/json" id="tv-home-data">([\s\S]*?)<\/script>/); return m ? JSON.parse(m[1]) : null; } catch { return null; }
+}
 async function cargarComprador() {
+  const invitado = !USUARIO.id || USUARIO.id === 'Guest';
   const [home, sol] = await Promise.all([
-    lista('TV Producto Home', CAMPOS_HOME, [['publicado', '=', 1]], 'orden asc', 500),
-    lista('TV Solicitud', CAMPOS_SOL, [['owner', '=', USUARIO.id]], 'creation desc', 200).catch(() => []),
+    invitado ? (homeIncrustada() || homeDesdeServidor().then(x => x || [])) : lista('TV Producto Home', CAMPOS_HOME, [['publicado', '=', 1]], 'orden asc', 500).catch(() => homeIncrustada() || []),
+    invitado ? [] : lista('TV Solicitud', CAMPOS_SOL, [['owner', '=', USUARIO.id]], 'creation desc', 200).catch(() => []),
   ]);
   Object.assign(D, { home, solicitudes: sol, actualizado: new Date(), cargado: true });
 }
@@ -151,7 +158,17 @@ async function sincronizarHome() {
     if (Object.keys(d).some(k => String(h[k] ?? '') !== String(d[k] ?? ''))) { await fijar('TV Producto Home', h.name, d); cambios++; }
   }
   if (cambios) D.home = await lista('TV Producto Home', CAMPOS_HOME, [], 'orden asc', 500);
+  await publicarHome().catch(e => console.warn('Publicar home', e));
   return cambios;
+}
+const PAGINA_HOME = 'tecni-vallès-·-home';
+async function publicarHome() {
+  // Incrusta en la página web /home los productos publicados (solo datos de escaparate) para visitantes sin cuenta.
+  const datos = D.home.filter(h => h.publicado).map(h => Object.fromEntries(CAMPOS_HOME.map(k => [k, h[k]])));
+  const json = JSON.stringify(datos).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
+  const html = `<div style="padding:40px;font:16px sans-serif">Cargando…</div><script type="application/json" id="tv-home-data">${json}</script>`;
+  const pg = await leer('Web Page', PAGINA_HOME).catch(() => null);
+  if (pg && pg.main_section_html !== html) await fijar('Web Page', PAGINA_HOME, { main_section_html: html });
 }
 
 // ---------------------------------------------------------------- estado y navegación
@@ -165,6 +182,7 @@ const VISTAS = [
   ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
   ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
+  ['usuarios', 'Usuarios', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8'],
   ['ayuda', 'Ayuda', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'],
 ];
 const USUARIO = { id: '', nombre: '', empleado: false };
@@ -294,6 +312,8 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.2s;z-index:9;max-width:80vw;pointer-events:none}
 #tv-toast.show{opacity:1;transform:translate(-50%,0)} #tv-toast.err{background:var(--red)}
 #tv .hamb{display:none}
+#tv button.grande{font-size:17px;padding:12px 22px}
+#tv .tv-fab{position:fixed;right:20px;bottom:20px;z-index:7;background:var(--red)!important;color:#fff!important;border-color:var(--red)!important;padding:13px 20px!important;font-size:16px!important;box-shadow:0 8px 24px rgba(228,0,43,.35)}
 #tv.comprador{grid-template-columns:1fr;grid-template-rows:auto 1fr}
 #tv.comprador header.top{display:flex;justify-content:space-between;align-items:center;padding:14px 40px;border-bottom:4px solid var(--ink);gap:12px;flex-wrap:wrap}
 #tv.comprador header.top b{font-size:22px;font-weight:800;font-stretch:112%}
@@ -485,6 +505,53 @@ function formEnlace() {
   `<button type="button" data-cerrar>Cerrar</button><button class="pri" type="submit">Copiar enlace</button>`,
   async f => { try { await navigator.clipboard.writeText(f.url.value); toast('Enlace copiado: pégalo como URL final del anuncio'); } catch { toast('Copia el enlace a mano: ' + f.url.value, true); } },
   cajon => { const f = $('form', cajon); const upd = () => { const q = new URLSearchParams({ utm_source: f.s.value.trim().toLowerCase(), utm_medium: f.m.value, utm_campaign: f.c.value.trim().toLowerCase().replace(/\s+/g, '-') }); if (f.a.value) q.set('utm_content', f.a.value.trim().toLowerCase().replace(/\s+/g, '-')); f.url.value = base + '?' + q; }; cajon.addEventListener('input', upd); upd(); });
+}
+
+// ---------------------------------------------------------------- USUARIOS
+const PUESTOS = {
+  'Comercial': ['Sales User', 'Projects User'],
+  'Administración': ['Accounts User', 'Sales User', 'Purchase User'],
+  'Técnico / producción': ['Projects User', 'Stock User'],
+  'Dirección': ['Sales Manager', 'Accounts Manager', 'Projects Manager', 'Purchase Manager', 'Sales User', 'Accounts User', 'Projects User', 'Purchase User'],
+};
+const puestoDe = roles => roles.includes('System Manager') ? 'Administrador del sistema' : roles.includes('Sales Manager') && roles.includes('Accounts Manager') ? 'Dirección' : roles.includes('Accounts User') ? 'Administración' : roles.includes('Sales User') ? 'Comercial' : roles.includes('Projects User') ? 'Técnico / producción' : roles.length ? 'Otro' : '—';
+async function cargarUsuarios() {
+  const us = await lista('User', ['name', 'full_name', 'user_type', 'enabled', 'last_login', 'creation'], [['name', 'not in', ['Administrator', 'Guest']]], 'creation desc', 500);
+  const roles = await lista('Has Role', ['parent', 'role'], [['parenttype', '=', 'User']], 'parent asc', 5000, 'User').catch(() => []);
+  const ss = await leer('System Settings', 'System Settings').catch(() => null);
+  D.usuarios = us.map(u => ({ ...u, roles: roles.filter(r => r.parent === u.name).map(r => r.role) }));
+  D.seguridad = ss ? { dosPasos: !!ss.enable_two_factor_auth, metodo: ss.two_factor_method, sesion: ss.session_expiry, social: null } : null;
+  D.loginGoogle = await lista('Social Login Key', ['name', 'enable_social_login', 'provider_name'], [], 'name asc', 20).catch(() => null);
+}
+function vUsuarios() {
+  if (!D.usuarios) { cargarUsuarios().then(pintar).catch(e => { D.usuarios = []; D.errUsuarios = e.message; pintar(); }); return '<h1>Usuarios</h1><p class="vacio">Cargando usuarios…</p>'; }
+  const emp = D.usuarios.filter(u => u.user_type === 'System User'), com = D.usuarios.filter(u => u.user_type !== 'System User' && u.roles.includes('Comprador TV'));
+  const g = (D.loginGoogle || []).find(x => /google/i.test(x.name || x.provider_name) && x.enable_social_login);
+  const fila = (u, tipo) => `<tr><td><b>${esc(u.full_name || u.name)}</b><br><small style="color:#666">${esc(u.name)}</small></td><td>${tipo === 'e' ? esc(puestoDe(u.roles)) : 'Comprador'}</td><td>${u.last_login ? fmt(u.last_login, { day: 'numeric', month: 'short', year: 'numeric' }) : '<span class="tag mut">nunca</span>'}</td>
+    <td>${u.enabled ? '<span class="tag ok">Activo</span>' : '<span class="tag mut">Desactivado</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-uact="${u.enabled ? 'off' : 'on'}" data-u="${esc(u.name)}">${u.enabled ? 'Desactivar' : 'Activar'}</button> · <a href="${erp('user/' + encodeURIComponent(u.name))}" target="_blank" rel="noopener">Contraseña y detalle ↗</a></td></tr>`;
+  return `<h1>Usuarios</h1><p class="lead">Quién entra y qué ve. Los empleados entran por <b>/tv</b> con su usuario; los compradores registrados por <b>/home</b>. Cualquier visitante puede pedir visita, oferta, comprar o «Te llamamos» desde /home sin registrarse.</p>
+  ${D.errUsuarios ? `<p class="aviso">No tienes permiso para gestionar usuarios (${esc(D.errUsuarios)}). Pídeselo a un administrador.</p>` : ''}
+  <details class="ayuda"><summary>ⓘ Acceso seguro de los empleados</summary><ul>
+   <li><b>Verificación en dos pasos</b> (código del móvil al entrar): ${D.seguridad ? (D.seguridad.dosPasos ? '<span class="tag ok">activada</span>' : '<span class="tag red">desactivada</span>') : 'sin datos'}. Se activa en ERPNext → Ajustes del sistema; aplica a todos los empleados.</li>
+   <li><b>Entrar con Google</b> (y con ello Face ID o huella mediante las llaves de acceso de Google): ${g ? '<span class="tag ok">activado</span>' : '<span class="tag mut">no configurado</span>'}. ERPNext no admite Face ID directamente; se consigue entrando con una cuenta de Google o Microsoft que lo tenga activado.</li>
+   <li>Los compradores no necesitan cuenta; si se registran, solo ven la home y sus solicitudes.</li></ul></details>
+  <div class="bar"><button class="pri" data-act="nuevo-empleado">+ Empleado</button><button data-act="invitar">+ Comprador</button><button data-act="recargar-usuarios">↻</button></div>
+  <h2>Empleados (${emp.length})</h2>${emp.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Puesto</th><th>Último acceso</th><th>Estado</th><th></th></tr>${emp.map(u => fila(u, 'e')).join('')}</table></div>` : '<p class="vacio">—</p>'}
+  <h2>Compradores registrados (${com.length})</h2>${com.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Perfil</th><th>Último acceso</th><th>Estado</th><th></th></tr>${com.map(u => fila(u, 'c')).join('')}</table></div>` : '<p class="vacio">Ninguno. No es necesario: pueden comprar sin cuenta.</p>'}`;
+}
+function formEmpleado() {
+  abrirCajon('Nuevo empleado', `
+   <div class="dos"><label>Nombre<input name="first_name" required></label><label>Apellidos<input name="last_name"></label></div>
+   <label>Email<input name="email" type="email" required></label>
+   <label>Puesto <small>define qué puede hacer en ERPNext</small><select name="puesto">${Object.keys(PUESTOS).map(p => `<option>${p}</option>`).join('')}</select></label>
+   <p class="lead" style="margin:0;font-size:12px">Comercial: CRM, ofertas y pedidos · Administración: cobros, facturas y compras · Técnico: proyectos, entregas y montaje · Dirección: todo lo anterior con permisos de responsable.</p>
+   <label class="chk"><input type="checkbox" name="bienvenida" checked> Enviar email para que elija su contraseña</label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear empleado</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    await crear({ doctype: 'User', email: d.email.trim().toLowerCase(), first_name: d.first_name, last_name: d.last_name, user_type: 'System User', send_welcome_email: f.bienvenida.checked ? 1 : 0, enabled: 1, roles: PUESTOS[d.puesto].map(role => ({ role })) });
+    D.usuarios = null; pintar(); toast('Empleado creado. Si el email no llega, pon la contraseña desde «Contraseña y detalle».');
+  });
 }
 
 // ---------------------------------------------------------------- AYUDA
@@ -904,13 +971,14 @@ function vHome() {
   const fams = [...new Set(hs.map(h => h.familia))];
   const mias = USUARIO.empleado ? [] : D.solicitudes;
   return `${USUARIO.empleado ? `<div class="aviso">Vista previa de la home de compradores: <b>${location.origin}/home</b>. Solo muestra los productos marcados «Mostrar en la home» en el Catálogo (${hs.length}). Los compradores no ven nada más.</div>` : ''}
-  <section class="hero"><h1>Ascensores, plataformas y salvaescaleras</h1><p class="lead">Elige un producto y pide una visita técnica, una oferta a medida o cómpralo directamente. Instalación en Barcelona y el Vallès.</p></section>
+  <section class="hero"><h1>Ascensores, plataformas y salvaescaleras</h1><p class="lead">Elige un producto y pide una visita técnica, una oferta a medida o cómpralo directamente, sin registrarte. Instalación en Barcelona y el Vallès.</p>
+   <div class="bar"><button class="pri grande" data-act="llamada">📞 Te llamamos</button><span class="lead" style="margin:0">Déjanos tu teléfono y te asesoramos sin compromiso.</span></div></section>
   ${fams.map(f => `<h2>${esc(f)}</h2><div class="grid">${hs.filter(h => h.familia === f).map(h => `<article class="card" data-hprod="${esc(h.name)}" tabindex="0" role="button" aria-label="Ver ${esc(h.item_name)}">
     <div class="img">${imgHome(h)}</div><h3>${esc(h.item_name)}</h3><p style="margin:0;font-size:14px">${esc(h.descripcion)}</p>
     <div class="meta"><span>Zona: <b>${esc(h.zona || '—')}</b></span>${h.render ? '<span>Render 3D</span>' : ''}${h.video ? '<span>Vídeo</span>' : ''}</div>
     <div class="pr"><b>${eur(precioHome(h))}</b>${h.descuento ? `<s>${eur(h.precio)}</s>` : ''} <small>+ IVA</small></div>
-    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
-  ${!USUARIO.empleado ? `<h2 id="mis-solicitudes">Mis solicitudes</h2>${mias.length ? `<table><tr><th>Fecha</th><th>Solicitud</th><th>Producto</th><th>Estado</th></tr>${mias.map(x => `<tr><td>${fmt(x.creation)}</td><td>${esc(x.tipo === 'Compra' ? 'Compra' : x.tipo === 'Visita' ? 'Visita técnica' : 'Oferta')}</td><td>${esc(x.producto_nombre || '')}${x.cantidad > 1 ? ' × ' + x.cantidad : ''}</td><td><span class="tag ${ESTADO_SOL[x.estado]?.[1] || ''}">${ESTADO_SOL[x.estado]?.[0] || esc(x.estado)}</span></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no has hecho ninguna solicitud.</p>'}` : ''}`;
+    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button><button class="lnk" data-llamar="${esc(h.name)}">📞 Te llamamos</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
+  ${!USUARIO.empleado && USUARIO.id && USUARIO.id !== 'Guest' ? `<h2 id="mis-solicitudes">Mis solicitudes</h2>${mias.length ? `<table><tr><th>Fecha</th><th>Solicitud</th><th>Producto</th><th>Estado</th></tr>${mias.map(x => `<tr><td>${fmt(x.creation)}</td><td>${esc(x.tipo === 'Compra' ? 'Compra' : x.tipo === 'Visita' ? 'Visita técnica' : 'Oferta')}</td><td>${esc(x.producto_nombre || '')}${x.cantidad > 1 ? ' × ' + x.cantidad : ''}</td><td><span class="tag ${ESTADO_SOL[x.estado]?.[1] || ''}">${ESTADO_SOL[x.estado]?.[0] || esc(x.estado)}</span></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no has hecho ninguna solicitud.</p>'}` : ''}`;
 }
 function fichaHome(name) {
   const h = D.home.find(x => x.name === name); if (!h) return;
@@ -920,7 +988,34 @@ function fichaHome(name) {
    <div class="pr"><b style="font-size:26px">${eur(precioHome(h))}</b>${h.descuento ? ` <s>${eur(h.precio)}</s> <span class="tag red">−${h.descuento}%</span>` : ''} <small>+ IVA · ${eur(precioHome(h) * (1 + IVA))} con IVA</small></div>
    <div class="bar">${h.render ? `<a class="btn" href="${esc(h.render)}" target="_blank" rel="noopener">Ver render 3D</a>` : ''}${h.video ? `<a class="btn" href="${esc(h.video)}" target="_blank" rel="noopener">Ver vídeo</a>` : ''}</div>
    <p class="lead" style="font-size:13px">Precio orientativo del equipo instalado. La obra civil depende del hueco; en la visita técnica lo concretamos.</p>`,
-  `<button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>`, async () => {});
+  `<button type="button" data-llamar="${esc(h.name)}">📞 Te llamamos</button><button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>`, async () => {});
+}
+async function enviarSolicitud(doc) {
+  const datos = { doctype: 'TV Solicitud', estado: 'Nueva', ...doc }; delete datos.t;
+  if (USUARIO.id && USUARIO.id !== 'Guest') return crear(datos);
+  const body = new URLSearchParams({ web_form: 'solicitud-tecni-vallès', data: JSON.stringify(datos) });
+  const r = await fetch('/api/method/frappe.website.doctype.web_form.web_form.accept', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'X-Frappe-CSRF-Token': csrf() }, body });
+  const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo enviar. Llámanos directamente.');
+  return j.message;
+}
+function formLlamada(name) {
+  const h = name ? D.home.find(x => x.name === name) : null;
+  abrirCajon('Te llamamos', `
+   <p class="lead" style="margin:0">Déjanos tu teléfono y te llamamos sin compromiso${h ? ` para hablar de <b>${esc(h.item_name)}</b>` : ''}.</p>
+   <div class="dos"><label>Nombre<input name="nombre" required value="${esc(USUARIO.empleado ? '' : USUARIO.nombre)}" autocomplete="name"></label><label>Teléfono<input name="telefono" type="tel" required autocomplete="tel" inputmode="tel"></label></div>
+   <label>¿Cuándo te va mejor?<select name="franja"><option>Mañana (9-13 h)</option><option>Mediodía (13-16 h)</option><option>Tarde (16-19 h)</option></select></label>
+   ${h ? '' : `<label>¿Qué te interesa? <small>opcional</small><select name="producto"><option value="">No lo sé todavía</option>${(D.home || []).filter(x => x.publicado).map(x => `<option value="${esc(x.name)}">${esc(x.item_name)}</option>`).join('')}</select></label>`}
+   <label>Población<input name="poblacion" autocomplete="address-level2"></label>
+   <input name="web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+   <p class="lead" style="margin:0;font-size:12px">Usaremos tus datos solo para llamarte por esta consulta.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">📞 Llamadme</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f)); if (d.web) return; // trampa anti-robots
+    await enviarSolicitud({ tipo: 'Llamada', producto: h ? h.name : (d.producto || null), nombre: d.nombre, telefono: d.telefono, franja: d.franja, poblacion: d.poblacion, cantidad: 1, ...origenGuardado() });
+    try { window.posthog && posthog.capture('solicitud_creada', { tipo: 'Llamada', canal: origenGuardado().utm_source }); } catch {}
+    if (USUARIO.empleado || (USUARIO.id && USUARIO.id !== 'Guest')) await recargar();
+    toast('¡Gracias! Te llamamos ' + d.franja.toLowerCase().replace(/ \(.*\)/, '') + '.');
+  });
 }
 function formSolicitud(tipo, name) {
   const h = D.home.find(x => x.name === name); if (!h) return;
@@ -928,17 +1023,20 @@ function formSolicitud(tipo, name) {
   abrirCajon(`${T} · ${h.item_name}`, `
    ${tipo === 'Compra' ? `<div class="box"><b>${esc(h.item_name)}</b><br>${eur(precioHome(h))} + IVA por unidad.<br><small>Forma de pago: 50 % al confirmar el pedido (Bizum o transferencia), 40 % a la entrega del material y 10 % tras la revisión de la instalación. Te enviaremos la proforma del 50 %.</small></div>` : ''}
    <div class="dos"><label>Nombre y apellidos<input name="nombre" required value="${esc(USUARIO.nombre)}"></label><label>Teléfono<input name="telefono" type="tel" required></label></div>
-   <label>Email<input name="email" type="email" value="${esc(USUARIO.empleado ? '' : USUARIO.id)}"></label>
+   <label>Email<input name="email" type="email" value="${esc(USUARIO.empleado || USUARIO.id === 'Guest' ? '' : USUARIO.id)}"></label>
    <div class="dos"><label>Dirección de la obra<input name="direccion" ${tipo !== 'Oferta' ? 'required' : ''}></label><label>Población<input name="poblacion" required></label></div>
    ${tipo === 'Visita' ? `<label>Fecha preferida para la visita<input name="fecha_preferida" type="date" min="${iso(addD(HOY, 1))}"></label>` : `<label>Unidades<input name="cantidad" type="number" min="1" step="1" value="1" required></label>`}
    <label>${tipo === 'Visita' ? 'Cuéntanos tu caso' : 'Notas'} <small>opcional</small><textarea name="notas" rows="3" placeholder="${tipo === 'Visita' ? 'Plantas, tipo de escalera, medidas aproximadas…' : 'Medidas, plazo deseado, dudas…'}"></textarea></label>
-   ${tipo === 'Compra' ? '<label class="chk"><input type="checkbox" name="acepto" required> Acepto el precio y la forma de pago indicados</label>' : ''}`,
+   ${tipo === 'Compra' ? '<label class="chk"><input type="checkbox" name="acepto" required> Acepto el precio y la forma de pago indicados</label>' : ''}
+   <input name="web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+   <p class="lead" style="margin:0;font-size:12px">No hace falta registrarse. Usaremos tus datos solo para atender esta solicitud.</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">${tipo === 'Compra' ? 'Confirmar compra' : 'Enviar solicitud'}</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
-    await crear({ doctype: 'TV Solicitud', tipo, producto: h.name, cantidad: +d.cantidad || 1, nombre: d.nombre, telefono: d.telefono, email: d.email, direccion: d.direccion, poblacion: d.poblacion, fecha_preferida: d.fecha_preferida || null, notas: d.notas, estado: 'Nueva', ...origenGuardado(), t: undefined });
+    if (d.web) return;
+    await enviarSolicitud({ tipo, producto: h.name, cantidad: +d.cantidad || 1, nombre: d.nombre, telefono: d.telefono, email: d.email, direccion: d.direccion, poblacion: d.poblacion, fecha_preferida: d.fecha_preferida || null, notas: d.notas, ...origenGuardado() });
     try { window.posthog && posthog.capture('solicitud_creada', { tipo, producto: h.item, canal: origenGuardado().utm_source }); } catch {}
-    await recargar();
+    if (USUARIO.id && USUARIO.id !== 'Guest') await recargar();
     toast({ Visita: 'Solicitud de visita enviada. Te llamaremos para concretar el día.', Oferta: 'Solicitud de oferta enviada. Te la enviaremos en breve.', Compra: 'Compra registrada. Te enviaremos la proforma del 50 % para confirmarla.' }[tipo]);
   });
 }
@@ -946,7 +1044,7 @@ function formSolicitud(tipo, name) {
 // ---------------------------------------------------------------- SOLICITUDES (empleados)
 const FILTROS_SOL = [['abiertas', 'Abiertas'], ['Nueva', 'Nuevas'], ['En curso', 'En curso'], ['Convertida', 'Convertidas'], ['Descartada', 'Descartadas'], ['todas', 'Todas']];
 const pasaSol = x => st.filtroSol === 'todas' || (st.filtroSol === 'abiertas' ? ['Nueva', 'En curso'].includes(x.estado) : x.estado === st.filtroSol);
-const TIPO_SOL = { Visita: 'Visita técnica', Oferta: 'Oferta', Compra: 'Compra' };
+const TIPO_SOL = { Visita: 'Visita técnica', Oferta: 'Oferta', Compra: 'Compra', Llamada: 'Te llamamos' };
 function vSolicitudes() {
   const xs = D.solicitudes.filter(pasaSol), sel = xs.find(x => x.name === st.sol) || xs[0];
   return `<h1>Solicitudes</h1><p class="lead">Peticiones que llegan desde la home: visitas técnicas, ofertas y compras. Conviértelas en oportunidad, oferta o pedido en un clic.</p>${cajaAyuda('solicitudes')}
@@ -958,6 +1056,7 @@ function detalleSol(x) {
   const h = D.home.find(y => y.name === x.producto);
   const acc = x.estado === 'Descartada' || x.estado === 'Convertida' ? '' : x.tipo === 'Visita'
     ? `<button class="pri" data-solvisita="${esc(x.name)}" ${x.oportunidad ? 'disabled' : ''}>Crear oportunidad · visita técnica</button><button data-soloferta="${esc(x.name)}">Preparar oferta</button>`
+    : x.tipo === 'Llamada' ? `${x.telefono ? `<a class="btn pri" href="tel:${esc(x.telefono)}">📞 Llamar ${esc(x.telefono)}</a>` : ''}<button data-sollead="${esc(x.name)}">Crear lead</button><button data-soloferta="${esc(x.name)}">Preparar oferta</button>`
     : x.tipo === 'Oferta' ? `<button class="pri" data-soloferta="${esc(x.name)}">Preparar oferta</button>`
     : `<button class="pri" data-solcompra="${esc(x.name)}">Crear pedido y plan</button>`;
   return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${TIPO_SOL[x.tipo]} · ${esc(x.nombre)}</h2><span class="tag">${esc(x.estado)}</span></div>
@@ -966,6 +1065,7 @@ function detalleSol(x) {
    <tr><td>Teléfono</td><td>${x.telefono ? `<a href="tel:${esc(x.telefono)}">${esc(x.telefono)}</a> · <a href="https://wa.me/${esc(String(x.telefono).replace(/\D/g, '').replace(/^(?!34)(\d{9})$/, '34$1'))}" target="_blank" rel="noopener">WhatsApp</a>` : '—'}</td></tr>
    <tr><td>Email</td><td>${x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : '—'}</td></tr>
    <tr><td>Obra</td><td>${esc([x.direccion, x.poblacion].filter(Boolean).join(', ') || '—')}</td></tr>
+   ${x.franja ? `<tr><td>Llamar</td><td><b>${esc(x.franja)}</b></td></tr>` : ''}
    ${x.fecha_preferida ? `<tr><td>Fecha preferida</td><td>${fmt(x.fecha_preferida, { weekday: 'long', day: 'numeric', month: 'long' })}</td></tr>` : ''}
    ${x.notas ? `<tr><td>Notas</td><td>${esc(x.notas)}</td></tr>` : ''}
    <tr><td>Origen</td><td>${esc(norm_canal(x.utm_source))}${x.utm_medium ? ' / ' + esc(x.utm_medium) : ''}${x.utm_campaign ? ' · campaña ' + esc(x.utm_campaign) : ''}${x.gclid ? ' · clic Google Ads' : ''}${x.fbclid ? ' · clic Meta' : ''}</td></tr>
@@ -975,6 +1075,13 @@ function detalleSol(x) {
    <div class="bar" style="margin-top:14px">${acc}${x.estado === 'Nueva' ? `<button data-solestado="En curso" data-s="${esc(x.name)}">Marcar en curso</button>` : ''}${!['Descartada', 'Convertida'].includes(x.estado) ? `<button data-solestado="Descartada" data-s="${esc(x.name)}">Descartar</button>` : ''}</div></div>`;
 }
 const lineaDeSol = x => { const h = D.home.find(y => y.name === x.producto); const p = h && D.productos.find(y => y.item_code === h.item); return p ? [{ item_code: p.item_code, qty: x.cantidad || 1, dto: p.descuento_catalogo || 0 }] : []; };
+async function solLead(name) {
+  const x = D.solicitudes.find(y => y.name === name);
+  const utm = await asegurarUTM(x);
+  const l = await crear({ doctype: 'Lead', ...utm, lead_name: x.nombre, mobile_no: x.telefono || null, email_id: x.email || null, city: x.poblacion || null, company: CFG.empresa, status: 'Lead' });
+  await fijar('TV Solicitud', name, { estado: 'En curso' });
+  await recargar(); toast(`Lead ${l.name} creado con su canal de origen`);
+}
 async function solVisita(name) {
   const x = D.solicitudes.find(y => y.name === name);
   const cli = await asegurarCliente(x.nombre);
@@ -994,7 +1101,7 @@ function formInvitar() {
   async f => {
     const d = Object.fromEntries(new FormData(f));
     await crear({ doctype: 'User', email: d.email.trim().toLowerCase(), first_name: d.first_name, last_name: d.last_name, user_type: 'Website User', send_welcome_email: 1, enabled: 1, roles: [{ role: 'Comprador TV' }] });
-    toast('Comprador creado. Si el email de bienvenida no llega, pon la contraseña desde ERPNext → Usuarios.');
+    D.usuarios = null; pintar(); toast('Comprador creado. Si el email de bienvenida no llega, pon la contraseña desde «Contraseña y detalle».');
   });
 }
 
@@ -1025,7 +1132,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
   const nb = $('#tv nav a[data-v=solicitudes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length;
@@ -1038,11 +1145,13 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
     if (ds.pedir) { e.stopPropagation(); cerrarCajon(); formSolicitud(ds.pedir, ds.h); return; }
+    if (ds.llamar !== undefined) { e.stopPropagation(); cerrarCajon(); formLlamada(ds.llamar); return; }
+    if (ds.act === 'llamada') { formLlamada(null); return; }
     if (t.closest('.cajon')) return;
     if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : undefined); }
     else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
@@ -1051,6 +1160,9 @@ function eventos() {
     else if (ds.act === 'nueva-oferta') formOferta();
     else if (ds.act === 'nuevo-lead') formLead();
     else if (ds.act === 'invitar') formInvitar();
+    else if (ds.act === 'nuevo-empleado') formEmpleado();
+    else if (ds.act === 'recargar-usuarios') { D.usuarios = null; D.errUsuarios = null; pintar(); }
+    else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'enlace-campana') formEnlace();
     else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname); });
@@ -1060,6 +1172,7 @@ function eventos() {
     else if (ds.fsol) { st.filtroSol = ds.fsol; st.sol = null; pintar(); }
     else if (ds.sol) { st.sol = ds.sol; pintar(); }
     else if (ds.solvisita) accion(() => solVisita(ds.solvisita));
+    else if (ds.sollead) accion(() => solLead(ds.sollead));
     else if (ds.soloferta) { const x = D.solicitudes.find(y => y.name === ds.soloferta); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name }); }
     else if (ds.solcompra) { const x = D.solicitudes.find(y => y.name === ds.solcompra); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name, aceptar: true }); toast('Revisa la oferta y pulsa «Guardar y validar»: después se crea el pedido.'); }
     else if (ds.solestado) accion(async () => { await fijar('TV Solicitud', ds.s, { estado: ds.solestado }); await recargar(); toast('Solicitud: ' + ds.solestado); });
@@ -1234,15 +1347,24 @@ async function iniciar() {
   document.body.append(root);
   const u = await usuario();
   USUARIO.id = u; USUARIO.nombre = (cookie('full_name') || '').replace(/^"|"$/g, ''); USUARIO.empleado = cookie('system_user') === 'yes';
-  if (!u || u === 'Guest') {
+  const enHome = location.pathname.replace(/\/$/, '') === '/home';
+  if ((!u || u === 'Guest') && !enHome) {
     root.classList.add('comprador');
-    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b></header><main id="tv-main"><h1>Bienvenido</h1><p class="lead">Entra con tu usuario para ver los productos, pedir una visita, una oferta o comprar.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.hash)}">Entrar</a></main>`;
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="/home">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent('/tv' + location.hash)}">Entrar</a></main>`;
     return;
+  }
+  if (!u || u === 'Guest') {
+    // Visitante sin cuenta: home pública, puede pedir visita, oferta, comprar o que le llamemos.
+    USUARIO.id = 'Guest'; root.classList.add('comprador');
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="bar" style="margin:0"><button class="pri" data-act="llamada">📞 Te llamamos</button><a class="lnk" href="/login?redirect-to=${encodeURIComponent('/home')}" style="font-size:13px">Entrar</a></span></header><main id="tv-main" tabindex="-1"></main><button class="tv-fab" data-act="llamada" aria-label="Te llamamos">📞 Te llamamos</button>`;
+    eventos(); pintar();
+    try { await cargarComprador(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudo cargar</h1><p class="lead">${esc(e.message)}</p>`; return; }
+    pintar(); return;
   }
   if (!USUARIO.empleado) {
     // Perfil comprador: solo la home y sus solicitudes. Sin menú interno ni asistente.
     root.classList.add('comprador');
-    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="bar" style="margin:0"><button class="lnk" data-act="mis">Mis solicitudes</button><span class="u">${esc(USUARIO.nombre || u)}</span><button data-act="salir">Salir</button></span></header><main id="tv-main" tabindex="-1"></main>`;
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="bar" style="margin:0"><button class="lnk" data-act="mis">Mis solicitudes</button><span class="u">${esc(USUARIO.nombre || u)}</span><button data-act="salir">Salir</button></span></header><main id="tv-main" tabindex="-1"></main><button class="tv-fab" data-act="llamada" aria-label="Te llamamos">📞 Te llamamos</button>`;
     eventos(); pintar();
     try { await cargarComprador(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudo cargar</h1><p class="lead">${esc(e.message)}</p>`; return; }
     pintar(); return;
