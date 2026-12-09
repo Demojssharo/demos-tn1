@@ -463,19 +463,21 @@ function cac(per, anyo) {
   const filas = {};
   const f = k => (filas[k] = filas[k] || { canal: k, solicitudes: 0, leads: 0, pedidos: 0, ventas: 0, gasto: 0 });
   (D.solicitudes || []).filter(x => en(x.creation)).forEach(x => f(norm_canal(x.utm_source)).solicitudes++);
-  D.leads.filter(l => en(l.creation)).forEach(l => f(norm_canal(l.utm_source)).leads++);
+  const clave = v => String(v || '').replace(/\D/g, '').slice(-9) || String(v || '').toLowerCase();
+  const yaContados = new Set((D.solicitudes || []).flatMap(x => [x.telefono, x.email].filter(Boolean).map(clave)));
+  D.leads.filter(l => en(l.creation) && ![l.mobile_no, l.email_id].filter(Boolean).some(v => yaContados.has(clave(v)))).forEach(l => f(norm_canal(l.utm_source)).leads++);
   D.pedidos.filter(s => en(s.transaction_date)).forEach(s => { const r = f(canalDePedido(s)); r.pedidos++; r.ventas += s.net_total || 0; });
   (D.gastos || []).filter(g => en(g.fecha)).forEach(g => f(norm_canal(g.canal)).gasto += g.importe || 0);
   return Object.values(filas).sort((x, y) => y.gasto - x.gasto || y.ventas - x.ventas);
 }
 function bloqueCAC() {
   const filas = cac(st.periodo, HOY.getFullYear());
-  const t = filas.reduce((s, r) => ({ solicitudes: s.solicitudes + r.solicitudes, leads: s.leads + r.leads, pedidos: s.pedidos + r.pedidos, ventas: s.ventas + r.ventas, gasto: s.gasto + r.gasto }), { solicitudes: 0, leads: 0, pedidos: 0, ventas: 0, gasto: 0 });
-  const fila = (r, tot) => `<tr${tot ? ' style="font-weight:700"' : ''}><td>${tot ? 'Total' : esc(r.canal)}</td><td class="n">${r.solicitudes + r.leads}</td><td class="n">${r.pedidos}</td><td class="n">${eur(r.ventas)}</td><td class="n">${r.gasto ? eur(r.gasto) : '—'}</td>
+  const t = filas.filter(r => r.gasto > 0).reduce((s, r) => ({ solicitudes: s.solicitudes + r.solicitudes, leads: s.leads + r.leads, pedidos: s.pedidos + r.pedidos, ventas: s.ventas + r.ventas, gasto: s.gasto + r.gasto }), { solicitudes: 0, leads: 0, pedidos: 0, ventas: 0, gasto: 0 });
+  const fila = (r, tot) => `<tr${tot ? ' style="font-weight:700"' : ''}><td>${tot ? 'Total canales de pago' : esc(r.canal)}</td><td class="n">${r.solicitudes + r.leads}</td><td class="n">${r.pedidos}</td><td class="n">${eur(r.ventas)}</td><td class="n">${r.gasto ? eur(r.gasto) : '—'}</td>
     <td class="n">${r.gasto && (r.solicitudes + r.leads) ? eur(r.gasto / (r.solicitudes + r.leads)) : '—'}</td><td class="n"><b>${r.gasto ? (r.pedidos ? eur(r.gasto / r.pedidos) : 'sin ventas') : '—'}</b></td><td class="n">${r.gasto && r.ventas ? (r.ventas / r.gasto).toFixed(1) + '×' : '—'}</td></tr>`;
   return `<h2>Captación y CAC por canal</h2>
   <p class="lead" style="font-size:13px">Mismo periodo que arriba. <b>CAC</b> = gasto del canal ÷ pedidos firmados de ese canal. El canal sale de los UTM con los que llegó el comprador a la home (o del origen del lead) y viaja hasta el pedido.</p>
-  ${filas.length ? `<div class="scroll"><table><tr><th>Canal</th><th class="n">Contactos</th><th class="n">Pedidos</th><th class="n">Ventas</th><th class="n">Gasto</th><th class="n">Coste por contacto</th><th class="n">CAC</th><th class="n">Ventas / gasto</th></tr>${filas.map(r => fila(r)).join('')}${fila(t, true)}</table></div>` : '<p class="vacio">Sin datos en este periodo.</p>'}
+  ${filas.length ? `<div class="scroll"><table><tr><th>Canal</th><th class="n">Contactos</th><th class="n">Pedidos</th><th class="n">Ventas</th><th class="n">Gasto</th><th class="n">Coste por contacto</th><th class="n">CAC</th><th class="n">Ventas / gasto</th></tr>${filas.map(r => fila(r)).join('')}${t.gasto ? fila(t, true) : ''}</table></div>` : '<p class="vacio">Sin datos en este periodo.</p>'}
   <div class="bar" style="margin-top:8px"><button data-act="gasto">+ Registrar gasto de marketing</button><button data-act="enlace-campana">Crear enlace de campaña</button><a class="btn" href="${erp('tv-gasto-marketing')}" target="_blank" rel="noopener">Gastos en ERPNext ↗</a></div>`;
 }
 function formGasto() {
