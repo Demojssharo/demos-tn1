@@ -92,7 +92,7 @@ async function cargar() {
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresSO.length ? seguro('Payment Schedule', ['name', 'parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
-    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
+    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
   const fNoCat = CFG.familiasProducto.concat(['Mantenimiento y servicios']);
@@ -182,6 +182,7 @@ const VISTAS = [
   ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
   ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
+  ['control', 'Previsto vs real', 'M4 19V9M10 19V5M16 19v-8M22 19H2'],
   ['usuarios', 'Usuarios', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8'],
   ['ayuda', 'Ayuda', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'],
 ];
@@ -315,6 +316,9 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.2s;z-index:9;max-width:80vw;pointer-events:none}
 #tv-toast.show{opacity:1;transform:translate(-50%,0)} #tv-toast.err{background:var(--red)}
 #tv .hamb{display:none}
+#tv input.ctl{width:84px;text-align:right;padding:4px 6px}
+#tv td.desv-mal{color:var(--red);font-weight:700} #tv td.desv-bien{color:var(--ok);font-weight:700}
+#tv tr.tot td{border-top:1.5px solid var(--ink);font-weight:700}
 #tv button.grande{font-size:17px;padding:12px 22px}
 #tv .tv-fab{position:fixed;right:20px;bottom:20px;z-index:7;background:var(--red)!important;color:#fff!important;border-color:var(--red)!important;padding:13px 20px!important;font-size:16px!important;box-shadow:0 8px 24px rgba(228,0,43,.35)}
 #tv.comprador{grid-template-columns:1fr;grid-template-rows:auto 1fr}
@@ -866,6 +870,7 @@ function aceptarOferta(nombre) {
     let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
     const soV = await validar(soG);
     const plan = await crearPlan(soV);
+    await recargar(); await completarPresupuestos().catch(() => 0);
     const sol = (D.solicitudes || []).find(x => x.oferta === nombre);
     if (sol) await fijar('TV Solicitud', sol.name, { pedido: soV.name, estado: 'Convertida' });
     st.oferta = nombre; await recargar(); ir('ofertas');
@@ -931,13 +936,77 @@ function formTarea(id) {
    <p class="lead" style="margin:0">${esc(sinDemo(p?.customer))} · ${enlaceErp('task/' + encodeURIComponent(t.name), t.name)} · ${esc(t.type || '')}</p>
    <div class="dos"><label>Inicio<input type="date" name="exp_start_date" value="${t.exp_start_date.slice(0, 10)}" required></label><label>Fin<input type="date" name="exp_end_date" value="${(t.exp_end_date || t.exp_start_date).slice(0, 10)}" required></label></div>
    <div class="dos"><label>Estado<select name="status">${ESTADOS.map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-   <label>${t.type === 'Entrega' ? 'Transporte' : 'Técnico / responsable'}<input name="tecnico" value="${esc(t.tecnico || '')}" list="tv-tecs"><datalist id="tv-tecs">${[...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>`,
+   <label>${t.type === 'Entrega' ? 'Transporte' : 'Técnico / responsable'}<input name="tecnico" value="${esc(t.tecnico || '')}" list="tv-tecs"><datalist id="tv-tecs">${[...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>
+   <fieldset class="bomset"><legend>Previsto y real</legend>
+    <div class="dos"><label>Horas previstas<input name="expected_time" type="number" min="0" step="0.5" value="${t.expected_time || 0}"></label><label>Horas reales<input name="horas_reales" type="number" min="0" step="0.5" value="${t.horas_reales || 0}"></label></div>
+    <div class="dos"><label>Coste previsto (€)<input name="coste_previsto" type="number" min="0" step="1" value="${t.coste_previsto || 0}"></label><label>Coste real (€)<input name="coste_real" type="number" min="0" step="1" value="${t.coste_real || 0}"></label></div>
+    <p class="lead" style="margin:0;font-size:12px">${desvTxt(t)}</p></fieldset>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar en ERPNext</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
     if (d.exp_end_date < d.exp_start_date) throw new Error('La fecha de fin es anterior al inicio');
-    await moverTarea(t, d.exp_start_date, d.exp_end_date, { status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress });
+    await moverTarea(t, d.exp_start_date, d.exp_end_date, { status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress,
+      expected_time: +d.expected_time || 0, horas_reales: +d.horas_reales || 0, coste_previsto: +d.coste_previsto || 0, coste_real: +d.coste_real || 0 });
   });
+}
+
+// ---------------------------------------------------------------- PREVISTO VS REAL
+const pct = (r, p) => p ? Math.round((r - p) / p * 100) : null;
+function desvTxt(t) {
+  const h = pct(t.horas_reales || 0, t.expected_time || 0), c = pct(t.coste_real || 0, t.coste_previsto || 0);
+  if (!t.horas_reales && !t.coste_real) return 'Sin datos reales todavía.';
+  return [t.horas_reales && t.expected_time ? `Horas: ${t.horas_reales} h de ${t.expected_time} h previstas (${h > 0 ? '+' : ''}${h} %)` : '', t.coste_real && t.coste_previsto ? `Coste: ${eur(t.coste_real)} de ${eur(t.coste_previsto)} (${c > 0 ? '+' : ''}${c} %)` : ''].filter(Boolean).join(' · ');
+}
+const claseDesv = v => v == null ? '' : v > 10 ? 'desv-mal' : v < -10 ? 'desv-bien' : '';
+function celdaDesv(r, p, fmtv) { const v = pct(r, p); return `<td class="n ${r ? claseDesv(v) : ''}">${r && p ? `${v > 0 ? '+' : ''}${v} %` : '—'}</td>`; }
+function vControl() {
+  const ps = D.proyectos.filter(p => p.tareas.length && (!st.proyCtl || p.name === st.proyCtl));
+  const todas = ps.flatMap(p => p.tareas), suma = (k, xs = todas) => xs.reduce((a, t) => a + (+t[k] || 0), 0);
+  const conReal = todas.filter(t => t.horas_reales || t.coste_real);
+  const peores = conReal.map(t => ({ t, v: pct(t.horas_reales || 0, t.expected_time || 0) })).filter(x => x.v != null && x.v > 10).sort((a, b) => b.v - a.v).slice(0, 5);
+  const fila = t => `<tr><td><button class="lnk" data-tarea="${esc(t.name)}">${esc(sinNum(t.subject))}</button><br><small style="color:#666">${esc(t.type || '')}${t.tecnico ? ' · ' + esc(t.tecnico) : ''}</small></td>
+    <td class="n">${t.expected_time || '—'}</td><td class="n"><input class="ctl" data-ctl="horas_reales" data-t="${esc(t.name)}" type="number" min="0" step="0.5" value="${t.horas_reales || ''}" placeholder="0" aria-label="Horas reales"></td>${celdaDesv(t.horas_reales, t.expected_time)}
+    <td class="n">${t.coste_previsto ? eur(t.coste_previsto) : '—'}</td><td class="n"><input class="ctl" data-ctl="coste_real" data-t="${esc(t.name)}" type="number" min="0" step="1" value="${t.coste_real || ''}" placeholder="0" aria-label="Coste real"></td>${celdaDesv(t.coste_real, t.coste_previsto)}</tr>`;
+  const tot = (xs, txt) => `<tr class="tot"><td>${txt}</td><td class="n">${suma('expected_time', xs)}</td><td class="n">${suma('horas_reales', xs) || '—'}</td>${celdaDesv(suma('horas_reales', xs), suma('expected_time', xs.filter(t => t.horas_reales)))}<td class="n">${eur(suma('coste_previsto', xs))}</td><td class="n">${suma('coste_real', xs) ? eur(suma('coste_real', xs)) : '—'}</td>${celdaDesv(suma('coste_real', xs), suma('coste_previsto', xs.filter(t => t.coste_real)))}</tr>`;
+  return `<h1>Previsto vs real</h1><p class="lead">Horas y coste previstos de cada fase frente a lo real. Escribe las horas o el coste real en la tabla y se guarda al salir de la casilla. La desviación se calcula solo sobre las fases que ya tienen dato real. Rojo: más de un 10 % por encima de lo previsto.</p>
+  <div class="kpis"><div class="kpi"><small>Horas previstas</small><b>${suma('expected_time')}</b><span>en ${todas.length} fases</span></div>
+   <div class="kpi"><small>Horas reales</small><b>${suma('horas_reales') || '—'}</b>${(() => { const v = pct(suma('horas_reales'), suma('expected_time', todas.filter(t => t.horas_reales))); return v == null || !suma('horas_reales') ? '<span class="d na">sin datos reales</span>' : `<span class="d ${v > 0 ? 'down' : 'up'}">${v > 0 ? '+' : ''}${v} % vs previsto</span>`; })()}</div>
+   <div class="kpi"><small>Coste previsto</small><b>${eur(suma('coste_previsto'))}</b><span>desde la lista de materiales</span></div>
+   <div class="kpi"><small>Coste real</small><b>${suma('coste_real') ? eur(suma('coste_real')) : '—'}</b>${(() => { const v = pct(suma('coste_real'), suma('coste_previsto', todas.filter(t => t.coste_real))); return v == null || !suma('coste_real') ? '<span class="d na">sin datos reales</span>' : `<span class="d ${v > 0 ? 'down' : 'up'}">${v > 0 ? '+' : ''}${v} % vs previsto</span>`; })()}</div></div>
+  ${peores.length ? `<div class="aviso" style="margin-top:14px"><b>Mayores desviaciones de horas:</b> ${peores.map(x => `${esc(sinNum(x.t.subject))} (${esc(sinDemo(D.proyectos.find(p => p.name === x.t.project)?.customer))}): ${x.t.horas_reales} h de ${x.t.expected_time} h, +${x.v} %`).join(' · ')}</div>` : ''}
+  <div class="bar" style="margin-top:16px"><select data-proyctl style="max-width:360px"><option value="">Todos los proyectos</option>${D.proyectos.filter(p => p.tareas.length).map(p => `<option value="${esc(p.name)}" ${st.proyCtl === p.name ? 'selected' : ''}>${esc(sinDemo(p.customer))} · ${esc(p.name)}</option>`).join('')}</select></div>
+  ${ps.map(p => `<h2>${esc(sinDemo(p.customer))} <small style="font-weight:400;color:#666">${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}</small></h2>
+   <div class="scroll"><table class="ctl-t"><tr><th>Fase</th><th class="n">Horas prev.</th><th class="n">Horas reales</th><th class="n">Desv.</th><th class="n">Coste prev.</th><th class="n">Coste real</th><th class="n">Desv.</th></tr>${p.tareas.map(fila).join('')}${tot(p.tareas, 'Total proyecto')}</table></div>`).join('')}`;
+}
+// Rellena el presupuesto que falte: horas desde la plantilla; coste desde la lista de materiales del producto.
+const HORAS_POR_FASE = [[/^01|firma/i, 2], [/^02|pedido a f/i, 3], [/^03|ingenier/i, 12], [/^04|fabricaci/i, 0], [/^05|control de calidad/i, 2], [/^06|obra civil/i, 24], [/^07|entrega/i, 4], [/^08b|pintura/i, 12], [/^08|montaje (mec|del)/i, 32], [/^09|puesta en marcha/i, 6], [/^10|legalizaci/i, 6], [/visita t/i, 3]];
+function productoDeProyecto(p) {
+  const so = p.sales_order && D.pedidos.find(s => s.name === p.sales_order);
+  const deSO = so && so.lineas.map(l => D.productos.find(x => x.item_code === l.item_code)).find(x => x?.bom);
+  if (deSO) return { prod: deSO, uds: so.lineas.find(l => l.item_code === deSO.item_code)?.qty || 1 };
+  const n = norm(p.project_name.split(' · ')[0]); const prod = D.productos.find(x => x.bom && norm(x.item_name) === n);
+  return prod ? { prod, uds: 1 } : null;
+}
+function faseDeLinea(l) { const n = norm(l.item_name + ' ' + l.item_code); return /alba|obra/.test(n) ? /obra civil/i : /pintur/.test(n) ? /pintura/i : /montaje/.test(n) ? /montaje (mec|del)/i : /fabricaci/i; }
+async function completarPresupuestos() {
+  let n = 0;
+  for (const p of D.proyectos.filter(x => x.status !== 'Completed' && x.tareas.length)) {
+    const pb = productoDeProyecto(p);
+    // fase de pintura si el producto lleva pintor y el proyecto no la tiene
+    if (pb && pb.prod.bom.lineas.some(l => /pintur/.test(norm(l.item_name + ' ' + l.item_code))) && !p.tareas.some(t => /pintura/i.test(t.subject))) {
+      const m = p.tareas.find(t => /montaje (mec|del)/i.test(t.subject));
+      if (m) { const f = (m.exp_end_date || m.exp_start_date).slice(0, 10); await crear({ doctype: 'Task', project: p.name, subject: '08b · Pintura y acabados', type: 'Montaje', exp_start_date: f, exp_end_date: masDias(f, 1), expected_time: 12, tecnico: (pb.prod.bom.lineas.find(l => /pintur/.test(norm(l.item_name + ' ' + l.item_code))) || {}).proveedor || null }).catch(() => null); n++; }
+    }
+    const costes = {};
+    if (pb) pb.prod.bom.lineas.forEach(l => { const re = faseDeLinea(l), t = p.tareas.find(x => re.test(x.subject)); if (t) costes[t.name] = (costes[t.name] || 0) + (l.rate || 0) * (l.qty || 1) * pb.uds; });
+    for (const t of p.tareas) {
+      const c = {};
+      if (!t.expected_time) { const h = (HORAS_POR_FASE.find(([re]) => re.test(sinNum(t.subject)) || re.test(t.subject)) || [])[1]; if (h) c.expected_time = h; }
+      if (!t.coste_previsto && costes[t.name]) c.coste_previsto = Math.round(costes[t.name]);
+      if (Object.keys(c).length) { await fijar('Task', t.name, c).catch(() => null); n++; }
+    }
+  }
+  return n;
 }
 
 // ---------------------------------------------------------------- MOVER TAREAS: cascada y cobros
@@ -1001,7 +1070,7 @@ function arrastreGantt(root) {
   const fechas = d => d.modo === 'fin' ? [d.ini, masDias(d.fin, Math.max(d.dd, dias(d.fin, d.ini)))] : [masDias(d.ini, d.dd), masDias(d.fin, d.dd)];
   root.addEventListener('pointermove', e => {
     const b = e.target.closest && e.target.closest('.gbar');
-    if (!drag && b) { const r = b.getBoundingClientRect(); b.style.cursor = e.clientX > r.right - 8 ? 'ew-resize' : 'grab'; }
+    if (!drag && b) { const r = b.getBoundingClientRect(); b.style.cursor = r.width >= 24 && e.clientX > r.right - 8 ? 'ew-resize' : 'grab'; }
     if (!drag) return;
     const dx = e.clientX - drag.x; if (Math.abs(dx) > 3) drag.movido = true;
     drag.dd = Math.round(dx / drag.ancho * drag.span);
@@ -1014,7 +1083,7 @@ function arrastreGantt(root) {
     const b = e.target.closest && e.target.closest('.gbar[data-tarea]'); if (!b || e.button !== 0) return;
     const t = D.tareas.find(x => x.name === b.dataset.tarea); if (!t || !st.escalaGantt) return;
     const r = b.getBoundingClientRect(), tr = b.parentElement.getBoundingClientRect();
-    drag = { t, bar: b, x: e.clientX, ancho: tr.width, span: st.escalaGantt.span, l0: parseFloat(b.style.left), w0: parseFloat(b.style.width), modo: e.clientX > r.right - 8 ? 'fin' : 'mover', ini: t.exp_start_date.slice(0, 10), fin: (t.exp_end_date || t.exp_start_date).slice(0, 10), dd: 0, movido: false };
+    drag = { t, bar: b, x: e.clientX, ancho: tr.width, span: st.escalaGantt.span, l0: parseFloat(b.style.left), w0: parseFloat(b.style.width), modo: r.width >= 24 && e.clientX > r.right - 8 ? 'fin' : 'mover', ini: t.exp_start_date.slice(0, 10), fin: (t.exp_end_date || t.exp_start_date).slice(0, 10), dd: 0, movido: false };
     try { b.setPointerCapture(e.pointerId); } catch {} b.classList.add('arrastrando');
   });
   const soltar = async () => {
@@ -1225,7 +1294,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
   const nb = $('#tv nav a[data-v=solicitudes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length;
@@ -1288,6 +1357,13 @@ function eventos() {
   });
   arrastreGantt(root);
   root.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
+  root.addEventListener('change', e => {
+    if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
+    if (!e.target.matches('input.ctl')) return;
+    const t = D.tareas.find(x => x.name === e.target.dataset.t), k = e.target.dataset.ctl, v = +e.target.value || 0;
+    if (!t || +t[k] === v) return;
+    accion(async () => { await fijar('Task', t.name, { [k]: v }); t[k] = v; const pr = D.proyectos.find(p => p.name === t.project)?.tareas.find(x => x.name === t.name); if (pr) pr[k] = v; pintar(); toast('Guardado en ERPNext'); });
+  });
   root.addEventListener('input', e => { if (e.target.matches('[data-buscar]')) { st.buscar = e.target.value; const pos = e.target.selectionStart; pintar(); const i = $('[data-buscar]'); i.focus(); i.setSelectionRange(pos, pos); } });
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
 }
@@ -1381,7 +1457,7 @@ function responder(entrada) {
   if (/(que hace|que significa|para que sirve|explica).*(se vende|vende)/.test(t)) return botMsg('«Se vende»: ' + AYUDA_CAMPOS.vende);
   if (/(que hace|que significa|para que sirve|explica).*(home)/.test(t)) return botMsg('«Mostrar en la home»: ' + AYUDA_CAMPOS.home);
   if (/(que hace|que significa|para que sirve|explica).*(lista de materiales|materiales|bom)/.test(t)) return botMsg('Lista de materiales: ' + AYUDA_CAMPOS.bom);
-  const NAV = [['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
+  const NAV = [['control', /(previsto|presupuesto vs|desviaci|horas reales|budget)/], ['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
   if (/erpnext|escritorio/.test(t)) { window.open('/desk', '_blank'); return botMsg('Abro ERPNext en otra pestaña.'); }
   const n = NAV.find(([, re]) => re.test(t));
   if (n) { ir(n[0]); return botMsg('Vamos a ' + VISTAS.find(v => v[0] === n[0])[1] + '.'); }
@@ -1478,6 +1554,7 @@ async function iniciar() {
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
   pintar();
   sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
+  completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
   sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
