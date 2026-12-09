@@ -35,7 +35,7 @@ const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const fmt = (s, o = { day: 'numeric', month: 'short' }) => s ? pd(s).toLocaleDateString('es-ES', o) : '—';
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
 const sinDemo = s => String(s || '').replace(/ \((Demo|Ejemplo)\)/, '');
-const sinNum = s => String(s || '').replace(/^\d+ · /, '').replace(/ · factura .*/, '');
+const sinNum = s => String(s || '').replace(/^\d+[a-z]? · /, '').replace(/ · factura .*/, '');
 const HOY = new Date(); HOY.setHours(0, 0, 0, 0);
 const hoy = iso(HOY);
 let toastT;
