@@ -91,7 +91,7 @@ async function cargar() {
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
-    nombresSO.length ? seguro('Payment Schedule', ['parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
+    nombresSO.length ? seguro('Payment Schedule', ['name', 'parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
@@ -267,6 +267,9 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .gtick{position:absolute;top:0;font-size:11px;color:var(--mut);border-left:1px solid var(--rule);height:100%;padding-left:3px}
 #tv .gbar{position:absolute;top:15px;height:22px;border-radius:3px;cursor:pointer;border:0;padding:0}
 #tv .gbar:hover{outline:2px solid var(--red)}
+#tv .gbar{touch-action:none;user-select:none} #tv .gbar.arrastrando{outline:2px dashed var(--red);opacity:.8;z-index:3}
+#tv .gbar::after{content:'';position:absolute;right:0;top:0;bottom:0;width:6px;border-radius:0 3px 3px 0;background:rgba(255,255,255,.35)}
+#tv-drag{position:fixed;z-index:10;background:var(--ink);color:#fff;font-size:12px;padding:4px 8px;border-radius:4px;pointer-events:none;display:none;white-space:nowrap}
 #tv .t-prod{background:var(--ink)} #tv .t-ent{background:var(--red)} #tv .t-mon{background:#8a8a8a} #tv .t-ges{background:#fff;box-shadow:inset 0 0 0 2px var(--ink)}
 #tv .gbar.done{background-image:repeating-linear-gradient(45deg,transparent 0 4px,rgba(255,255,255,.5) 4px 7px)}
 #tv .ghoy{position:absolute;top:0;bottom:0;width:2px;background:var(--red);pointer-events:none}
@@ -911,8 +914,9 @@ function vGantt() {
   const lo = addD(pd(ts.reduce((m, t) => t.exp_start_date < m ? t.exp_start_date : m, '9999')), -3);
   const hi = addD(pd(ts.reduce((m, t) => (t.exp_end_date || t.exp_start_date) > m ? (t.exp_end_date || t.exp_start_date) : m, '0000')), 3);
   const span = (hi - lo) / 864e5 + 1, x = s => ((pd(s) - lo) / 864e5) / span * 100;
+  st.escalaGantt = { lo: iso(lo), span };
   const ticks = []; for (let d = new Date(lo); d <= hi; d = addD(d, 7)) ticks.push(iso(d));
-  return `<h1>Gantt de compañía</h1><p class="lead">Todos los proyectos con sus fases. Pulsa una barra para cambiar fechas, estado o responsable: se guarda en ERPNext.</p>
+  return `<h1>Gantt de compañía</h1><p class="lead"><b>Arrastra una barra</b> para moverla o <b>estira su borde derecho</b> para cambiar la duración; al retrasar una fase te propone mover las siguientes. Pulsa una barra para editar estado o responsable. Los cobros del 40 % y 10 % siguen a la entrega y a la revisión. Todo se guarda en ERPNext.</p>
   <div class="bar">${['Todo', ...TIPOS].map(t => `<button data-tipo="${t}" class="${st.tipo === t ? 'on' : ''}">${t === 'Todo' ? 'Todo' : `<span class="sw ${TCLS[t]}"></span>${t}`}</button>`).join('')}<a class="btn" href="${erp('task/view/gantt')}" target="_blank" rel="noopener">Gantt en ERPNext ↗</a></div>
   <div class="scroll"><div class="gantt"><div class="grow" style="min-height:24px"><span></span><div class="gtr" style="height:24px">${ticks.map(t => `<span class="gtick" style="left:${x(t)}%">${fmt(t)}</span>`).join('')}</div></div>
   ${ps.map(p => `<div class="grow" id="g-${esc(p.name)}"><div class="glab"><b>${esc(sinDemo(p.customer))}</b><small>${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}${p.compras.length ? ' · ' + p.compras.length + ' compra(s)' : ''}</small></div>
@@ -932,9 +936,96 @@ function formTarea(id) {
   async f => {
     const d = Object.fromEntries(new FormData(f));
     if (d.exp_end_date < d.exp_start_date) throw new Error('La fecha de fin es anterior al inicio');
-    await fijar('Task', t.name, { exp_start_date: d.exp_start_date, exp_end_date: d.exp_end_date, status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress });
-    await recargar(); toast('Tarea actualizada en ERPNext');
+    await moverTarea(t, d.exp_start_date, d.exp_end_date, { status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress });
   });
+}
+
+// ---------------------------------------------------------------- MOVER TAREAS: cascada y cobros
+const dias = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
+const masDias = (f, n) => iso(addD(pd(f), n));
+async function guardarFechas(t, ini, fin, extra = {}) {
+  // ERPNext no acepta tareas antes del inicio del proyecto: si hace falta, se adelanta el inicio del proyecto.
+  const p = D.proyectos.find(x => x.name === t.project);
+  if (p?.expected_start_date && ini < p.expected_start_date.slice(0, 10)) { await fijar('Project', p.name, { expected_start_date: ini }); p.expected_start_date = ini; }
+  await fijar('Task', t.name, { exp_start_date: ini, exp_end_date: fin, ...extra });
+}
+async function moverTarea(t, ini, fin, extra = {}) {
+  const viejoFin = (t.exp_end_date || t.exp_start_date).slice(0, 10), viejoIni = t.exp_start_date.slice(0, 10);
+  await guardarFechas(t, ini, fin, extra);
+  const delta = dias(viejoFin, fin);
+  const siguientes = delta ? D.tareas.filter(x => x.project === t.project && x.name !== t.name && x.status !== 'Completed' && x.exp_start_date && x.exp_start_date.slice(0, 10) >= viejoFin).sort((a, b) => a.exp_start_date.localeCompare(b.exp_start_date)) : [];
+  if (!siguientes.length) { await tras(t.project); return toast(delta || dias(viejoIni, ini) ? 'Fechas guardadas en ERPNext' : 'Tarea actualizada en ERPNext'); }
+  abrirCajon(delta > 0 ? `Retraso de ${delta} día(s)` : `Adelanto de ${-delta} día(s)`, `
+   <p class="lead" style="margin:0">«${esc(sinNum(t.subject))}» ahora termina el <b>${fmt(fin, { day: 'numeric', month: 'long' })}</b>. Estas fases empezaban después; ¿las ${delta > 0 ? 'retraso' : 'adelanto'} también ${Math.abs(delta)} día(s)?</p>
+   <table><tr><th>Fase</th><th>Ahora</th><th>Quedaría</th></tr>${siguientes.map(x => `<tr><td>${esc(sinNum(x.subject))}${x.type ? `<br><small style="color:#666">${esc(x.type)}</small>` : ''}</td><td>${fmt(x.exp_start_date)} – ${fmt(x.exp_end_date || x.exp_start_date)}</td><td><b>${fmt(masDias(x.exp_start_date, delta))} – ${fmt(masDias(x.exp_end_date || x.exp_start_date, delta))}</b></td></tr>`).join('')}</table>
+   <p class="lead" style="margin:0;font-size:12px">Si alguna es la entrega o la revisión, sus vencimientos de cobro (40 % y 10 %) se actualizan solos.</p>`,
+  `<button type="button" data-cerrar data-solo-esta>Solo esta</button><button class="pri" type="submit">Mover también ${siguientes.length} fase(s)</button>`,
+  async () => {
+    for (const x of siguientes) await guardarFechas(x, masDias(x.exp_start_date, delta), masDias(x.exp_end_date || x.exp_start_date, delta));
+    await tras(t.project); toast(`${siguientes.length + 1} fases desplazadas ${Math.abs(delta)} día(s)`);
+  }, cajon => { cajon.querySelector('[data-solo-esta]').addEventListener('click', () => { tras(t.project).then(() => toast('Solo se ha movido esta fase')); }); });
+}
+async function tras(proyecto) { await recargar(); const n = await sincronizarCobros(proyecto).catch(e => { toast('Fechas guardadas, pero no se pudieron actualizar los cobros: ' + e.message, true); return 0; }); if (n) { await recargar(); toast(`Fechas guardadas · ${n} vencimiento(s) de cobro actualizados`); } }
+function hitosCobro(p) {
+  const ts = p.tareas.filter(t => t.exp_start_date);
+  const ent = ts.filter(t => t.type === 'Entrega').sort((a, b) => a.exp_start_date.localeCompare(b.exp_start_date))[0];
+  const rev = ts.filter(t => t.type === 'Montaje' && /revisi|puesta en marcha|inspecci/i.test(t.subject)).sort((a, b) => (b.exp_end_date || '').localeCompare(a.exp_end_date || ''))[0];
+  const f = t => t && (t.exp_end_date || t.exp_start_date).slice(0, 10);
+  return { entrega: f(ent), revision: f(rev) };
+}
+function cambiosCobro(p) {
+  const so = p.sales_order && D.pedidos.find(s => s.name === p.sales_order); if (!so) return [];
+  const h = hitosCobro(p), out = [];
+  so.plazos.forEach(pl => {
+    const txt = `${pl.payment_term || ''} ${pl.description || ''}`;
+    const destino = /entrega/i.test(txt) || +pl.invoice_portion === 40 ? h.entrega : /revisi|instalaci/i.test(txt) || +pl.invoice_portion === 10 ? h.revision : null;
+    if (destino && !(pl.paid_amount > 0) && pl.due_date !== destino && destino >= so.transaction_date) out.push({ fila: pl.name, de: pl.due_date, a: destino, so: so.name, tramo: pl.payment_term || pl.description });
+  });
+  return out;
+}
+async function sincronizarCobros(proyecto) {
+  const ps = proyecto ? D.proyectos.filter(p => p.name === proyecto) : D.proyectos;
+  let n = 0;
+  for (const p of ps) {
+    const cs = cambiosCobro(p); if (!cs.length) continue;
+    const so = await leer('Sales Order', cs[0].so);
+    cs.forEach(c => { const r = so.payment_schedule.find(x => x.name === c.fila); if (r) r.due_date = c.a; });
+    try { await call('frappe.client.save', { doc: so }); n += cs.length; }
+    catch (e) { for (const c of cs) { await call('frappe.client.set_value', { doctype: 'Payment Schedule', name: c.fila, fieldname: 'due_date', value: c.a }); n++; } }
+  }
+  return n;
+}
+function arrastreGantt(root) {
+  let drag = null;
+  const etiqueta = () => { let e = $('#tv-drag'); if (!e) { e = document.createElement('div'); e.id = 'tv-drag'; $('#tv').append(e); } return e; };
+  const fechas = d => d.modo === 'fin' ? [d.ini, masDias(d.fin, Math.max(d.dd, dias(d.fin, d.ini)))] : [masDias(d.ini, d.dd), masDias(d.fin, d.dd)];
+  root.addEventListener('pointermove', e => {
+    const b = e.target.closest && e.target.closest('.gbar');
+    if (!drag && b) { const r = b.getBoundingClientRect(); b.style.cursor = e.clientX > r.right - 8 ? 'ew-resize' : 'grab'; }
+    if (!drag) return;
+    const dx = e.clientX - drag.x; if (Math.abs(dx) > 3) drag.movido = true;
+    drag.dd = Math.round(dx / drag.ancho * drag.span);
+    if (drag.modo === 'fin') drag.bar.style.width = Math.max(.7, drag.w0 + drag.dd / drag.span * 100) + '%';
+    else drag.bar.style.left = (drag.l0 + drag.dd / drag.span * 100) + '%';
+    const [ini, fin] = fechas(drag);
+    const l = etiqueta(); l.textContent = `${sinNum(drag.t.subject)}: ${fmt(ini)} – ${fmt(fin)}${drag.dd ? ` (${drag.dd > 0 ? '+' : ''}${drag.dd} d)` : ''}`; l.style.left = e.clientX + 12 + 'px'; l.style.top = e.clientY - 34 + 'px'; l.style.display = 'block';
+  });
+  root.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest('.gbar[data-tarea]'); if (!b || e.button !== 0) return;
+    const t = D.tareas.find(x => x.name === b.dataset.tarea); if (!t || !st.escalaGantt) return;
+    const r = b.getBoundingClientRect(), tr = b.parentElement.getBoundingClientRect();
+    drag = { t, bar: b, x: e.clientX, ancho: tr.width, span: st.escalaGantt.span, l0: parseFloat(b.style.left), w0: parseFloat(b.style.width), modo: e.clientX > r.right - 8 ? 'fin' : 'mover', ini: t.exp_start_date.slice(0, 10), fin: (t.exp_end_date || t.exp_start_date).slice(0, 10), dd: 0, movido: false };
+    try { b.setPointerCapture(e.pointerId); } catch {} b.classList.add('arrastrando');
+  });
+  const soltar = async () => {
+    if (!drag) return; const d = drag; drag = null; d.bar.classList.remove('arrastrando'); const l = $('#tv-drag'); if (l) l.style.display = 'none';
+    if (!d.movido) return;
+    st.arrastre = Date.now();
+    if (!d.dd) { pintar(); return; }
+    const [ini, fin] = fechas(d);
+    await accion(() => moverTarea(d.t, ini, fin));
+  };
+  root.addEventListener('pointerup', soltar); root.addEventListener('pointercancel', () => { if (drag) { drag = null; pintar(); } });
 }
 
 // ---------------------------------------------------------------- ENTREGAS
@@ -1189,12 +1280,13 @@ function eventos() {
     else if (ds.aceptar) aceptarOferta(ds.aceptar);
     else if (ds.irgantt) { ir('gantt', { tipo: 'Todo' }); setTimeout(() => document.getElementById('g-' + ds.irgantt)?.scrollIntoView({ block: 'center' }), 50); }
     else if (ds.tipo) { st.tipo = ds.tipo; pintar(); }
-    else if (ds.tarea) formTarea(ds.tarea);
+    else if (ds.tarea) { if (Date.now() - (st.arrastre || 0) < 400) return; formTarea(ds.tarea); }
     else if (ds.mes) { const [y, m] = st.mes.split('-').map(Number); st.mes = iso(new Date(y, m - 1 + +ds.mes, 1)).slice(0, 7); pintar(); }
-    else if (ds.hecha) accion(async () => { await fijar('Task', ds.hecha, { status: 'Completed', progress: 100 }); await recargar(); toast('Marcada como hecha en ERPNext'); });
+    else if (ds.hecha) accion(async () => { const t = D.tareas.find(x => x.name === ds.hecha); await fijar('Task', ds.hecha, { status: 'Completed', progress: 100 }); await tras(t?.project); toast('Marcada como hecha en ERPNext'); });
     else if (ds.tec !== undefined) { st.tecnico = ds.tec; pintar(); }
     else if (ds.copiar) accion(async () => { await navigator.clipboard.writeText(resumenDia()); toast('Copiado'); });
   });
+  arrastreGantt(root);
   root.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
   root.addEventListener('input', e => { if (e.target.matches('[data-buscar]')) { st.buscar = e.target.value; const pos = e.target.selectionStart; pintar(); const i = $('[data-buscar]'); i.focus(); i.setSelectionRange(pos, pos); } });
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
@@ -1386,6 +1478,7 @@ async function iniciar() {
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
   pintar();
   sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
+  sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
