@@ -20,6 +20,7 @@ const CFG = {
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
   familiasProducto: ['Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras', 'Montacargas'],
+  posthogKey: '', // clave pública del proyecto de PostHog (empieza por phc_); vacía = sin PostHog
   prefijos: { 'Ascensores unifamiliares': 'ASC', 'Plataformas elevadoras': 'PLA', 'Salvaescaleras': 'SAL', 'Montacargas': 'MON', 'Mantenimiento y servicios': 'SER' },
 };
 const IVA = 0.21;
@@ -75,12 +76,12 @@ async function cargar() {
     lista('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     lista('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     lista('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
-    lista('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
-    lista('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
+    lista('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    lista('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     lista('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     lista('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    lista('Lead', ['name', 'lead_name', 'company_name', 'status', 'utm_source', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
-    lista('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date'], [['company', '=', E]], 'transaction_date desc', 300),
+    lista('Lead', ['name', 'lead_name', 'company_name', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
+    lista('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
     lista('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
     lista('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
@@ -94,6 +95,11 @@ async function cargar() {
     lista('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
   const fNoCat = CFG.familiasProducto.concat(['Mantenimiento y servicios']);
+  const [gastos, canales] = await Promise.all([
+    lista('TV Gasto Marketing', ['name', 'fecha', 'canal', 'campana', 'importe', 'notas'], [], 'fecha desc', 2000).catch(() => []),
+    lista('UTM Source', ['name'], [], 'name asc', 500).catch(() => []),
+  ]);
+  D.gastos = gastos; D.canales = canales.map(x => x.name);
   const [home, solicitudes, boms, costes, comprables, proveedores] = await Promise.all([
     lista('TV Producto Home', CAMPOS_HOME, [], 'orden asc', 500).catch(() => []),
     lista('TV Solicitud', CAMPOS_SOL, [], 'creation desc', 500).catch(() => []),
@@ -126,7 +132,7 @@ async function cargar() {
 }
 
 const CAMPOS_HOME = ['name', 'item', 'item_name', 'familia', 'zona', 'precio', 'descuento', 'imagen', 'render', 'video', 'descripcion', 'orden', 'publicado'];
-const CAMPOS_SOL = ['name', 'tipo', 'producto', 'producto_nombre', 'cantidad', 'estado', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'fecha_preferida', 'notas', 'cliente', 'oportunidad', 'oferta', 'pedido', 'owner', 'creation'];
+const CAMPOS_SOL = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'gclid', 'fbclid', 'referrer', 'landing_page', 'name', 'tipo', 'producto', 'producto_nombre', 'cantidad', 'estado', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'fecha_preferida', 'notas', 'cliente', 'oportunidad', 'oferta', 'pedido', 'owner', 'creation'];
 async function cargarComprador() {
   const [home, sol] = await Promise.all([
     lista('TV Producto Home', CAMPOS_HOME, [['publicado', '=', 1]], 'orden asc', 500),
@@ -384,6 +390,7 @@ function vPanel() {
    <div class="kpi"><small>Ventas firmadas (sin IVA)</small><b>${eur(a.ventas)}</b><span>${a.pedidos} pedido(s)</span><br>${delta(a.ventas, b.ventas)}</div>
    <div class="kpi"><small>Rentabilidad</small><b>${a.margen == null ? '—' : a.margen.toFixed(1) + ' %'}</b><span>${a.margen == null ? 'falta el coste de compra a fábrica' : 'margen sobre venta'}</span><br>${a.margen == null || b.margen == null ? '<span class="d na">sin comparativa</span>' : delta(a.margen, b.margen, true)}</div>
   </div>
+  ${bloqueCAC()}
   <div class="cols">
    <div>${(() => { const nv = (D.solicitudes || []).filter(x => x.estado === 'Nueva'); return `<h2>Solicitudes nuevas desde la home</h2>${nv.length ? `<table>${nv.slice(0, 6).map(x => `<tr><td><button class="lnk" data-v="solicitudes" data-solir="${esc(x.name)}">${esc(TIPO_SOL[x.tipo])}</button></td><td>${esc(x.nombre)}<br><small>${esc(x.producto_nombre || '')}</small></td><td>${fmt(x.creation)}</td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna pendiente.</p>'}`; })()}
    <h2>Pendiente de cobro</h2>${pend.length ? `<table><tr><th>Pedido</th><th>Cliente</th><th class="n">Pendiente</th></tr>${pend.map(s => `<tr><td>${enlaceErp('sales-order/' + encodeURIComponent(s.name), s.name)}</td><td>${esc(sinDemo(s.customer))}</td><td class="n">${eur(s.pendiente)}</td></tr>`).join('')}</table>` : '<p class="vacio">Nada pendiente.</p>'}
@@ -391,6 +398,93 @@ function vPanel() {
    <div><h2>Próximas entregas</h2>${ent.length ? `<table>${ent.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(sinDemo(e.cliente))}<br><small>${esc(e.producto)}</small></td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna.</p>'}
    <h2>Resumen del día para WhatsApp</h2><div class="wa">${esc(resumenDia())}</div><div class="bar"><button data-copiar="dia">Copiar</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(resumenDia())}">Abrir en WhatsApp</a></div></div>
   </div>`;
+}
+
+// ---------------------------------------------------------------- ORIGEN Y CAC
+// Se guarda de dónde llega cada visitante (UTM, gclid, fbclid o procedencia) durante 90 días y se adjunta a su solicitud.
+// Desde ahí viaja a la oportunidad, la oferta y el pedido (campos UTM estándar de ERPNext) para calcular el CAC por canal.
+const ORIGEN_KEY = 'tv-origen', NOVENTA_DIAS = 90 * 864e5;
+function capturarOrigen() {
+  try {
+    const q = new URLSearchParams(location.search), o = {};
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'gclid', 'fbclid'].forEach(k => { const v = q.get(k); if (v) o[k] = v.slice(0, 140); });
+    const ref = document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : '';
+    if (!o.utm_source) {
+      if (o.gclid) Object.assign(o, { utm_source: 'google', utm_medium: 'cpc' });
+      else if (o.fbclid) Object.assign(o, { utm_source: 'meta', utm_medium: 'paid_social' });
+      else if (ref) { const h = new URL(ref).hostname; Object.assign(o, /google\./.test(h) ? { utm_source: 'google', utm_medium: 'organic' } : /bing\./.test(h) ? { utm_source: 'bing', utm_medium: 'organic' } : /(facebook|instagram)\./.test(h) ? { utm_source: h.includes('instagram') ? 'instagram' : 'facebook', utm_medium: 'social' } : { utm_source: h.replace(/^www\./, ''), utm_medium: 'referral' }); }
+    }
+    const previo = JSON.parse(localStorage.getItem(ORIGEN_KEY) || 'null');
+    if (o.utm_source) localStorage.setItem(ORIGEN_KEY, JSON.stringify({ ...o, referrer: ref.slice(0, 140), landing_page: (location.pathname + location.search).slice(0, 140), t: Date.now() }));
+    else if (previo && Date.now() - previo.t > NOVENTA_DIAS) localStorage.removeItem(ORIGEN_KEY);
+  } catch {}
+}
+function origenGuardado() { try { const o = JSON.parse(localStorage.getItem(ORIGEN_KEY) || 'null'); return o && Date.now() - o.t < NOVENTA_DIAS ? o : { utm_source: 'directo', utm_medium: 'directo' }; } catch { return { utm_source: 'directo' }; } }
+const norm_canal = v => String(v || '').trim().toLowerCase() || 'directo';
+async function asegurarUTM(o) {
+  // Crea en ERPNext los valores UTM que aún no existan y devuelve los campos listos para Lead/Oportunidad/Oferta/Pedido.
+  const r = {};
+  for (const [campo, dt] of [['utm_source', 'UTM Source'], ['utm_medium', 'UTM Medium'], ['utm_campaign', 'UTM Campaign']]) {
+    const v = o && o[campo] ? String(o[campo]).trim() : ''; if (!v) continue;
+    const ex = await lista(dt, ['name'], [['name', '=', v]], 'name asc', 1).catch(() => []);
+    if (!ex.length) { try { await crear({ doctype: dt, name: v, __newname: v, ...(dt === 'UTM Campaign' ? { campaign_description: 'Creada desde la operativa' } : {}) }); } catch (e) { continue; } }
+    r[campo] = v; if (campo === 'utm_source' && D.canales && !D.canales.includes(v)) D.canales.push(v);
+  }
+  if (o && o.utm_content) r.utm_content = String(o.utm_content).slice(0, 140);
+  return r;
+}
+function canalDePedido(so) {
+  if (so.utm_source) return norm_canal(so.utm_source);
+  const sol = (D.solicitudes || []).find(x => x.pedido === so.name); if (sol) return norm_canal(sol.utm_source);
+  const q = D.ofertas.find(x => x.pedido === so.name); return norm_canal(q?.utm_source);
+}
+function cac(per, anyo) {
+  const [a, b] = rango(per, anyo), en = s => { if (!s) return false; const d = pd(s); return d >= a && d <= b; };
+  const filas = {};
+  const f = k => (filas[k] = filas[k] || { canal: k, solicitudes: 0, leads: 0, pedidos: 0, ventas: 0, gasto: 0 });
+  (D.solicitudes || []).filter(x => en(x.creation)).forEach(x => f(norm_canal(x.utm_source)).solicitudes++);
+  D.leads.filter(l => en(l.creation)).forEach(l => f(norm_canal(l.utm_source)).leads++);
+  D.pedidos.filter(s => en(s.transaction_date)).forEach(s => { const r = f(canalDePedido(s)); r.pedidos++; r.ventas += s.net_total || 0; });
+  (D.gastos || []).filter(g => en(g.fecha)).forEach(g => f(norm_canal(g.canal)).gasto += g.importe || 0);
+  return Object.values(filas).sort((x, y) => y.gasto - x.gasto || y.ventas - x.ventas);
+}
+function bloqueCAC() {
+  const filas = cac(st.periodo, HOY.getFullYear());
+  const t = filas.reduce((s, r) => ({ solicitudes: s.solicitudes + r.solicitudes, leads: s.leads + r.leads, pedidos: s.pedidos + r.pedidos, ventas: s.ventas + r.ventas, gasto: s.gasto + r.gasto }), { solicitudes: 0, leads: 0, pedidos: 0, ventas: 0, gasto: 0 });
+  const fila = (r, tot) => `<tr${tot ? ' style="font-weight:700"' : ''}><td>${tot ? 'Total' : esc(r.canal)}</td><td class="n">${r.solicitudes + r.leads}</td><td class="n">${r.pedidos}</td><td class="n">${eur(r.ventas)}</td><td class="n">${r.gasto ? eur(r.gasto) : '—'}</td>
+    <td class="n">${r.gasto && (r.solicitudes + r.leads) ? eur(r.gasto / (r.solicitudes + r.leads)) : '—'}</td><td class="n"><b>${r.gasto ? (r.pedidos ? eur(r.gasto / r.pedidos) : 'sin ventas') : '—'}</b></td><td class="n">${r.gasto && r.ventas ? (r.ventas / r.gasto).toFixed(1) + '×' : '—'}</td></tr>`;
+  return `<h2>Captación y CAC por canal</h2>
+  <p class="lead" style="font-size:13px">Mismo periodo que arriba. <b>CAC</b> = gasto del canal ÷ pedidos firmados de ese canal. El canal sale de los UTM con los que llegó el comprador a la home (o del origen del lead) y viaja hasta el pedido.</p>
+  ${filas.length ? `<div class="scroll"><table><tr><th>Canal</th><th class="n">Contactos</th><th class="n">Pedidos</th><th class="n">Ventas</th><th class="n">Gasto</th><th class="n">Coste por contacto</th><th class="n">CAC</th><th class="n">Ventas / gasto</th></tr>${filas.map(r => fila(r)).join('')}${fila(t, true)}</table></div>` : '<p class="vacio">Sin datos en este periodo.</p>'}
+  <div class="bar" style="margin-top:8px"><button data-act="gasto">+ Registrar gasto de marketing</button><button data-act="enlace-campana">Crear enlace de campaña</button><a class="btn" href="${erp('tv-gasto-marketing')}" target="_blank" rel="noopener">Gastos en ERPNext ↗</a></div>`;
+}
+function formGasto() {
+  abrirCajon('Registrar gasto de marketing', `
+   <p class="lead" style="margin:0">Lo que se paga a Google Ads, Meta, etc. Con el gasto y los pedidos de cada canal se calcula el CAC.</p>
+   <div class="dos"><label>Canal<input name="canal" required list="tv-canales" placeholder="google, meta…"><datalist id="tv-canales">${(D.canales || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+   <label>Fecha <small>o primer día del mes</small><input name="fecha" type="date" required value="${hoy}"></label></div>
+   <div class="dos"><label>Campaña <small>opcional</small><input name="campana" placeholder="salvaescaleras-bcn"></label><label>Importe (€ sin IVA)<input name="importe" type="number" min="0" step="0.01" required></label></div>
+   <label>Notas<textarea name="notas" rows="2"></textarea></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar gasto</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    const u = await asegurarUTM({ utm_source: norm_canal(d.canal), utm_campaign: d.campana });
+    await crear({ doctype: 'TV Gasto Marketing', fecha: d.fecha, canal: u.utm_source, campana: u.utm_campaign || null, importe: +d.importe, notas: d.notas });
+    await recargar(); toast('Gasto registrado');
+  });
+}
+function formEnlace() {
+  const base = location.origin + '/home';
+  abrirCajon('Enlace de campaña', `
+   <p class="lead" style="margin:0">Usa este enlace en el anuncio para saber qué canal y campaña trae cada solicitud. Google Ads añade además su gclid automáticamente.</p>
+   <div class="dos"><label>Canal<input name="s" value="google" list="tv-canales2"><datalist id="tv-canales2">${['google', 'meta', 'instagram', 'linkedin', 'email', ...(D.canales || [])].map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+   <label>Medio<select name="m"><option>cpc</option><option>paid_social</option><option>social</option><option>email</option><option>referral</option></select></label></div>
+   <label>Campaña<input name="c" placeholder="salvaescaleras-bcn-dic"></label>
+   <label>Anuncio <small>opcional</small><input name="a" placeholder="video-silla-recta"></label>
+   <label>Enlace<textarea name="url" rows="3" readonly></textarea></label>`,
+  `<button type="button" data-cerrar>Cerrar</button><button class="pri" type="submit">Copiar enlace</button>`,
+  async f => { try { await navigator.clipboard.writeText(f.url.value); toast('Enlace copiado: pégalo como URL final del anuncio'); } catch { toast('Copia el enlace a mano: ' + f.url.value, true); } },
+  cajon => { const f = $('form', cajon); const upd = () => { const q = new URLSearchParams({ utm_source: f.s.value.trim().toLowerCase(), utm_medium: f.m.value, utm_campaign: f.c.value.trim().toLowerCase().replace(/\s+/g, '-') }); if (f.a.value) q.set('utm_content', f.a.value.trim().toLowerCase().replace(/\s+/g, '-')); f.url.value = base + '?' + q; }; cajon.addEventListener('input', upd); upd(); });
 }
 
 // ---------------------------------------------------------------- AYUDA
@@ -634,6 +728,7 @@ function formOferta(previo = {}, nombre) {
    <div><div class="lin" style="font-size:12px;color:#666;font-weight:600"><span>Producto</span><span>Ud.</span><span>Dto. %</span><span></span></div><div id="tv-lineas">${filas()}</div>
    <button type="button" data-addlin style="margin-top:6px">+ Línea</button></div>
    <div class="dos"><label>Válida hasta<input name="valid_till" type="date" value="${q?.valid_till || iso(addD(HOY, 30))}"></label><label>Forma de pago<input value="50 % · 40 % · 10 %" disabled></label></div>
+   ${previo.solicitud ? '<p class="lead" style="margin:0;font-size:12px">El origen (canal y campaña) se copia de la solicitud.</p>' : `<label>Canal de captación <small>para el CAC; vacío = directo</small><input name="canal" list="tv-canales3" value="${esc(q?.utm_source || '')}" placeholder="google, meta, recomendación…"><datalist id="tv-canales3">${(D.canales || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>`}
    <div class="tot" id="tv-tot">${totales()}</div>`,
   `<button type="button" data-cerrar>Cancelar</button><button type="submit" name="modo" value="borrador">Guardar borrador</button><button class="pri" type="submit" name="modo" value="validar">Guardar y validar</button>`,
   async (f, modo) => {
@@ -642,7 +737,9 @@ function formOferta(previo = {}, nombre) {
     if (!ls.length) throw new Error('Añade al menos un producto');
     const party = await asegurarCliente(nombreCli);
     const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null);
-    const doc = { doctype: 'Quotation', quotation_to: 'Customer', party_name: party, company: CFG.empresa, transaction_date: q?.transaction_date || hoy, valid_till: f.valid_till.value, selling_price_list: CFG.tarifa, currency: 'EUR', order_type: 'Sales',
+    const sol = previo.solicitud ? D.solicitudes.find(y => y.name === previo.solicitud) : null;
+    const utm = await asegurarUTM(sol || (f.canal && f.canal.value ? { utm_source: norm_canal(f.canal.value) } : (q ? { utm_source: q.utm_source, utm_medium: q.utm_medium, utm_campaign: q.utm_campaign } : {})));
+    const doc = { ...utm, doctype: 'Quotation', quotation_to: 'Customer', party_name: party, company: CFG.empresa, transaction_date: q?.transaction_date || hoy, valid_till: f.valid_till.value, selling_price_list: CFG.tarifa, currency: 'EUR', order_type: 'Sales',
       payment_terms_template: CFG.plantillaPagos,
       items: ls.map(l => ({ item_code: l.item_code, qty: +l.qty, discount_percentage: +l.dto || 0 })) };
     if (tax) { doc.taxes_and_charges = tax.name; doc.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, included_in_print_rate: t.included_in_print_rate })); }
@@ -693,6 +790,7 @@ function aceptarOferta(nombre) {
     so.delivery_date = fecha; so.transaction_date = hoy; (so.items || []).forEach(i => i.delivery_date = fecha);
     so.payment_terms_template = CFG.plantillaPagos; so.payment_schedule = [];
     so.po_no = `Aceptación ${nombre} · ${f.via.value}`; so.po_date = hoy;
+    if (q) ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(k => { if (!so[k] && q[k]) so[k] = q[k]; });
     let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
     const soV = await validar(soG);
     const plan = await crearPlan(soV);
@@ -838,7 +936,8 @@ function formSolicitud(tipo, name) {
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">${tipo === 'Compra' ? 'Confirmar compra' : 'Enviar solicitud'}</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
-    await crear({ doctype: 'TV Solicitud', tipo, producto: h.name, cantidad: +d.cantidad || 1, nombre: d.nombre, telefono: d.telefono, email: d.email, direccion: d.direccion, poblacion: d.poblacion, fecha_preferida: d.fecha_preferida || null, notas: d.notas, estado: 'Nueva' });
+    await crear({ doctype: 'TV Solicitud', tipo, producto: h.name, cantidad: +d.cantidad || 1, nombre: d.nombre, telefono: d.telefono, email: d.email, direccion: d.direccion, poblacion: d.poblacion, fecha_preferida: d.fecha_preferida || null, notas: d.notas, estado: 'Nueva', ...origenGuardado(), t: undefined });
+    try { window.posthog && posthog.capture('solicitud_creada', { tipo, producto: h.item, canal: origenGuardado().utm_source }); } catch {}
     await recargar();
     toast({ Visita: 'Solicitud de visita enviada. Te llamaremos para concretar el día.', Oferta: 'Solicitud de oferta enviada. Te la enviaremos en breve.', Compra: 'Compra registrada. Te enviaremos la proforma del 50 % para confirmarla.' }[tipo]);
   });
@@ -869,6 +968,7 @@ function detalleSol(x) {
    <tr><td>Obra</td><td>${esc([x.direccion, x.poblacion].filter(Boolean).join(', ') || '—')}</td></tr>
    ${x.fecha_preferida ? `<tr><td>Fecha preferida</td><td>${fmt(x.fecha_preferida, { weekday: 'long', day: 'numeric', month: 'long' })}</td></tr>` : ''}
    ${x.notas ? `<tr><td>Notas</td><td>${esc(x.notas)}</td></tr>` : ''}
+   <tr><td>Origen</td><td>${esc(norm_canal(x.utm_source))}${x.utm_medium ? ' / ' + esc(x.utm_medium) : ''}${x.utm_campaign ? ' · campaña ' + esc(x.utm_campaign) : ''}${x.gclid ? ' · clic Google Ads' : ''}${x.fbclid ? ' · clic Meta' : ''}</td></tr>
    ${x.oportunidad ? `<tr><td>Oportunidad</td><td>${enlaceErp('opportunity/' + encodeURIComponent(x.oportunidad), x.oportunidad)}</td></tr>` : ''}
    ${x.oferta ? `<tr><td>Oferta</td><td><button class="lnk" data-ofe="${esc(x.oferta)}">${esc(x.oferta)}</button></td></tr>` : ''}
    ${x.pedido ? `<tr><td>Pedido</td><td>${enlaceErp('sales-order/' + encodeURIComponent(x.pedido), x.pedido)}</td></tr>` : ''}</table>
@@ -879,7 +979,8 @@ async function solVisita(name) {
   const x = D.solicitudes.find(y => y.name === name);
   const cli = await asegurarCliente(x.nombre);
   const h = D.home.find(y => y.name === x.producto);
-  const o = await crear({ doctype: 'Opportunity', opportunity_from: 'Customer', party_name: cli, company: CFG.empresa, sales_stage: 'Visita técnica', opportunity_amount: h ? precioHome(h) * (x.cantidad || 1) : 0, currency: 'EUR', status: 'Open',
+  const utm = await asegurarUTM(x);
+  const o = await crear({ doctype: 'Opportunity', ...utm, opportunity_from: 'Customer', party_name: cli, company: CFG.empresa, sales_stage: 'Visita técnica', opportunity_amount: h ? precioHome(h) * (x.cantidad || 1) : 0, currency: 'EUR', status: 'Open',
     contact_email: x.email || null, contact_mobile: x.telefono || null, expected_closing: x.fecha_preferida || null });
   await fijar('TV Solicitud', name, { oportunidad: o.name, cliente: cli, estado: 'En curso' });
   await recargar(); toast(`Oportunidad ${o.name} creada en etapa «Visita técnica»`);
@@ -950,6 +1051,8 @@ function eventos() {
     else if (ds.act === 'nueva-oferta') formOferta();
     else if (ds.act === 'nuevo-lead') formLead();
     else if (ds.act === 'invitar') formInvitar();
+    else if (ds.act === 'gasto') formGasto();
+    else if (ds.act === 'enlace-campana') formEnlace();
     else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname); });
     else if (ds.act === 'mis') document.getElementById('mis-solicitudes')?.scrollIntoView({ behavior: 'smooth' });
     else if (ds.hprod) fichaHome(ds.hprod);
@@ -1116,7 +1219,15 @@ function escuchar(btn) {
 // ---------------------------------------------------------------- arranque
 async function usuario() { try { return await req('/api/method/frappe.auth.get_logged_user').then(j => j.message); } catch { return 'Guest'; } }
 function cookie(k) { const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; }
+function cargarPostHog() {
+  const k = window.TV_POSTHOG_KEY || CFG.posthogKey; if (!k || window.posthog) return;
+  const host = window.TV_POSTHOG_HOST || 'https://eu.i.posthog.com';
+  const sc = document.createElement('script'); sc.async = true; sc.src = host.replace('.i.posthog.com', '-assets.i.posthog.com') + '/static/array.js';
+  sc.onload = () => { try { posthog.init(k, { api_host: host, person_profiles: 'identified_only', capture_pageview: true }); } catch {} };
+  document.head.append(sc);
+}
 async function iniciar() {
+  capturarOrigen(); cargarPostHog();
   const s = document.createElement('style'); s.textContent = CSS; document.head.append(s);
   document.documentElement.classList.add('tv-on');
   const root = document.createElement('div'); root.id = 'tv';
