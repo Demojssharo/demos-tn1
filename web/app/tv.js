@@ -1281,7 +1281,7 @@ async function validarSimple(doctype, name, txt) {
     if (!pg.movimiento_banco && !confirmar(txt + ' no está casado con el extracto. Valídalo solo si lo has comprobado en el banco.')) return; }
   await validar(await leer(doctype, name));
   if (doctype === 'Payment Entry') { const pg = (D.pagos || []).find(x => x.name === name); if (pg.movimiento_banco) await conciliar(pg.movimiento_banco, 'Payment Entry', name, pg.paid_amount).catch(() => 0); }
-  await recargar(); toast(`${txt} validado y contabilizado`);
+  await recargar(); toast(doctype === 'Payment Entry' ? 'Pago validado y contabilizado' : 'Factura validada y contabilizada');
 }
 const confirmar = t => { st.confirmado = st.confirmado || {}; if (st.confirmado[t]) return true; st.confirmado[t] = true; toast(t + ' Pulsa otra vez para confirmar.', true); return false; };
 function vCompras() {
