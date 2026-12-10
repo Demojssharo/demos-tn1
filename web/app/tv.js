@@ -1081,7 +1081,7 @@ function vOfertas() {
   const sel = qs.find(q => q.name === st.oferta) || qs[0];
   const filtros = `<div class="bar">${FILTROS_OF.map(([k, t, fn]) => { const n = D.ofertas.filter(fn).length; return k !== 'todas' && !n ? '' : `<button data-fof="${k}" class="${F[0] === k ? 'on' : ''}">${t} (${n})</button>`; }).join('')}<input data-buscaof placeholder="Buscar cliente, nº o población" value="${esc(st.buscaOf || '')}" style="max-width:240px"></div>`;
   return `<h1>Ofertas</h1><p class="lead">Presupuestos de TECNI-VALLÈS en ERPNext. Al aceptarla el cliente, «Aceptada» crea el pedido con cobros 50/40/10, el proyecto (Gantt) y el pedido de compra a ON LEVEL.</p>
-  <div class="bar"><button class="pri" data-act="nueva-oferta">+ Nueva oferta</button></div>
+  <div class="bar"><button class="pri" data-act="nueva-oferta">+ Nueva oferta con el configurador</button><button data-act="oferta-libre" title="Líneas a mano, sin configurador">Oferta libre</button></div>
   ${filtros}
   ${qs.length ? `<div class="split"><div class="list">${qs.map(q => { const [t, c] = ESTADO_OF(q); return `<button class="row ${q === sel ? 'sel' : ''}" data-ofe="${esc(q.name)}"><span>${esc(sinDemo(q.customer_name || q.party_name))}<br><small>${esc(q.name)} · ${fmt(q.transaction_date)}</small></span><span style="text-align:right">${eur(q.net_total)}<br><span class="tag ${c}">${t}</span></span></button>`; }).join('')}</div>
   <div>${detalleOferta(sel)}</div></div>` : `<p class="vacio">${D.ofertas.length ? 'No hay ofertas con ese filtro.' : 'Todavía no hay ofertas.'}</p>`}`;
@@ -1130,7 +1130,7 @@ function formRevisarOferta(name) {
     for (const v of (D.visitas || []).filter(v => v.oferta === name)) await fijar('TV Visita', v.name, { oferta: n.name });
     if (q.firma_token) await call('frappe.client.set_value', { doctype: 'Web Page', name: (await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(q.firma_token)]]))[0]?.name || '-', fieldname: 'published', value: 0 }).catch(() => null);
     st.oferta = n.name; st.filtroOf = 'borrador'; await recargar(); toast(`${name} anulada · nueva versión ${n.name} en borrador`);
-    setTimeout(() => formOferta({}, n.name), 60);
+    setTimeout(() => q.configuracion ? reconfigurar(n.name) : formOferta({}, n.name), 60);
   });
 }
 // ---------------------------------------------------------------- CONFIGURADOR (presupuesto en la visita, como un configurador de coches)
@@ -1206,6 +1206,7 @@ function vConfigurador() {
        ${g.ops.filter(o => o.editable && (c.sel[g.nombre] || []).includes(o.name)).map(o => `<div class="medida"><span>${esc(o.nombre)}</span><span class="lead" style="margin:0;font-size:12px">importe ajustable según lo visto en la obra</span><input type="number" min="0" step="10" data-cfgimp="${esc(o.name)}" value="${c.imp[o.name] ?? o.precio}"></div>`).join('')}</div>`; }).join('')}
   </div><aside class="cfg-res" id="cfg-res">${resumenCfg()}</aside></div>`;
 }
+const tieneCfg = item => { const p = D.productos.find(x => x.item_code === item); return !!p && (D.opciones || []).some(o => o.activo && o.familia && aplicaOpc(o, p)); };
 function abrirConfigurador(visita) {
   const v = (D.visitas || []).find(x => x.name === visita); const p = v?.producto && D.productos.find(x => x.item_code === v.producto);
   st.cfg = p && gruposCfg(p).length ? iniciarCfg(p.item_code, { visita }) : { visita, familia: p?.item_group };
@@ -1219,7 +1220,7 @@ function reconfigurar(oferta) {
 }
 async function guardarCfg() {
   const c = st.cfg, it = c?.item && D.productos.find(p => p.item_code === c.item); if (!it) throw new Error('Elige un modelo');
-  const v = c.visita && (D.visitas || []).find(x => x.name === c.visita);
+  const v = (c.visita && (D.visitas || []).find(x => x.name === c.visita)) || (!c.oferta && c.cliente && (D.visitas || []).find(x => !x.oferta && x.estado !== 'Cancelada' && [x.nombre, x.cliente].some(n => n && norm(sinDemo(n)) === norm(sinDemo(c.cliente)))));
   const nombreCli = (v ? v.cliente || v.nombre : c.oferta ? (D.ofertas.find(x => x.name === c.oferta)?.party_name || '') : c.cliente || '').trim();
   if (!nombreCli) throw new Error('Indica el nombre del cliente');
   const L = lineasCfg(c);
@@ -2059,7 +2060,8 @@ function eventos() {
     else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
     else if (ds.act === 'recargar') accion(async () => { await recargar(); toast('Datos actualizados'); });
     else if (ds.act === 'nuevo-producto') formProducto(null);
-    else if (ds.act === 'nueva-oferta') formOferta();
+    else if (ds.act === 'nueva-oferta') { st.cfg = {}; ir('configurador'); }
+    else if (ds.act === 'oferta-libre') formOferta();
     else if (ds.act === 'nuevo-lead') formLead();
     else if (ds.act === 'invitar') formInvitar();
     else if (ds.act === 'nuevo-empleado') formEmpleado();
@@ -2101,10 +2103,11 @@ function eventos() {
     else if (ds.solestado) accion(async () => { await fijar('TV Solicitud', ds.s, { estado: ds.solestado }); await recargar(); toast('Solicitud: ' + ds.solestado); });
     else if (ds.per) { st.periodo = ds.per; try { localStorage.setItem('tv-periodo', ds.per); } catch {} pintar(); }
     else if (ds.fam) { st.familia = ds.fam; pintar(); }
+    else if (ds.ofertar && tieneCfg(ds.ofertar)) { e.stopPropagation(); st.cfg = iniciarCfg(ds.ofertar); ir('configurador'); }
     else if (ds.ofertar) { e.stopPropagation(); formOferta({ lineas: [{ item_code: ds.ofertar, qty: 1, dto: D.productos.find(p => p.item_code === ds.ofertar)?.descuento_catalogo || 0 }] }); }
     else if (ds.prod) formProducto(ds.prod);
     else if (ds.ofe) ir('ofertas', { oferta: ds.ofe });
-    else if (ds.ofcli) formOferta({ cliente: ds.ofcli });
+    else if (ds.ofcli) { st.cfg = { cliente: ds.ofcli }; ir('configurador'); }
     else if (ds.enviar) accion(async () => { const d = await leer('Quotation', ds.enviar); await validar(d); await recargar(); toast('Oferta validada: ya puedes enviar el PDF'); });
     else if (ds.editarOf) formOferta({}, ds.editarOf);
     else if (ds.aceptar) aceptarOferta(ds.aceptar);
@@ -2202,7 +2205,8 @@ function responder(entrada) {
     const cliLimpio = (cliTxt || '').replace(/^\s*(para|a|de)\s+/i, '').trim();
     const cli = buscarCliente(cliLimpio), prod = prodTxt ? buscarProducto(prodTxt) : null;
     ir('ofertas');
-    formOferta({ cliente: cli ? cli.name : cliLimpio, lineas: prod ? [{ item_code: prod.item_code, qty: 1, dto: prod.descuento_catalogo || 0 }] : [] });
+    if (!prod || tieneCfg(prod.item_code)) { st.cfg = prod ? iniciarCfg(prod.item_code, { cliente: cli ? cli.name : cliLimpio }) : { cliente: cli ? cli.name : cliLimpio }; ir('configurador'); }
+    else formOferta({ cliente: cli ? cli.name : cliLimpio, lineas: [{ item_code: prod.item_code, qty: 1, dto: prod.descuento_catalogo || 0 }] });
     return botMsg(`Abro una oferta nueva${cli || cliLimpio ? ' para ' + sinDemo(cli ? cli.name : cliLimpio) + (cli ? '' : ' (cliente nuevo)') : ''}${prod ? ' con ' + prod.item_name : ''}. Revisa las líneas y pulsa «Guardar y validar».`);
   }
   if ((m = t.match(/(nuevo|nueva|crea|crear|alta)( un| una)? (lead|contacto|cliente potencial)\s*(.*)/))) {
