@@ -77,11 +77,11 @@ async function cargar() {
     seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
-    seguro('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    seguro('Lead', ['name', 'lead_name', 'company_name', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
+    seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
     seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
     seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
@@ -795,7 +795,7 @@ const ahoraHHMM = () => { const d = new Date(), z = n => String(n).padStart(2, '
 async function conciliarVisitas() {
   // Garantiza el circuito: toda solicitud de visita de la web y todo lead (email, teléfono, manual…) tienen su visita técnica.
   let n = 0; const V = D.visitas || [];
-  for (const sol of (D.solicitudes || []).filter(x => x.tipo === 'Visita' && x.estado !== 'Descartada' && !V.some(v => v.solicitud === x.name))) {
+  for (const sol of (D.solicitudes || []).filter(x => ['Visita', 'Oferta'].includes(x.tipo) && !['Descartada', 'Convertida'].includes(x.estado) && !x.oferta && !V.some(v => v.solicitud === x.name))) {
     const h = (D.home || []).find(y => y.name === sol.producto);
     const clave = v => String(v || '').replace(/\D/g, '').slice(-9);
     let lead = D.leads.find(l => (sol.telefono && clave(l.mobile_no) === clave(sol.telefono)) || (sol.email && l.email_id === sol.email));
@@ -806,7 +806,15 @@ async function conciliarVisitas() {
   }
   for (const l of D.leads.filter(l => !['Do Not Contact', 'Converted'].includes(l.status) && !V.some(v => v.lead === l.name))) {
     if (n && (D.visitas || []).some(v => v.lead === l.name)) continue;
-    await crear({ doctype: 'TV Visita', estado: 'Pendiente de agendar', origen: origenDeLead(l), nombre: l.company_name || l.lead_name, telefono: l.mobile_no || null, email: l.email_id || null, poblacion: l.city || null, lead: l.name, utm_source: l.utm_source || null, utm_campaign: l.utm_campaign || null }).catch(() => null);
+    const q = (D.ofertas || []).find(o => o.party_name === l.name || [l.company_name, l.lead_name].filter(Boolean).some(x => norm(sinDemo(x)) === norm(sinDemo(o.customer_name || o.party_name))));
+    if (q && V.some(v => v.oferta === q.name)) continue;
+    await crear({ doctype: 'TV Visita', estado: q ? 'Realizada' : 'Pendiente de agendar', oferta: q?.name || null, cliente: q && q.quotation_to !== 'Lead' ? q.party_name : null, fecha: q ? (q.transaction_date + ' 10:00:00') : null, origen: origenDeLead(l), nombre: l.company_name || l.lead_name, telefono: l.mobile_no || null, email: l.email_id || null, poblacion: l.city || null, lead: l.name, utm_source: l.utm_source || null, utm_campaign: l.utm_campaign || null }).catch(() => null);
+    n++;
+  }
+  // Ofertas que ya existían sin visita: se registra la visita como realizada para cerrar el circuito.
+  const V2 = await lista('TV Visita', ['name', 'oferta'], [], null, 2000).catch(() => V);
+  for (const q of (D.ofertas || []).filter(o => o.docstatus !== 2 && !V2.some(v => v.oferta === o.name))) {
+    await crear({ doctype: 'TV Visita', estado: 'Realizada', origen: q.utm_source ? origenDeLead({ utm_source: q.utm_source }) : 'Manual', fecha: (q.transaction_date || hoy) + ' 10:00:00', nombre: q.customer_name || q.party_name, cliente: q.quotation_to === 'Lead' ? null : q.party_name, lead: q.quotation_to === 'Lead' ? q.party_name : null, oferta: q.name, direccion: q.direccion_obra || null, poblacion: q.poblacion_obra || null, resultado: 'Registrada a posteriori: la oferta ya existía antes del circuito de visitas.', utm_source: q.utm_source || null }).catch(() => null);
     n++;
   }
   return n;
