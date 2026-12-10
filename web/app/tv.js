@@ -338,8 +338,12 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .tot{display:grid;grid-template-columns:1fr auto;gap:2px 16px;justify-content:end;text-align:right;font-variant-numeric:tabular-nums}
 #tv .tot b{font-size:18px}
 /* asistente */
-#tv-bot-btn{position:fixed;right:22px;bottom:22px;z-index:7;border-radius:999px!important;padding:12px 18px!important;background:var(--ink)!important;color:#fff!important;border-color:var(--ink)!important;box-shadow:0 6px 20px rgba(0,0,0,.2)}
-#tv-bot{position:fixed;right:22px;bottom:80px;width:min(380px,calc(100% - 24px));height:min(520px,calc(100% - 110px));background:#fff;border:2px solid var(--ink);border-radius:10px;z-index:7;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#tv-bot-btn{margin:10px 14px 4px;display:flex;gap:10px;align-items:center;justify-content:flex-start;border-radius:8px!important;padding:10px 14px!important;background:var(--ink)!important;color:#fff!important;border-color:var(--ink)!important;font-weight:600}
+#tv-bot-btn.on{background:var(--red)!important;border-color:var(--red)!important}
+#tv.con-bot{grid-template-columns:232px 360px 1fr}
+#tv.con-bot #tv-bot{order:1;border-left:0;border-right:1px solid var(--ink)}
+#tv.con-bot #tv-main{order:2}
+#tv-bot{position:relative;background:#fff;border-left:1px solid var(--ink);display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden}
 #tv-bot header{padding:10px 14px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center}
 #tv-bot .msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 #tv-bot .m{max-width:88%;padding:8px 11px;border-radius:10px;font-size:14px;white-space:pre-wrap}
@@ -400,6 +404,8 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
  #tv .lb select,#tv .lb input[data-b=coste]{grid-column:span 1}
  #tv{grid-template-columns:1fr}
  #tv aside{position:fixed;inset:0 30% 0 0;z-index:8;transform:translateX(-105%);transition:.2s}
+ #tv.con-bot{grid-template-columns:1fr}
+ #tv-bot{position:fixed;inset:auto 0 0 0;height:60%;border-left:0;border-top:2px solid var(--ink);z-index:9}
  body.tv-menu-open #tv aside{transform:none}
  #tv .hamb{display:inline-flex;margin-bottom:12px}
  #tv-main{padding:18px 16px 110px}
@@ -2061,6 +2067,7 @@ function responder(entrada) {
 }
 function botPintar() {
   let b = $('#tv-bot');
+  $('#tv')?.classList.toggle('con-bot', !!BOT.abierto); $('#tv-bot-btn')?.classList.toggle('on', !!BOT.abierto);
   if (!BOT.abierto) { b?.remove(); return; }
   if (b) return;
   b = document.createElement('div'); b.id = 'tv-bot'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', 'Asistente');
@@ -2137,9 +2144,9 @@ async function iniciar() {
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
    <nav aria-label="Secciones">${GRUPOS.map(([g, t, d, vs]) => `<a href="#${vs[0]}" data-v="${vs[0]}" data-g="${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
    <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
+   <button id="tv-bot-btn" type="button" aria-label="Abrir asistente">💬 Asistente</button>
    <div class="pie"><span id="tv-user"></span><span>Perfil empleado · todo se lee y guarda en ERPNext en directo.</span></div></aside>
-   <main id="tv-main" tabindex="-1"></main>
-   <button id="tv-bot-btn" type="button" aria-label="Abrir asistente">💬 Asistente</button>`;
+   <main id="tv-main" tabindex="-1"></main>`;
   eventos();
   $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
   $('#tv-user').textContent = USUARIO.nombre || u;
