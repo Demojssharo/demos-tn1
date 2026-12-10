@@ -19,7 +19,7 @@ const CFG = {
   proveedorFabrica: 'On Level Quality SL',
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
-  familiasProducto: ['Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras', 'Montacargas'],
+  familiasProducto: ['Ascensores domésticos', 'Elevadores verticales', 'Sillas salvaescaleras', 'Plataformas salvaescaleras', 'Montacargas', 'Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras'],
   posthogKey: '', // clave pública del proyecto de PostHog (empieza por phc_); vacía = sin PostHog
   prefijos: { 'Ascensores unifamiliares': 'ASC', 'Plataformas elevadoras': 'PLA', 'Salvaescaleras': 'SAL', 'Montacargas': 'MON', 'Mantenimiento y servicios': 'SER' },
 };
@@ -74,7 +74,7 @@ async function cargar() {
   const E = CFG.empresa;
   const [fams, items, precios, clientes, ofertas, pedidos, cobros, facturas, leads, opps, proyectos, compras, tecnicosCampo] = await Promise.all([
     seguro('Item Group', ['name'], [['parent_item_group', '=', CFG.grupoCatalogo]], 'lft asc', 50),
-    seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
+    seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'url_ficha', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
     seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
@@ -138,7 +138,7 @@ async function cargar() {
   D.cargado = true;
 }
 
-const CAMPOS_HOME = ['name', 'item', 'item_name', 'familia', 'zona', 'precio', 'descuento', 'imagen', 'render', 'video', 'descripcion', 'orden', 'publicado'];
+const CAMPOS_HOME = ['name', 'item', 'item_name', 'familia', 'zona', 'precio', 'descuento', 'imagen', 'render', 'video', 'ficha', 'descripcion', 'orden', 'publicado'];
 const CAMPOS_SOL = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'gclid', 'fbclid', 'referrer', 'landing_page', 'name', 'tipo', 'producto', 'producto_nombre', 'cantidad', 'estado', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'fecha_preferida', 'notas', 'cliente', 'oportunidad', 'oferta', 'pedido', 'owner', 'creation'];
 function homeIncrustada() { try { const e = document.getElementById('tv-home-data'); return e ? JSON.parse(e.textContent) : null; } catch { return null; } }
 async function homeDesdeServidor() {
@@ -155,7 +155,7 @@ async function cargarComprador() {
 }
 // La home de compradores es un espejo (TV Producto Home) de los productos marcados: así el comprador
 // solo puede leer lo publicado y nunca costes ni productos internos.
-function datosHome(p) { return { item: p.item_code, item_name: p.item_name, familia: p.item_group, zona: p.zona_catalogo || '', precio: p.precio || 0, descuento: p.descuento_catalogo || 0, imagen: p.image || '', render: p.url_render || '', video: p.url_video || '', descripcion: p.description || '', publicado: p.mostrar_en_home && p.is_sales_item ? 1 : 0 }; }
+function datosHome(p) { return { item: p.item_code, item_name: p.item_name, familia: p.item_group, zona: p.zona_catalogo || '', precio: p.precio || 0, descuento: p.descuento_catalogo || 0, imagen: p.image || '', render: p.url_render || '', video: p.url_video || '', ficha: p.url_ficha || '', descripcion: p.description || '', publicado: p.mostrar_en_home && p.is_sales_item ? 1 : 0 }; }
 async function sincronizarHome() {
   let cambios = 0;
   for (const p of D.productos) {
@@ -722,6 +722,7 @@ function formProducto(codigo, previo = {}) {
    <label>Foto <small>${p?.image ? 'ya tiene foto; sube otra para cambiarla' : 'JPG o PNG'}</small><input name="foto" type="file" accept="image/*"></label>
    <div class="dos"><label>Enlace al render 3D <small>visor 3D o imagen; lo ve el comprador</small><input name="url_render" type="url" value="${v('url_render')}" placeholder="https://"></label>
    <label>Enlace al vídeo <small>YouTube, Vimeo…; lo ve el comprador</small><input name="url_video" type="url" value="${v('url_video')}" placeholder="https://"></label></div>
+   <label>Ficha técnica (PDF) <small>enlace al catálogo del modelo; lo ve el comprador</small><input name="url_ficha" type="url" value="${v('url_ficha')}" placeholder="https://"></label>
    <fieldset class="bomset"><legend>Lista de materiales <small>opcional</small></legend>
     <p class="lead" style="margin:0 0 8px;font-size:12px">${AYUDA_CAMPOS.bom}</p>
     <div class="lb cab"><span>Componente o servicio</span><span>Ud.</span><span>Proveedor</span><span>Coste €</span><span></span></div>
@@ -734,7 +735,7 @@ function formProducto(codigo, previo = {}) {
   async f => {
     const d = Object.fromEntries(new FormData(f)); const foto = f.foto.files[0];
     const campos = { item_name: d.item_name.trim(), item_group: d.item_group, description: d.description || d.item_name, zona_catalogo: d.zona_catalogo, descuento_catalogo: +d.descuento_catalogo || 0,
-      url_render: d.url_render || null, url_video: d.url_video || null, standard_rate: +d.precio, is_sales_item: f.is_sales_item.checked ? 1 : 0, mostrar_en_home: f.mostrar_en_home.checked ? 1 : 0 };
+      url_render: d.url_render || null, url_video: d.url_video || null, url_ficha: d.url_ficha || null, standard_rate: +d.precio, is_sales_item: f.is_sales_item.checked ? 1 : 0, mostrar_en_home: f.mostrar_en_home.checked ? 1 : 0 };
     let codigo = p?.item_code;
     if (p) await fijar('Item', codigo, campos);
     else {
@@ -1689,6 +1690,7 @@ function vMontaje() {
 }
 
 // ---------------------------------------------------------------- HOME (compradores)
+const precioTxt = (h, iva) => h.precio ? `<b${iva ? ' style="font-size:26px"' : ''}>${eur(precioHome(h))}</b>${h.descuento ? ` <s>${eur(h.precio)}</s>${iva ? ` <span class="tag red">−${h.descuento}%</span>` : ''}` : ''} <small>+ IVA${iva ? ' · ' + eur(precioHome(h) * (1 + IVA)) + ' con IVA' : ''}</small>` : `<b${iva ? ' style="font-size:22px"' : ''}>Precio a consultar</b> <small>te preparamos una oferta a medida</small>`;
 const precioHome = h => Math.round((h.precio || 0) * (1 - (h.descuento || 0) / 100) * 100) / 100;
 const imgHome = h => h.imagen ? `<img src="${esc(h.imagen)}" alt="${esc(h.item_name)}" loading="lazy">` : `<svg viewBox="0 0 240 180" aria-hidden="true">${DIBUJO[h.familia] || DIBUJO['Mantenimiento y servicios']}</svg>`;
 const ESTADO_SOL = { 'Nueva': ['Recibida', ''], 'En curso': ['En curso', ''], 'Convertida': ['Atendida', 'ok'], 'Descartada': ['Cerrada', 'mut'] };
@@ -1698,12 +1700,12 @@ function vHome() {
   const mias = USUARIO.empleado ? [] : D.solicitudes;
   return `${USUARIO.empleado ? `<div class="aviso">Vista previa de la home de compradores: <b>${location.origin}/home</b>. Solo muestra los productos marcados «Mostrar en la home» en el Catálogo (${hs.length}). Los compradores no ven nada más.</div>` : ''}
   <section class="hero"><h1>Ascensores, plataformas y salvaescaleras</h1><p class="lead">Elige un producto y pide una visita técnica, una oferta a medida o cómpralo directamente, sin registrarte. Instalación en Barcelona y el Vallès.</p>
-   <div class="bar"><button class="pri grande" data-act="llamada">📞 Te llamamos</button><span class="lead" style="margin:0">Déjanos tu teléfono y te asesoramos sin compromiso.</span></div></section>
+   <div class="bar"><button class="pri grande" data-act="llamada">📞 Te llamamos</button><span class="lead" style="margin:0">Déjanos tu teléfono y te asesoramos sin compromiso, o llama gratis al <a href="tel:+34900182838"><b>900 18 28 38</b></a>. Fabricación propia, garantía y financiación hasta 5 años.</span></div></section>
   ${fams.map(f => `<h2>${esc(f)}</h2><div class="grid">${hs.filter(h => h.familia === f).map(h => `<article class="card" data-hprod="${esc(h.name)}" tabindex="0" role="button" aria-label="Ver ${esc(h.item_name)}">
     <div class="img">${imgHome(h)}</div><h3>${esc(h.item_name)}</h3><p style="margin:0;font-size:14px">${esc(h.descripcion)}</p>
     <div class="meta"><span>Zona: <b>${esc(h.zona || '—')}</b></span>${h.render ? '<span>Render 3D</span>' : ''}${h.video ? '<span>Vídeo</span>' : ''}</div>
-    <div class="pr"><b>${eur(precioHome(h))}</b>${h.descuento ? `<s>${eur(h.precio)}</s>` : ''} <small>+ IVA</small></div>
-    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button><button class="lnk" data-llamar="${esc(h.name)}">📞 Te llamamos</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
+    <div class="pr">${precioTxt(h)}</div>
+    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button ${h.precio ? '' : 'class="pri" '}data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button>${h.precio ? `<button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>` : ''}<button class="lnk" data-llamar="${esc(h.name)}">📞 Te llamamos</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
   ${!USUARIO.empleado && USUARIO.id && USUARIO.id !== 'Guest' ? `<h2 id="mis-solicitudes">Mis solicitudes</h2>${mias.length ? `<table><tr><th>Fecha</th><th>Solicitud</th><th>Producto</th><th>Estado</th></tr>${mias.map(x => `<tr><td>${fmt(x.creation)}</td><td>${esc(x.tipo === 'Compra' ? 'Compra' : x.tipo === 'Visita' ? 'Visita técnica' : 'Oferta')}</td><td>${esc(x.producto_nombre || '')}${x.cantidad > 1 ? ' × ' + x.cantidad : ''}</td><td><span class="tag ${ESTADO_SOL[x.estado]?.[1] || ''}">${ESTADO_SOL[x.estado]?.[0] || esc(x.estado)}</span></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no has hecho ninguna solicitud.</p>'}` : ''}`;
 }
 function fichaHome(name) {
@@ -1711,10 +1713,10 @@ function fichaHome(name) {
   abrirCajon(h.item_name, `<div class="img ficha">${imgHome(h)}</div>
    <p>${esc(h.descripcion)}</p>
    <div class="meta"><span>${esc(h.familia)}</span><span>Zona: <b>${esc(h.zona || '—')}</b></span></div>
-   <div class="pr"><b style="font-size:26px">${eur(precioHome(h))}</b>${h.descuento ? ` <s>${eur(h.precio)}</s> <span class="tag red">−${h.descuento}%</span>` : ''} <small>+ IVA · ${eur(precioHome(h) * (1 + IVA))} con IVA</small></div>
-   <div class="bar">${h.render ? `<a class="btn" href="${esc(h.render)}" target="_blank" rel="noopener">Ver render 3D</a>` : ''}${h.video ? `<a class="btn" href="${esc(h.video)}" target="_blank" rel="noopener">Ver vídeo</a>` : ''}</div>
-   <p class="lead" style="font-size:13px">Precio orientativo del equipo instalado. La obra civil depende del hueco; en la visita técnica lo concretamos.</p>`,
-  `<button type="button" data-llamar="${esc(h.name)}">📞 Te llamamos</button><button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button><button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>`, async () => {});
+   <div class="pr">${precioTxt(h, true)}</div>
+   <div class="bar">${h.ficha ? `<a class="btn" href="${esc(h.ficha)}" target="_blank" rel="noopener">Ficha técnica (PDF)</a>` : ''}${h.render ? `<a class="btn" href="${esc(h.render)}" target="_blank" rel="noopener">Ver render 3D</a>` : ''}${h.video ? `<a class="btn" href="${esc(h.video)}" target="_blank" rel="noopener">Ver vídeo</a>` : ''}</div>
+   <p class="lead" style="font-size:13px">${h.precio ? 'Precio orientativo del equipo instalado. La obra civil depende del hueco; en la visita técnica lo concretamos.' : 'Cada instalación se hace a medida: tras la visita técnica te enviamos la oferta cerrada. Financiación hasta 5 años.'}</p>`,
+  `<button type="button" data-llamar="${esc(h.name)}">📞 Te llamamos</button><button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" ${h.precio ? '' : 'class="pri" '}data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button>${h.precio ? `<button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>` : ''}`, async () => {});
 }
 async function enviarSolicitud(doc) {
   const datos = { doctype: 'TV Solicitud', estado: 'Nueva', ...doc }; delete datos.t;
