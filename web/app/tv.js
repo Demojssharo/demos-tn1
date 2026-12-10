@@ -286,6 +286,7 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv button.kcard{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;margin:0 0 6px;font-weight:400}
 #tv button.kcard:hover{border-color:var(--ink)}
 #tv button.kcard.alerta{border-left:4px solid var(--red)}
+#tv button.kpi{border:0;border-radius:0;background:none;color:inherit;font:inherit;padding:inherit;text-align:left}
 #tv .kcard small{display:block;color:var(--mut);margin-top:2px}
 #tv .sig{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:8px;padding:12px 14px;margin:6px 0 16px}
 #tv details.sec{border-top:1px solid var(--rule);padding:10px 0}
