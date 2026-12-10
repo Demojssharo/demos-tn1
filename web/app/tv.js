@@ -93,6 +93,7 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
+  D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
@@ -182,6 +183,7 @@ const VISTAS = [
   ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
   ['solicitudes', 'Solicitudes', 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5'],
+  ['visitas', 'Visitas técnicas', 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'],
   ['leads', 'Leads y oportunidades', 'M3 4h18l-7 8v6l-4 2v-8z'],
   ['ofertas', 'Ofertas', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8'],
   ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
@@ -433,6 +435,7 @@ function vPanel() {
    <div class="kpi"><small>Ventas firmadas (sin IVA)</small><b>${eur(a.ventas)}</b><span>${a.pedidos} pedido(s)</span><br>${delta(a.ventas, b.ventas)}</div>
    <div class="kpi"><small>Rentabilidad</small><b>${a.margen == null ? '—' : a.margen.toFixed(1) + ' %'}</b><span>${a.margen == null ? 'falta el coste de compra a fábrica' : 'margen sobre venta'}</span><br>${a.margen == null || b.margen == null ? '<span class="d na">sin comparativa</span>' : delta(a.margen, b.margen, true)}</div>
   </div>
+  ${bloqueVisitas()}
   ${bloqueCAC()}
   <div class="cols">
    <div>${(() => { const nv = (D.solicitudes || []).filter(x => x.estado === 'Nueva'); return `<h2>Solicitudes nuevas desde la home</h2>${nv.length ? `<table>${nv.slice(0, 6).map(x => `<tr><td><button class="lnk" data-v="solicitudes" data-solir="${esc(x.name)}">${esc(TIPO_SOL[x.tipo])}</button></td><td>${esc(x.nombre)}<br><small>${esc(x.producto_nombre || '')}</small></td><td>${fmt(x.creation)}</td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna pendiente.</p>'}`; })()}
@@ -492,6 +495,23 @@ function cac(per, anyo) {
   D.pedidos.filter(s => en(s.transaction_date)).forEach(s => { const r = f(canalDePedido(s)); r.pedidos++; r.ventas += s.net_total || 0; });
   (D.gastos || []).filter(g => en(g.fecha)).forEach(g => f(norm_canal(g.canal)).gasto += g.importe || 0);
   return Object.values(filas).sort((x, y) => y.gasto - x.gasto || y.ventas - x.ventas);
+}
+function bloqueVisitas() {
+  const V = D.visitas || [], [a, b] = rango(st.periodo, HOY.getFullYear()), en = s => { if (!s) return false; const d = pd(s); return d >= a && d <= b; };
+  const filas = ORIGENES.map(o => { const vs = V.filter(v => v.origen === o); const nuevas = vs.filter(v => en(v.creation)); const real = vs.filter(v => v.estado === 'Realizada' && en(v.fecha || v.creation)); const conOf = real.filter(v => v.oferta);
+    return { o, nuevas: nuevas.length, realizadas: real.length, ofertas: conOf.length }; }).filter(r => r.nuevas || r.realizadas);
+  const tot = filas.reduce((s, r) => ({ nuevas: s.nuevas + r.nuevas, realizadas: s.realizadas + r.realizadas, ofertas: s.ofertas + r.ofertas }), { nuevas: 0, realizadas: 0, ofertas: 0 });
+  const proximas = V.filter(v => v.estado === 'Agendada' && v.fecha && v.fecha.slice(0, 10) >= hoy).sort((x, y) => x.fecha.localeCompare(y.fecha)).slice(0, 6);
+  const porAgendar = V.filter(v => v.estado === 'Pendiente de agendar'), sinOferta = V.filter(v => v.estado === 'Realizada' && !v.oferta);
+  const leadsSin = D.leads.filter(l => !['Do Not Contact', 'Converted'].includes(l.status) && !V.some(v => v.lead === l.name)).length;
+  return `<h2>Visitas técnicas</h2>
+  <div class="kpis"><div class="kpi"><small>Visitas solicitadas</small><b>${tot.nuevas}</b><span>${filas.map(r => `${esc(r.o)} ${r.nuevas}`).join(' · ') || 'en el periodo'}</span></div>
+   <div class="kpi"><small>Por agendar</small><b>${porAgendar.length}</b><span>${porAgendar.filter(v => v.origen === 'Web').length} de la web</span></div>
+   <div class="kpi"><small>Realizadas</small><b>${tot.realizadas}</b><span>${proximas.length} próximas agendadas</span></div>
+   <div class="kpi"><small>Visita → oferta</small><b>${tot.realizadas ? Math.round(tot.ofertas / tot.realizadas * 100) + ' %' : '—'}</b><span>${sinOferta.length} realizadas sin oferta</span></div></div>
+  ${leadsSin ? `<p class="aviso">${leadsSin} lead(s) sin visita: se crean al abrir la sección Visitas.</p>` : ''}
+  <div class="cols"><div><h3 style="margin-top:14px">Próximas visitas</h3>${proximas.length ? `<table>${proximas.map(v => `<tr><td style="white-space:nowrap">${fmtHora(v.fecha)}</td><td><button class="lnk" data-v="visitas" data-visita="${esc(v.name)}">${esc(sinDemo(v.nombre))}</button><br><small>${esc(v.origen)}${v.tecnico ? ' · ' + esc(v.tecnico) : ''}</small></td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna agendada.</p>'}</div>
+   <div><h3 style="margin-top:14px">Pendientes de acción</h3>${porAgendar.length || sinOferta.length ? `<table>${porAgendar.slice(0, 4).map(v => `<tr><td><span class="tag red">Por agendar</span></td><td><button class="lnk" data-v="visitas" data-visita="${esc(v.name)}">${esc(sinDemo(v.nombre))}</button> <small>${esc(v.origen)}</small></td></tr>`).join('')}${sinOferta.slice(0, 4).map(v => `<tr><td><span class="tag red">Sin oferta</span></td><td><button class="lnk" data-v="visitas" data-visita="${esc(v.name)}">${esc(sinDemo(v.nombre))}</button> <small>${fmt(v.fecha)}</small></td></tr>`).join('')}</table>` : '<p class="vacio">Todo al día.</p>'}</div></div>`;
 }
 function bloqueCAC() {
   const filas = cac(st.periodo, HOY.getFullYear());
@@ -743,7 +763,9 @@ async function guardarBom(codigo, actual, lineas) {
 const ETAPAS = ['Nuevo lead', 'Contactado', 'Visita técnica', 'Presupuesto enviado', 'Negociación', 'Ganado'];
 function embudo() {
   const r = [], EL = { Lead: 'Nuevo lead', Open: 'Contactado', Replied: 'Contactado', Interested: 'Contactado' };
-  D.leads.forEach(l => { if (EL[l.status]) r.push({ id: l.name, tipo: 'Lead', ruta: 'lead', cliente: l.company_name || l.lead_name, contacto: l.lead_name, etapa: EL[l.status], importe: 0, origen: l.utm_source }); });
+  const V = D.visitas || [];
+  D.leads.forEach(l => { if (EL[l.status] && !V.some(v => v.lead === l.name)) r.push({ id: l.name, tipo: 'Lead', ruta: 'lead', cliente: l.company_name || l.lead_name, contacto: l.lead_name, etapa: EL[l.status], importe: 0, origen: l.utm_source }); });
+  V.filter(v => v.estado !== 'Cancelada' && !v.oferta).forEach(v => r.push({ id: v.name, tipo: 'Visita · ' + estadoVisita(v).toLowerCase(), ruta: 'tv-visita', cliente: v.nombre, etapa: 'Visita técnica', importe: 0, origen: v.origen, visita: true }));
   D.opps.forEach(o => { if (['Open', 'Replied', 'Quotation'].includes(o.status)) r.push({ id: o.name, tipo: 'Oportunidad', ruta: 'opportunity', cliente: o.customer_name || o.party_name, etapa: o.sales_stage || 'Contactado', importe: o.opportunity_amount || 0, prob: o.probability }); });
   D.ofertas.forEach(q => { const e = q.docstatus === 0 || q.status === 'Open' ? 'Presupuesto enviado' : q.status === 'Ordered' ? 'Ganado' : null; if (e) r.push({ id: q.name, tipo: 'Oferta', ruta: 'quotation', cliente: q.customer_name || q.party_name, etapa: e, importe: q.net_total }); });
   return r;
@@ -752,22 +774,128 @@ function vLeads() {
   const E = embudo(), abiertos = E.filter(x => x.etapa !== 'Ganado');
   return `<h1>Leads y oportunidades</h1><p class="lead">${abiertos.length} abiertos · ${eur(abiertos.reduce((s, x) => s + x.importe, 0))} en juego. Los leads y oportunidades viven en el CRM de ERPNext.</p>
   <div class="bar"><button class="pri" data-act="nuevo-lead">+ Nuevo lead</button><a class="btn" href="${erp('lead')}" target="_blank" rel="noopener">Leads en ERPNext ↗</a><a class="btn" href="${erp('opportunity')}" target="_blank" rel="noopener">Oportunidades ↗</a></div>
-  <div class="kanban">${ETAPAS.map(et => { const c = E.filter(x => x.etapa === et); return `<div class="col"><h4><span>${et}</span><span>${c.length}</span></h4>${c.map(x => `<div class="kc"><b>${esc(sinDemo(x.cliente))}</b><small>${x.tipo} · ${enlaceErp(x.ruta + '/' + encodeURIComponent(x.id), x.id)}</small>${x.importe ? `<div>${eur(x.importe)}${x.prob ? ' · ' + x.prob + ' %' : ''}</div>` : ''}${x.origen ? `<small>Origen: ${esc(x.origen)}</small>` : ''}${x.tipo !== 'Oferta' ? `<div style="margin-top:6px"><button class="lnk" data-ofcli="${esc(x.cliente)}">Crear oferta</button></div>` : ''}</div>`).join('') || '<small class="vacio">—</small>'}</div>`; }).join('')}</div>`;
+  <div class="kanban">${ETAPAS.map(et => { const c = E.filter(x => x.etapa === et); return `<div class="col"><h4><span>${et}</span><span>${c.length}</span></h4>${c.map(x => `<div class="kc"><b>${esc(sinDemo(x.cliente))}</b><small>${x.tipo} · ${enlaceErp(x.ruta + '/' + encodeURIComponent(x.id), x.id)}</small>${x.importe ? `<div>${eur(x.importe)}${x.prob ? ' · ' + x.prob + ' %' : ''}</div>` : ''}${x.origen ? `<small>Origen: ${esc(x.origen)}</small>` : ''}${x.visita ? `<div style="margin-top:6px"><button class="lnk" data-visita="${esc(x.id)}" data-v="visitas">Ver visita</button></div>` : ''}</div>`).join('') || '<small class="vacio">—</small>'}</div>`; }).join('')}</div>`;
 }
-function formLead(previo = {}) {
-  abrirCajon('Nuevo lead', `
-   <label>Nombre de contacto<input name="lead_name" required value="${esc(previo.lead_name || '')}"></label>
-   <label>Empresa o familia<input name="company_name" value="${esc(previo.company_name || '')}"></label>
-   <div class="dos"><label>Teléfono<input name="mobile_no" type="tel"></label><label>Email<input name="email_id" type="email"></label></div>
-   <label>Origen<select name="utm_source"><option value="">—</option>${['Web', 'WhatsApp', 'Teléfono', 'Distribuidor ON LEVEL', 'Recomendación'].map(o => `<option>${o}</option>`).join('')}</select></label>`,
-  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear lead</button>`,
+function formLead(previo = {}) { formVisita({ ...previo, titulo: 'Nuevo lead y su visita' }); }
+
+// ---------------------------------------------------------------- VISITAS TÉCNICAS (lead → visita → oferta)
+const ORIGENES = ['Web', 'Email', 'Teléfono', 'WhatsApp', 'Manual', 'Distribuidor ON LEVEL', 'Recomendación'];
+function origenDeLead(l) {
+  const u = norm(l.utm_source);
+  if (!u) return 'Manual';
+  if (/mail/.test(u)) return 'Email'; if (/telef|llamad|phone/.test(u)) return 'Teléfono'; if (/whats/.test(u)) return 'WhatsApp';
+  if (/distrib|on level/.test(u)) return 'Distribuidor ON LEVEL'; if (/recomend|referenc/.test(u)) return 'Recomendación';
+  if (/web|google|meta|facebook|instagram|bing|linkedin|cpc|catalogo/.test(u)) return 'Web';
+  return 'Manual';
+}
+const estadoVisita = v => v.estado === 'Realizada' && !v.oferta ? 'Realizada · sin oferta' : v.oferta ? 'Con oferta' : v.estado;
+const CLS_VIS = { 'Pendiente de agendar': 'red', 'Agendada': '', 'Realizada · sin oferta': 'red', 'Con oferta': 'ok', 'Cancelada': 'mut' };
+const fmtHora = f => f ? new Date(String(f).replace(' ', 'T')).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'sin fecha';
+const ahoraHHMM = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${iso(d)} ${z(d.getHours())}:${z(d.getMinutes())}:00`; };
+async function conciliarVisitas() {
+  // Garantiza el circuito: toda solicitud de visita de la web y todo lead (email, teléfono, manual…) tienen su visita técnica.
+  let n = 0; const V = D.visitas || [];
+  for (const sol of (D.solicitudes || []).filter(x => x.tipo === 'Visita' && x.estado !== 'Descartada' && !V.some(v => v.solicitud === x.name))) {
+    const h = (D.home || []).find(y => y.name === sol.producto);
+    const clave = v => String(v || '').replace(/\D/g, '').slice(-9);
+    let lead = D.leads.find(l => (sol.telefono && clave(l.mobile_no) === clave(sol.telefono)) || (sol.email && l.email_id === sol.email));
+    if (!lead) { const utm = await asegurarUTM(sol); lead = await crear({ doctype: 'Lead', ...utm, lead_name: sol.nombre, mobile_no: sol.telefono || null, email_id: sol.email || null, city: sol.poblacion || null, company: CFG.empresa, status: 'Lead' }).catch(() => null); if (lead) D.leads.push(lead); }
+    await crear({ doctype: 'TV Visita', estado: 'Pendiente de agendar', origen: 'Web', nombre: sol.nombre, telefono: sol.telefono, email: sol.email, direccion: sol.direccion, poblacion: sol.poblacion, producto: h?.item || null,
+      notas: [sol.fecha_preferida ? 'Fecha preferida: ' + fmt(sol.fecha_preferida, { weekday: 'long', day: 'numeric', month: 'long' }) : '', sol.notas].filter(Boolean).join('\n') || null, lead: lead?.name || null, solicitud: sol.name, utm_source: sol.utm_source || null, utm_campaign: sol.utm_campaign || null });
+    await fijar('TV Solicitud', sol.name, { estado: 'En curso' }); n++;
+  }
+  for (const l of D.leads.filter(l => !['Do Not Contact', 'Converted'].includes(l.status) && !V.some(v => v.lead === l.name))) {
+    if (n && (D.visitas || []).some(v => v.lead === l.name)) continue;
+    await crear({ doctype: 'TV Visita', estado: 'Pendiente de agendar', origen: origenDeLead(l), nombre: l.company_name || l.lead_name, telefono: l.mobile_no || null, email: l.email_id || null, poblacion: l.city || null, lead: l.name, utm_source: l.utm_source || null, utm_campaign: l.utm_campaign || null }).catch(() => null);
+    n++;
+  }
+  return n;
+}
+function vVisitas() {
+  const V = (D.visitas || []), F = st.filtroVis || 'abiertas', O = st.origenVis || '';
+  const pasa = v => (!O || v.origen === O) && ({ abiertas: !['Cancelada'].includes(v.estado) && !v.oferta, pendientes: v.estado === 'Pendiente de agendar', agendadas: v.estado === 'Agendada', sinoferta: v.estado === 'Realizada' && !v.oferta, conoferta: !!v.oferta, canceladas: v.estado === 'Cancelada', todas: true })[F];
+  const xs = V.filter(pasa).sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999')), sel = xs.find(v => v.name === st.visita) || xs[0];
+  const cuenta = k => V.filter(v => (!O || v.origen === O) && ({ abiertas: v.estado !== 'Cancelada' && !v.oferta, pendientes: v.estado === 'Pendiente de agendar', agendadas: v.estado === 'Agendada', sinoferta: v.estado === 'Realizada' && !v.oferta, conoferta: !!v.oferta, canceladas: v.estado === 'Cancelada', todas: true })[k]).length;
+  return `<h1>Visitas técnicas</h1><p class="lead">Todo lead pasa por una visita antes de la oferta. Llegan de la web, por email, teléfono o WhatsApp, o se crean a mano; cada lead nuevo crea su visita automáticamente. Agenda, márcala realizada con las medidas y prepara la oferta desde aquí.</p>
+  <div class="bar"><button class="pri" data-act="nueva-visita">+ Visita (email, teléfono o manual)</button><select data-origenvis style="max-width:220px"><option value="">Todos los orígenes</option>${ORIGENES.map(o => `<option ${O === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+  <div class="bar">${[['abiertas', 'Abiertas'], ['pendientes', 'Por agendar'], ['agendadas', 'Agendadas'], ['sinoferta', 'Realizadas sin oferta'], ['conoferta', 'Con oferta'], ['canceladas', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button data-fvis="${k}" class="${F === k ? 'on' : ''}">${t} (${cuenta(k)})</button>`).join('')}</div>
+  ${xs.length ? `<div class="split"><div class="list">${xs.map(v => `<button class="row ${v === sel ? 'sel' : ''}" data-visita="${esc(v.name)}"><span><b>${esc(sinDemo(v.nombre))}</b><br><small>${esc(v.origen)} · ${v.estado === 'Agendada' ? fmtHora(v.fecha) : esc(v.poblacion || v.producto_nombre || fmt(v.creation))}</small></span><span class="tag ${CLS_VIS[estadoVisita(v)] ?? ''}">${esc(estadoVisita(v))}</span></button>`).join('')}</div><div>${detalleVisita(sel)}</div></div>` : '<p class="vacio">No hay visitas con ese filtro.</p>'}`;
+}
+function detalleVisita(v) {
+  if (!v) return '';
+  const e = estadoVisita(v);
+  const acc = v.estado === 'Cancelada' ? '' : v.oferta ? `<button class="pri" data-ofe="${esc(v.oferta)}">Ver oferta ${esc(v.oferta)}</button>`
+    : v.estado === 'Realizada' ? `<button class="pri" data-visoferta="${esc(v.name)}">Preparar oferta</button>`
+    : `<button class="pri" data-visagendar="${esc(v.name)}">${v.estado === 'Agendada' ? 'Reagendar' : 'Agendar'}</button>${v.estado === 'Agendada' ? `<button class="pri" data-visrealizada="${esc(v.name)}">Marcar realizada</button>` : ''}<button data-viscancelar="${esc(v.name)}">Cancelar</button>`;
+  return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${esc(sinDemo(v.nombre))}</h2><span class="tag ${CLS_VIS[e] ?? ''}">${esc(e)}</span></div>
+   <p class="lead" style="margin:4px 0 12px">${enlaceErp('tv-visita/' + encodeURIComponent(v.name), v.name)} · origen <b>${esc(v.origen)}</b>${v.utm_source ? ' · canal ' + esc(v.utm_source) : ''} · creada ${fmt(v.creation)}</p>
+   <table>
+    <tr><td>Fecha de la visita</td><td><b>${v.fecha ? fmtHora(v.fecha) : 'Sin agendar'}</b>${v.tecnico ? ' · ' + esc(v.tecnico) : ''}</td></tr>
+    <tr><td>Obra</td><td>${esc([v.direccion, v.poblacion].filter(Boolean).join(', ') || '—')}${v.direccion || v.poblacion ? ` · <a href="https://www.google.com/maps/search/${encodeURIComponent([v.direccion, v.poblacion].filter(Boolean).join(', '))}" target="_blank" rel="noopener">mapa</a>` : ''}</td></tr>
+    <tr><td>Contacto</td><td>${v.telefono ? `<a href="tel:${esc(v.telefono)}">${esc(v.telefono)}</a>` : '—'}${v.email ? ` · <a href="mailto:${esc(v.email)}">${esc(v.email)}</a>` : ''}</td></tr>
+    <tr><td>Interés</td><td>${esc(v.producto_nombre || '—')}</td></tr>
+    ${v.notas ? `<tr><td>Notas</td><td style="white-space:pre-wrap">${esc(v.notas)}</td></tr>` : ''}
+    ${v.resultado ? `<tr><td>Resultado</td><td style="white-space:pre-wrap">${esc(v.resultado)}</td></tr>` : ''}
+    ${v.motivo_cancelacion ? `<tr><td>Cancelada</td><td>${esc(v.motivo_cancelacion)}</td></tr>` : ''}
+    <tr><td>Circuito</td><td>${v.lead ? `Lead ${enlaceErp('lead/' + encodeURIComponent(v.lead), v.lead)} ✓` : 'Sin lead'} · Visita ${v.estado === 'Realizada' ? '✓' : '…'} · Oferta ${v.oferta ? `<button class="lnk" data-ofe="${esc(v.oferta)}">${esc(v.oferta)}</button> ✓` : 'pendiente'}${v.solicitud ? ` · solicitud web ${esc(v.solicitud)}` : ''}</td></tr>
+   </table>
+   <div class="bar" style="margin-top:14px">${acc}</div></div>`;
+}
+function formVisita(previo = {}) {
+  abrirCajon(previo.titulo || 'Nueva visita técnica', `
+   <div class="dos"><label>Origen<select name="origen">${ORIGENES.filter(o => o !== 'Web').map(o => `<option ${o === (previo.origen || 'Email') ? 'selected' : ''}>${o}</option>`).join('')}</select></label><label>Cliente o contacto<input name="nombre" required value="${esc(previo.lead_name || previo.company_name || '')}"></label></div>
+   <div class="dos"><label>Teléfono<input name="telefono" type="tel"></label><label>Email<input name="email" type="email"></label></div>
+   <div class="dos"><label>Dirección de la obra<input name="direccion"></label><label>Población<input name="poblacion"></label></div>
+   <label>Producto de interés <small>opcional</small><select name="producto"><option value="">—</option>${D.productos.filter(p => p.is_sales_item).map(p => `<option value="${esc(p.item_code)}">${esc(p.item_name)}</option>`).join('')}</select></label>
+   <div class="dos"><label>Fecha y hora de la visita <small>vacío = por agendar</small><input name="fecha" type="datetime-local"></label><label>Técnico<input name="tecnico" list="tv-tecv"><datalist id="tv-tecv">${[...new Set((D.visitas || []).map(v => v.tecnico).concat(D.tecnicos || []).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>
+   <label>Notas <small>si llega por email, pega aquí el mensaje</small><textarea name="notas" rows="4"></textarea></label>
+   <p class="lead" style="margin:0;font-size:12px">Se crea el lead en el CRM y su visita técnica. La oferta se prepara cuando la visita esté realizada.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear lead y visita</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
-    const doc = { doctype: 'Lead', lead_name: d.lead_name, company_name: d.company_name, mobile_no: d.mobile_no, email_id: d.email_id, company: CFG.empresa, status: 'Lead' };
-    if (d.utm_source) doc.utm_source = d.utm_source;
-    try { await crear(doc); } catch (e) { if (doc.utm_source && /utm|source|Origen/i.test(e.message)) { delete doc.utm_source; await crear(doc); } else throw e; }
-    await recargar(); toast('Lead creado en ERPNext');
+    const utm = await asegurarUTM({ utm_source: d.origen });
+    const lead = await crear({ doctype: 'Lead', ...utm, lead_name: d.nombre.trim(), mobile_no: d.telefono || null, email_id: d.email || null, city: d.poblacion || null, company: CFG.empresa, status: 'Lead' });
+    const fecha = d.fecha ? d.fecha.replace('T', ' ') + ':00' : null;
+    const v = await crear({ doctype: 'TV Visita', estado: fecha ? 'Agendada' : 'Pendiente de agendar', origen: d.origen, nombre: d.nombre.trim(), telefono: d.telefono || null, email: d.email || null, direccion: d.direccion || null, poblacion: d.poblacion || null, producto: d.producto || null, fecha, tecnico: d.tecnico || null, notas: d.notas || null, lead: lead.name, utm_source: d.origen });
+    st.visita = v.name; await recargar(); ir('visitas'); toast(`Lead ${lead.name} y visita ${v.name} creados`);
   });
+}
+function formAgendar(name) {
+  const v = D.visitas.find(x => x.name === name);
+  abrirCajon(`Agendar visita · ${sinDemo(v.nombre)}`, `
+   ${v.notas ? `<p class="lead" style="margin:0;white-space:pre-wrap">${esc(v.notas)}</p>` : ''}
+   <div class="dos"><label>Fecha y hora<input name="fecha" type="datetime-local" required value="${v.fecha ? v.fecha.slice(0, 16).replace(' ', 'T') : ''}"></label><label>Técnico<input name="tecnico" required value="${esc(v.tecnico || '')}" list="tv-tecv2"><datalist id="tv-tecv2">${[...new Set((D.visitas || []).map(x => x.tecnico).concat(D.tecnicos || []).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>
+   <div class="dos"><label>Dirección de la obra<input name="direccion" value="${esc(v.direccion || '')}"></label><label>Población<input name="poblacion" value="${esc(v.poblacion || '')}"></label></div>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Agendar</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    await fijar('TV Visita', name, { estado: 'Agendada', fecha: d.fecha.replace('T', ' ') + ':00', tecnico: d.tecnico, direccion: d.direccion || null, poblacion: d.poblacion || null });
+    if (v.lead) await fijar('Lead', v.lead, { status: 'Interested' }).catch(() => null);
+    await recargar(); toast('Visita agendada');
+  });
+}
+function formRealizada(name) {
+  const v = D.visitas.find(x => x.name === name);
+  abrirCajon(`Visita realizada · ${sinDemo(v.nombre)}`, `
+   <label>Resultado <small>medidas, hueco, tipo de escalera, accesos, observaciones</small><textarea name="resultado" rows="6" required>${esc(v.resultado || '')}</textarea></label>
+   <label>Producto recomendado<select name="producto"><option value="">—</option>${D.productos.filter(p => p.is_sales_item).map(p => `<option value="${esc(p.item_code)}" ${p.item_code === v.producto ? 'selected' : ''}>${esc(p.item_name)}</option>`).join('')}</select></label>
+   <label class="chk"><input type="checkbox" name="ofertar" checked> Preparar la oferta ahora</label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    await fijar('TV Visita', name, { estado: 'Realizada', resultado: d.resultado, producto: d.producto || null, fecha: v.fecha || ahoraHHMM() });
+    await recargar(); toast('Visita realizada');
+    if (f.ofertar.checked) setTimeout(() => ofertaDesdeVisita(name), 60);
+  });
+}
+function formCancelarVisita(name) {
+  abrirCajon('Cancelar visita', `<label>Motivo<input name="motivo" required placeholder="El cliente ya no está interesado, presupuesto de otra empresa…"></label>`,
+  `<button type="button" data-cerrar>Volver</button><button class="pri" type="submit">Cancelar visita</button>`,
+  async f => { await fijar('TV Visita', name, { estado: 'Cancelada', motivo_cancelacion: f.motivo.value }); await recargar(); toast('Visita cancelada'); });
+}
+function ofertaDesdeVisita(name) {
+  const v = D.visitas.find(x => x.name === name); const p = v.producto && D.productos.find(x => x.item_code === v.producto);
+  ir('ofertas'); formOferta({ cliente: v.cliente || v.nombre, direccion: v.direccion, poblacion: v.poblacion, visita: v.name, lineas: p ? [{ item_code: p.item_code, qty: 1, dto: p.descuento_catalogo || 0 }] : [] });
 }
 
 // ---------------------------------------------------------------- OFERTAS
@@ -990,6 +1118,8 @@ function formOferta(previo = {}, nombre) {
    <div><div class="lin" style="font-size:12px;color:#666;font-weight:600"><span>Producto</span><span>Ud.</span><span>Dto. %</span><span></span></div><div id="tv-lineas">${filas()}</div>
    <button type="button" data-addlin style="margin-top:6px">+ Línea</button></div>
    <div class="dos"><label>Válida hasta<input name="valid_till" type="date" value="${q?.valid_till || iso(addD(HOY, 30))}"></label><label>Forma de pago<input value="50 % · 40 % · 10 %" disabled></label></div>
+   ${(() => { const libres = (D.visitas || []).filter(v => !v.oferta && v.estado !== 'Cancelada' || v.name === previo.visita); const sugerida = previo.visita || (libres.find(v => norm(sinDemo(v.nombre)) === norm(sinDemo(cliente))) || {}).name || '';
+     return q ? '' : `<label>Visita técnica de la que sale la oferta <small>toda oferta va ligada a una visita</small><select name="visita"><option value="">Sin visita previa (se registra como realizada hoy)</option>${libres.map(v => `<option value="${esc(v.name)}" ${v.name === sugerida ? 'selected' : ''}>${esc(sinDemo(v.nombre))} · ${esc(estadoVisita(v))}${v.fecha ? ' · ' + fmt(v.fecha) : ''} (${esc(v.name)})</option>`).join('')}</select></label>`; })()}
    <fieldset class="bomset"><legend>Obra</legend>
     <div class="dos"><label>Modalidad<select name="modalidad_oferta"><option ${(q?.modalidad_oferta || previo.modalidad) === 'Remota' ? '' : 'selected'}>Presencial</option><option ${(q?.modalidad_oferta || previo.modalidad) === 'Remota' ? 'selected' : ''}>Remota</option></select></label><label>Inicio previsto<input name="inicio_previsto" type="date" value="${esc(q?.inicio_previsto || '')}"></label></div>
     <div class="dos"><label>Dirección de la obra<input name="direccion_obra" value="${esc(q?.direccion_obra || previo.direccion || '')}"></label><label>Población<input name="poblacion_obra" value="${esc(q?.poblacion_obra || previo.poblacion || '')}"></label></div>
@@ -1015,6 +1145,11 @@ function formOferta(previo = {}, nombre) {
     if (q) { const actual = await leer('Quotation', q.name); Object.assign(actual, doc, { items: doc.items }); guardada = await call('frappe.client.save', { doc: actual }); }
     else guardada = await crear(doc);
     if (modo === 'validar') await validar(guardada);
+    if (!q) {
+      const vis = f.visita && f.visita.value;
+      if (vis) { const v = D.visitas.find(x => x.name === vis); await fijar('TV Visita', vis, { oferta: guardada.name, cliente: party, ...(v && v.estado !== 'Realizada' ? { estado: 'Realizada', fecha: v.fecha || ahoraHHMM() } : {}) }); if (v?.lead) await fijar('Lead', v.lead, { status: 'Quotation' }).catch(() => null); }
+      else await crear({ doctype: 'TV Visita', estado: 'Realizada', origen: sol ? 'Web' : 'Manual', fecha: ahoraHHMM(), nombre: nombreCli, cliente: party, oferta: guardada.name, solicitud: previo.solicitud || null, direccion: f.direccion_obra.value || null, poblacion: f.poblacion_obra.value || null, resultado: 'Registrada al preparar la oferta (sin visita previa en el sistema).', utm_source: utm.utm_source || null });
+    }
     if (previo.solicitud) await fijar('TV Solicitud', previo.solicitud, { oferta: guardada.name, cliente: party, estado: previo.aceptar ? 'En curso' : 'Convertida' });
     st.oferta = guardada.name; await recargar(); ir('ofertas');
     if (previo.aceptar && modo === 'validar') setTimeout(() => aceptarOferta(guardada.name), 50);
@@ -1474,7 +1609,7 @@ function detalleSol(x) {
   if (!x) return '';
   const h = D.home.find(y => y.name === x.producto);
   const acc = x.estado === 'Descartada' || x.estado === 'Convertida' ? '' : x.tipo === 'Visita'
-    ? `<button class="pri" data-solvisita="${esc(x.name)}" ${x.oportunidad ? 'disabled' : ''}>Crear oportunidad · visita técnica</button><button data-soloferta="${esc(x.name)}">Preparar oferta</button>`
+    ? `<button class="pri" data-solirvisita="${esc(x.name)}">Ver y agendar la visita</button>`
     : x.tipo === 'Llamada' ? `${x.telefono ? `<a class="btn pri" href="tel:${esc(x.telefono)}">📞 Llamar ${esc(x.telefono)}</a>` : ''}<button data-sollead="${esc(x.name)}">Crear lead</button><button data-soloferta="${esc(x.name)}">Preparar oferta</button>`
     : x.tipo === 'Oferta' ? `<button class="pri" data-soloferta="${esc(x.name)}">Preparar oferta</button>`
     : `<button class="pri" data-solcompra="${esc(x.name)}">Crear pedido y plan</button>`;
@@ -1551,7 +1686,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
   const nb = $('#tv nav a[data-v=solicitudes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length;
@@ -1564,7 +1699,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -1573,7 +1708,7 @@ function eventos() {
     if (ds.act === 'llamada') { formLlamada(null); return; }
     if (ds.borrarfase) { accion(() => borrarFase(ds.borrarfase, t)); return; }
     if (t.closest('.cajon')) return;
-    if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : undefined); }
+    if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : ds.visita ? { visita: ds.visita, filtroVis: 'todas' } : undefined); }
     else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
     else if (ds.act === 'recargar') accion(async () => { await recargar(); toast('Datos actualizados'); });
     else if (ds.act === 'nuevo-producto') formProducto(null);
@@ -1584,6 +1719,14 @@ function eventos() {
     else if (ds.act === 'recargar-usuarios') { D.usuarios = null; D.errUsuarios = null; pintar(); }
     else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
     else if (ds.act === 'gasto') formGasto();
+    else if (ds.act === 'nueva-visita') formVisita({});
+    else if (ds.fvis) { st.filtroVis = ds.fvis; st.visita = null; pintar(); }
+    else if (ds.visagendar) formAgendar(ds.visagendar);
+    else if (ds.visrealizada) formRealizada(ds.visrealizada);
+    else if (ds.viscancelar) formCancelarVisita(ds.viscancelar);
+    else if (ds.visoferta) ofertaDesdeVisita(ds.visoferta);
+    else if (ds.solirvisita) accion(async () => { if (!(D.visitas || []).some(v => v.solicitud === ds.solirvisita)) { await conciliarVisitas(); await recargar(); } const v = D.visitas.find(x => x.solicitud === ds.solirvisita); ir('visitas', { visita: v?.name, filtroVis: 'todas' }); if (v && v.estado === 'Pendiente de agendar') formAgendar(v.name); });
+    else if (ds.visita) { st.visita = ds.visita; if (st.vista !== 'visitas') ir('visitas', { filtroVis: 'todas' }); else pintar(); }
     else if (ds.act === 'fase-plantilla') formFasePlantilla();
     else if (ds.act === 'enlace-campana') formEnlace();
     else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname); });
@@ -1627,7 +1770,9 @@ function eventos() {
   arrastreGantt(root);
   root.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
   root.addEventListener('change', e => {
+    if (false) {}
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-origenvis]')) { st.origenVis = e.target.value; st.visita = null; pintar(); return; }
     if (e.target.matches('.pl[data-pl]')) { const k = e.target.dataset.pl, v = ['start', 'duration', 'expected_time'].includes(k) ? (+e.target.value || 0) : e.target.value.trim();
       accion(async () => { await fijar('Task', e.target.dataset.t, { [k]: v }); if (k === 'subject') { const tpl = await leer('Project Template', CFG.plantillaProyecto); const r = tpl.tasks.find(x => x.task === e.target.dataset.t); if (r) { r.subject = v; await call('frappe.client.save', { doc: tpl }); } } D.plantilla = null; pintar(); toast('Plantilla actualizada'); }); return; }
     if (!e.target.matches('input.ctl')) return;
@@ -1728,7 +1873,9 @@ function responder(entrada) {
   if (/(que hace|que significa|para que sirve|explica).*(se vende|vende)/.test(t)) return botMsg('«Se vende»: ' + AYUDA_CAMPOS.vende);
   if (/(que hace|que significa|para que sirve|explica).*(home)/.test(t)) return botMsg('«Mostrar en la home»: ' + AYUDA_CAMPOS.home);
   if (/(que hace|que significa|para que sirve|explica).*(lista de materiales|materiales|bom)/.test(t)) return botMsg('Lista de materiales: ' + AYUDA_CAMPOS.bom);
-  const NAV = [['control', /(previsto|presupuesto vs|desviaci|horas reales|budget)/], ['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
+  if (/visitas? (pendiente|por agendar|de hoy|esta semana|proxima)/.test(t)) { ir('visitas', { filtroVis: /pendiente|agendar/.test(t) ? 'pendientes' : 'agendadas' }); const V = (D.visitas || []).filter(v => /pendiente|agendar/.test(t) ? v.estado === 'Pendiente de agendar' : v.estado === 'Agendada'); return botMsg(V.length ? V.slice(0, 8).map(v => `• ${sinDemo(v.nombre)} · ${v.origen}${v.fecha ? ' · ' + fmtHora(v.fecha) : ''}`).join('\n') : 'No hay visitas en ese estado.'); }
+  if (/(nueva|crear|alta) visita/.test(t)) { ir('visitas'); formVisita({}); return botMsg('Abro el formulario de visita: se crea el lead y su visita técnica.'); }
+  const NAV = [['visitas', /visita/], ['control', /(previsto|presupuesto vs|desviaci|horas reales|budget)/], ['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
   if (/erpnext|escritorio/.test(t)) { window.open('/desk', '_blank'); return botMsg('Abro ERPNext en otra pestaña.'); }
   const n = NAV.find(([, re]) => re.test(t));
   if (n) { ir(n[0]); return botMsg('Vamos a ' + VISTAS.find(v => v[0] === n[0])[1] + '.'); }
@@ -1826,6 +1973,7 @@ async function iniciar() {
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
   pintar();
   sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
+  conciliarVisitas().then(async n => { if (n) { await recargar(); toast(`${n} visita(s) técnica(s) creadas para leads y solicitudes que no la tenían`); } }).catch(e => console.warn('Visitas', e));
   procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
   sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
