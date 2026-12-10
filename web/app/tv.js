@@ -60,8 +60,8 @@ const leer = (doctype, name) => call('frappe.client.get', { doctype, name });
 const crear = doc => call('frappe.client.insert', { doc });
 const validar = doc => call('frappe.client.submit', { doc });
 const fijar = (doctype, name, campos) => req(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(campos) }).then(j => j.data);
-async function subirArchivo(file, doctype, docname, fieldname) {
-  const fd = new FormData(); fd.append('file', file, file.name); fd.append('doctype', doctype); fd.append('docname', docname); fd.append('fieldname', fieldname); fd.append('is_private', '0');
+async function subirArchivo(file, doctype, docname, fieldname, privado = false) {
+  const fd = new FormData(); fd.append('file', file, file.name); fd.append('doctype', doctype); fd.append('docname', docname); if (fieldname) fd.append('fieldname', fieldname); fd.append('is_private', privado ? '1' : '0');
   const r = await fetch('/api/method/upload_file', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Frappe-CSRF-Token': csrf(), 'Accept': 'application/json' } });
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo subir la foto');
   return j.message.file_url;
@@ -77,7 +77,7 @@ async function cargar() {
     seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
-    seguro('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Quotation', ['name', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
@@ -88,6 +88,11 @@ async function cargar() {
     Promise.resolve(null),
   ]);
   const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
+  const [docsQ, firmas] = await Promise.all([
+    nombresQ.length ? seguro('TV Documento Oferta', ['name', 'parent', 'idx', 'tipo', 'titulo', 'archivo', 'obligatorio'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
+    seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
+  ]);
+  D.firmasPendientes = firmas;
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
@@ -117,7 +122,7 @@ async function cargar() {
     familias: fams.map(f => f.name), clientes, leads, opps, compras, facturas,
     productos: items.filter(i => !i.disabled).map(i => { const b = boms.find(x => x.item === i.item_code); return { ...i, precio: precio[i.item_code]?.price_list_rate || 0, precioId: precio[i.item_code]?.name,
       bom: b ? { name: b.name, coste: b.total_cost, lineas: lineasBom.filter(l => l.parent === b.name) } : null }; }),
-    ofertas: ofertas.map(q => ({ ...q, lineas: lineasQ.filter(l => l.parent === q.name), pedido: (lineasSO.find(l => l.prevdoc_docname === q.name) || {}).parent || null })),
+    ofertas: ofertas.map(q => ({ ...q, documentos: docsQ.filter(d => d.parent === q.name), lineas: lineasQ.filter(l => l.parent === q.name), pedido: (lineasSO.find(l => l.prevdoc_docname === q.name) || {}).parent || null })),
     pedidos: pedidos.map(s => {
       const cob = cobros.filter(c => refsPago.some(r => r.parent === c.name && r.reference_name === s.name));
       return { ...s, lineas: lineasSO.filter(l => l.parent === s.name), plazos: plazos.filter(p => p.parent === s.name),
@@ -184,6 +189,7 @@ const VISTAS = [
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
   ['control', 'Previsto vs real', 'M4 19V9M10 19V5M16 19v-8M22 19H2'],
   ['usuarios', 'Usuarios', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8'],
+  ['plantilla', 'Plantilla de producción', 'M4 6h16M4 12h10M4 18h6', true],
   ['ayuda', 'Ayuda', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'],
 ];
 const USUARIO = { id: '', nombre: '', empleado: false };
@@ -316,6 +322,16 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.2s;z-index:9;max-width:80vw;pointer-events:none}
 #tv-toast.show{opacity:1;transform:translate(-50%,0)} #tv-toast.err{background:var(--red)}
 #tv .hamb{display:none}
+#tv button.peligro{border-color:var(--red);color:var(--red);margin-right:auto}
+#tv .tl{margin-top:18px;border-top:1px solid var(--rule)} #tv .tl-f{display:grid;grid-template-columns:260px 1fr;align-items:center;border-bottom:1px solid var(--rule);padding:4px 0;font-size:13px}
+#tv .tl-b{display:block;height:14px;border-radius:3px}
+#tv input.pl,#tv select.pl{padding:4px 6px}
+#tv canvas.pad{width:100%;height:180px;border:1.5px dashed var(--ink);border-radius:6px;background:#fff;touch-action:none;cursor:crosshair}
+#tv .cajon.ancho{width:min(720px,100%)}
+#tv .resumen-firma{border:1px solid var(--rule);border-radius:6px;padding:12px 14px;background:var(--soft)}
+#tv .firmada{display:grid;grid-template-columns:180px 1fr;gap:14px;align-items:center;border:1.5px solid var(--ok);border-radius:6px;padding:10px 12px;margin-top:10px}
+#tv .firmada img{width:100%;background:#fff;border:1px solid var(--rule);border-radius:4px}
+#tv #tv-firma{display:grid;gap:12px;max-width:720px}
 #tv input.ctl{width:84px;text-align:right;padding:4px 6px}
 #tv td.desv-mal{color:var(--red);font-weight:700} #tv td.desv-bien{color:var(--ok);font-weight:700}
 #tv tr.tot td{border-top:1.5px solid var(--ink);font-weight:700}
@@ -782,15 +798,184 @@ function detalleOferta(q) {
     <a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Abre la oferta para imprimir o «Guardar como PDF»">PDF / imprimir</a>
     <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
     <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoOferta(q))}">WhatsApp</a>
-    ${q.docstatus === 1 && q.status === 'Open' ? `<button class="pri" data-aceptar="${esc(q.name)}">Aceptada → crear pedido y plan</button>` : ''}${so && (!pr || !pr.compras.length) ? `<button class="pri" data-aceptar="${esc(q.name)}">Completar plan de compra</button>` : ''}
+    ${q.docstatus === 1 && q.status === 'Open' && q.estado_firma === 'Firmada' ? `<button class="pri" data-aceptar="${esc(q.name)}">Firmada → crear pedido y plan</button>` : ''}${so && (!pr || !pr.compras.length) ? `<button class="pri" data-aceptar="${esc(q.name)}">Completar plan de compra</button>` : ''}
    </div>
-   ${q.docstatus === 1 && q.status === 'Open' ? '<p class="lead" style="font-size:13px;margin:0">Envía la oferta al cliente: «PDF / imprimir» → «Guardar como PDF» y adjúntalo al email o WhatsApp. Cuando confirme por escrito, pulsa «Aceptada».</p>' : ''}
+   ${bloqueFirma(q)}
    ${so ? `<h3 style="margin-top:16px">Pedido ${enlaceErp('sales-order/' + encodeURIComponent(so.name), so.name)}</h3>
     <table><tr><th>Plazo</th><th>Vence</th><th class="n">Importe</th></tr>${so.plazos.map(p => `<tr><td>${esc(p.payment_term || p.description || '')}</td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td></tr>`).join('')}</table>
     <p style="margin:8px 0 0">Cobrado ${eur(so.cobrado)} de ${eur(so.grand_total)}${so.cobroBorrador ? ` · anticipo ${enlaceErp('payment-entry/' + encodeURIComponent(so.cobroBorrador.name), so.cobroBorrador.name)} pendiente de validar (con justificante)` : ''}.</p>
     <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/printview?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}&trigger_print=1">Proforma PDF / imprimir</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}</div>${pr?.compras.length ? `<table style="margin-top:8px"><tr><th>Compra</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th></tr>${pr.compras.map(c => `<tr><td>${enlaceErp('purchase-order/' + encodeURIComponent(c.name), c.name)}</td><td>${esc(c.supplier)}</td><td class="n">${c.net_total ? eur(c.net_total) : 'a confirmar'}</td><td>${c.docstatus === 0 ? 'Borrador' : esc(c.status)}</td></tr>`).join('')}<tr><td colspan="2" class="n">Coste</td><td class="n"><b>${eur(pr.compras.reduce((a, c) => a + (c.net_total || 0), 0))}</b></td><td>margen ${so.net_total ? Math.round((so.net_total - pr.compras.reduce((a, c) => a + (c.net_total || 0), 0)) / so.net_total * 100) + ' %' : '—'}</td></tr></table>` : ''}` : ''}
   </div>`;
 }
+// ---------------------------------------------------------------- FIRMA DE OFERTAS
+const TIPOS_DOC = ['Contrato', 'Plano', 'Ficha técnica', 'Memoria técnica', 'Certificado', 'Otro'];
+function resumenFirma(q) {
+  // Lo que el cliente firma: oferta, obra, condiciones y documentos. Su huella SHA-256 identifica exactamente lo firmado.
+  return { oferta: q.name, fecha: q.transaction_date, valida_hasta: q.valid_till, cliente: q.customer_name || q.party_name,
+    obra: { direccion: q.direccion_obra || '', poblacion: q.poblacion_obra || '', plazo_semanas: q.plazo_semanas || null, inicio_previsto: q.inicio_previsto || null, modalidad: q.modalidad_oferta || '' },
+    lineas: q.lineas.map(l => ({ codigo: l.item_code, producto: l.item_name, unidades: l.qty, descuento: l.discount_percentage || 0, importe: l.amount })),
+    base: q.net_total, total_con_iva: q.grand_total, forma_pago: '50 % a la aceptación (Bizum o transferencia) · 40 % a la entrega del material · 10 % tras la revisión de la instalación',
+    documentos: (q.documentos || []).map(d => ({ tipo: d.tipo, titulo: d.titulo || '', archivo: d.archivo || '', requiere_aceptacion: !!d.obligatorio })) };
+}
+async function huella(obj) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(obj))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+const ESTADO_FIRMA = { 'Firmada': 'ok', 'Enviada para firma': '', 'Rechazada': 'red', 'Sin enviar': 'mut' };
+function bloqueFirma(q) {
+  const docs = q.documentos || [], firmada = q.estado_firma === 'Firmada', validada = q.docstatus === 1;
+  const filasDocs = docs.length ? `<table><tr><th>Tipo</th><th>Documento</th><th>Aceptación</th><th></th></tr>${docs.map(d => `<tr><td>${esc(d.tipo)}</td><td>${d.archivo ? `<a href="${esc(d.archivo)}" target="_blank" rel="noopener">${esc(d.titulo || d.tipo)}</a>` : esc(d.titulo || '—')}</td><td>${d.obligatorio ? 'Requerida' : '—'}</td><td>${firmada ? '' : `<button class="lnk" data-quitardoc="${esc(d.name)}" data-q="${esc(q.name)}">Quitar</button>`}</td></tr>`).join('')}</table>`
+    : '<p class="vacio" style="padding:6px 0">Sin documentos. Añade el contrato y la documentación técnica (planos, fichas, memoria) antes de firmar.</p>';
+  return `<h3 style="margin-top:18px">Obra, documentación y firma <span class="tag ${ESTADO_FIRMA[q.estado_firma || 'Sin enviar'] ?? ''}">${esc(q.estado_firma || 'Sin enviar')}</span></h3>
+   <p style="margin:4px 0">${q.modalidad_oferta ? `Oferta ${esc(q.modalidad_oferta.toLowerCase())} · ` : ''}${esc([q.direccion_obra, q.poblacion_obra].filter(Boolean).join(', ') || 'Obra sin dirección')}${q.plazo_semanas ? ` · plazo ${q.plazo_semanas} semanas` : ''}${q.inicio_previsto ? ` · inicio previsto ${fmt(q.inicio_previsto)}` : ''}</p>
+   ${filasDocs}
+   ${firmada ? `<div class="firmada"><div>${q.firma_imagen ? `<img src="${esc(q.firma_imagen)}" alt="Firma de ${esc(q.firmante_nombre || '')}">` : ''}</div><div>
+      <b>Firmada por ${esc(q.firmante_nombre || '—')}</b>${q.firmante_dni ? ` · ${esc(q.firmante_dni)}` : ''}<br>${q.fecha_firma ? new Date(q.fecha_firma.replace(' ', 'T')).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' }) : ''} · ${esc(q.metodo_firma || '')}
+      ${q.pdf_firmado ? `<br><a href="${esc(q.pdf_firmado)}" target="_blank" rel="noopener">PDF firmado</a>` : ''}
+      ${q.firma_huella ? `<br><small style="color:#666">Huella de lo firmado: <code>${esc(q.firma_huella.slice(0, 16))}…</code> <button class="lnk" data-verresumen="${esc(q.name)}">ver resumen firmado</button></small>` : ''}</div></div>`
+    : `<div class="bar" style="margin-top:10px">${validada ? `<button data-adddoc="${esc(q.name)}">+ Contrato o documento</button><button class="pri" data-firmar="${esc(q.name)}">✍ Firmar ahora (presencial)</button><button data-firmaremota="${esc(q.name)}">🔗 ${q.estado_firma === 'Enviada para firma' ? 'Ver enlace de firma' : 'Enviar para firma remota'}</button><button data-pdffirmado="${esc(q.name)}">📄 Subir PDF firmado</button>` : `<button data-adddoc="${esc(q.name)}">+ Contrato o documento</button><span class="lead" style="margin:0;font-size:13px">Valida la oferta para poder firmarla.</span>`}</div>
+      <p class="lead" style="font-size:12px;margin:6px 0 0">El cliente firma la oferta, el contrato y la documentación técnica de una vez: en presencial sobre la tableta, o en remoto con un enlace privado. Al firmar, se crea el pedido y el plan de producción.</p>`}`;
+}
+function formDocumento(nombre) {
+  abrirCajon('Añadir documento a la oferta', `
+   <div class="dos"><label>Tipo<select name="tipo">${TIPOS_DOC.map(t => `<option>${t}</option>`).join('')}</select></label><label>Título<input name="titulo" placeholder="Contrato de instalación, Plano de planta…"></label></div>
+   <label>Archivo <small>PDF o imagen</small><input name="archivo" type="file" required></label>
+   <label class="chk"><input type="checkbox" name="obligatorio" checked> El cliente debe aceptarlo al firmar</label>
+   <p class="lead" style="margin:0;font-size:12px">Para la firma remota el documento se publica con un enlace difícil de adivinar, accesible a quien tenga el enlace.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Añadir</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f)); const file = f.archivo.files[0]; if (!file) throw new Error('Elige un archivo');
+    const url = await subirArchivo(file, 'Quotation', nombre, null, false);
+    const q = await leer('Quotation', nombre);
+    q.documentos = (q.documentos || []).concat([{ tipo: d.tipo, titulo: d.titulo || file.name, archivo: url, obligatorio: f.obligatorio.checked ? 1 : 0 }]);
+    await call('frappe.client.save', { doc: q });
+    await recargar(); toast('Documento añadido a la oferta');
+  });
+}
+async function quitarDocumento(nombre, fila) {
+  const q = await leer('Quotation', nombre); q.documentos = (q.documentos || []).filter(d => d.name !== fila);
+  await call('frappe.client.save', { doc: q }); await recargar(); toast('Documento quitado');
+}
+function padFirma(canvas) {
+  const ctx = canvas.getContext('2d'); let dibujando = false, trazos = 0;
+  const ajustar = () => { const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; canvas.width = r.width * dpr; canvas.height = r.height * dpr; ctx.scale(dpr, dpr); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, r.width, r.height); };
+  ajustar();
+  const pos = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  canvas.addEventListener('pointerdown', e => { dibujando = true; trazos++; canvas.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); });
+  canvas.addEventListener('pointermove', e => { if (!dibujando) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => canvas.addEventListener(ev, () => { dibujando = false; }));
+  return { borrar: () => { trazos = 0; ajustar(); }, vacia: () => trazos === 0, png: () => canvas.toDataURL('image/png') };
+}
+function camposFirma(r, prefijo = '') {
+  const hayContrato = r.documentos.some(d => d.tipo === 'Contrato'), hayTec = r.documentos.some(d => d.tipo !== 'Contrato');
+  return `<div class="resumen-firma"><h3>${esc(r.cliente)} · Oferta ${esc(r.oferta)}</h3>
+    <p style="margin:0 0 6px">${esc([r.obra.direccion, r.obra.poblacion].filter(Boolean).join(', '))}${r.obra.plazo_semanas ? ` · plazo ${r.obra.plazo_semanas} semanas` : ''}${r.obra.inicio_previsto ? ` · inicio ${fmt(r.obra.inicio_previsto)}` : ''}</p>
+    <table><tr><th>Producto</th><th class="n">Ud.</th><th class="n">Importe</th></tr>${r.lineas.map(l => `<tr><td>${esc(l.producto)}${l.descuento ? ` <small>(−${l.descuento} %)</small>` : ''}</td><td class="n">${l.unidades}</td><td class="n">${eur(l.importe)}</td></tr>`).join('')}
+    <tr><td colspan="2" class="n">Base</td><td class="n">${eur(r.base)}</td></tr><tr><td colspan="2" class="n"><b>Total con IVA</b></td><td class="n"><b>${eur(r.total_con_iva)}</b></td></tr></table>
+    <p style="font-size:13px;margin:6px 0">Forma de pago: ${esc(r.forma_pago)}. Oferta válida hasta el ${fmt(r.valida_hasta, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
+    ${r.documentos.length ? `<p style="margin:8px 0 4px"><b>Documentación</b></p><ul style="margin:0 0 0 18px;padding:0">${r.documentos.map(d => `<li>${esc(d.tipo)}: ${d.archivo ? `<a href="${esc(d.archivo)}" target="_blank" rel="noopener">${esc(d.titulo || d.tipo)}</a>` : esc(d.titulo)}</li>`).join('')}</ul>` : ''}</div>
+   <label class="chk"><input type="checkbox" name="${prefijo}acepta_oferta" required> Acepto la oferta, el precio y la forma de pago</label>
+   ${hayContrato ? `<label class="chk"><input type="checkbox" name="${prefijo}acepta_contrato" required> He leído y acepto el contrato</label>` : ''}
+   ${hayTec ? `<label class="chk"><input type="checkbox" name="${prefijo}acepta_docs" required> He recibido y revisado la documentación técnica</label>` : ''}
+   <div class="dos"><label>Nombre y apellidos del firmante<input name="${prefijo}nombre" required autocomplete="name"></label><label>DNI / NIF<input name="${prefijo}dni" required></label></div>
+   <label>Firma <small>con el dedo o el ratón</small><canvas class="pad" aria-label="Recuadro de firma"></canvas></label>
+   <div class="bar" style="margin:0"><button type="button" data-borrarfirma>Borrar firma</button></div>`;
+}
+async function aplicarFirma(nombre, datos) {
+  // Guarda la firma en la oferta: imagen (privada), firmante, fecha, método, huella y resumen de lo firmado.
+  const blob = await (await fetch(datos.png)).blob();
+  const url = await subirArchivo(new File([blob], `firma-${nombre}.png`, { type: 'image/png' }), 'Quotation', nombre, 'firma_imagen', true);
+  await fijar('Quotation', nombre, { estado_firma: 'Firmada', metodo_firma: datos.metodo, firmante_nombre: datos.nombre, firmante_dni: datos.dni, fecha_firma: datos.fecha, firma_imagen: url, firma_huella: datos.huella, firma_resumen: JSON.stringify(datos.resumen, null, 1) });
+}
+function formFirmaPresencial(nombre) {
+  const q = D.ofertas.find(x => x.name === nombre), r = resumenFirma(q); let pad;
+  abrirCajon('Firma de la oferta', camposFirma(r),
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Firmar</button>`,
+  async f => {
+    if (pad.vacia()) throw new Error('Falta la firma');
+    const h = await huella(r);
+    await aplicarFirma(nombre, { metodo: 'Presencial en tableta', nombre: f.nombre.value.trim(), dni: f.dni.value.trim().toUpperCase(), fecha: new Date().toISOString().slice(0, 19).replace('T', ' '), png: pad.png(), huella: h, resumen: { ...r, aceptaciones: { oferta: true, contrato: !!f.acepta_contrato?.checked, documentacion: !!f.acepta_docs?.checked } } });
+    await recargar(); st.oferta = nombre; ir('ofertas'); toast('Oferta firmada');
+    setTimeout(() => aceptarOferta(nombre), 60);
+  }, cajon => { cajon.classList.add('ancho'); pad = padFirma($('canvas.pad', cajon)); cajon.addEventListener('click', e => { if (e.target.matches('[data-borrarfirma]')) pad.borrar(); }); });
+}
+const RUTA_FIRMA = token => `firma/${token}`;
+async function enviarFirmaRemota(nombre) {
+  const q = D.ofertas.find(x => x.name === nombre); let token = q.firma_token;
+  const r = resumenFirma(q);
+  if (!token) { const a = new Uint8Array(18); crypto.getRandomValues(a); token = [...a].map(x => x.toString(16).padStart(2, '0')).join(''); }
+  const datos = JSON.stringify({ token, oferta: q.name, resumen: r }).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
+  const html = `<div style="padding:40px;font:16px sans-serif">Cargando la oferta…</div><script type="application/json" id="tv-firma-data">${datos}</script>`;
+  const loader = "(function(){var s=document.createElement('script');s.src='https://demojssharo.github.io/demos-tn1/app/tv.js?v='+Date.now();document.body.appendChild(s);})();";
+  const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(token)]], 'creation asc', 1);
+  if (ex.length) await fijar('Web Page', ex[0].name, { main_section_html: html, published: 1 });
+  else await crear({ doctype: 'Web Page', title: `Firma oferta ${q.name}`, route: RUTA_FIRMA(token), published: 1, content_type: 'HTML', full_width: 1, show_title: 0, main_section_html: html, javascript: loader, meta_title: 'Firma de oferta · TECNI-VALLÈS' });
+  await fijar('Quotation', nombre, { firma_token: token, estado_firma: 'Enviada para firma', metodo_firma: 'Enlace remoto', modalidad_oferta: q.modalidad_oferta || 'Remota' });
+  await recargar();
+  const enlace = `${location.origin}/${RUTA_FIRMA(token)}`, texto = `Hola, aquí tienes la oferta ${q.name} de TECNI-VALLÈS con el contrato y la documentación técnica. Puedes revisarla y firmarla desde el móvil o el ordenador: ${enlace}`;
+  abrirCajon('Enlace de firma', `
+   <p class="lead" style="margin:0">Envía este enlace privado al cliente. Verá la oferta, el contrato y la documentación técnica y podrá firmar. Cuando firme, la firma se guarda en la oferta y se te propone crear el pedido.</p>
+   <label>Enlace<textarea rows="2" readonly>${esc(enlace)}</textarea></label>
+   <div class="bar"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">WhatsApp</a><a class="btn" href="mailto:?subject=${encodeURIComponent('Firma de la oferta ' + q.name)}&body=${encodeURIComponent(texto)}">Email</a><a class="btn" href="${esc(enlace)}" target="_blank" rel="noopener">Abrir</a></div>`,
+  `<button type="button" data-cerrar>Cerrar</button><button class="pri" type="submit">Copiar enlace</button>`,
+  async () => { try { await navigator.clipboard.writeText(enlace); toast('Enlace copiado'); } catch { toast('Copia el enlace del recuadro', true); } });
+}
+function formPdfFirmado(nombre) {
+  abrirCajon('Subir PDF firmado', `
+   <p class="lead" style="margin:0">Para ofertas firmadas en papel: sube el PDF escaneado con la firma del cliente.</p>
+   <div class="dos"><label>Firmado por<input name="nombre" required></label><label>DNI / NIF<input name="dni"></label></div>
+   <label>Fecha de la firma<input name="fecha" type="date" value="${hoy}" required></label>
+   <label>PDF firmado<input name="pdf" type="file" accept="application/pdf,image/*" required></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+  async f => {
+    const q = D.ofertas.find(x => x.name === nombre), r = resumenFirma(q);
+    const url = await subirArchivo(f.pdf.files[0], 'Quotation', nombre, 'pdf_firmado', true);
+    await fijar('Quotation', nombre, { estado_firma: 'Firmada', metodo_firma: 'PDF firmado', firmante_nombre: f.nombre.value.trim(), firmante_dni: f.dni.value.trim().toUpperCase(), fecha_firma: f.fecha.value + ' 12:00:00', pdf_firmado: url, firma_huella: await huella(r), firma_resumen: JSON.stringify(r, null, 1) });
+    await recargar(); toast('Oferta marcada como firmada'); setTimeout(() => aceptarOferta(nombre), 60);
+  });
+}
+async function procesarFirmasRemotas() {
+  // Firmas llegadas por enlace (formulario sin cuenta): se comprueban contra la oferta y se guardan en ella.
+  let n = 0;
+  for (const fr of (D.firmasPendientes || [])) {
+    const q = D.ofertas.find(x => x.name === fr.oferta && x.firma_token && x.firma_token === fr.token);
+    if (!q) continue;
+    const completa = await leer('TV Firma', fr.name);
+    const r = resumenFirma(q), h = await huella(r);
+    await aplicarFirma(q.name, { metodo: 'Enlace remoto', nombre: fr.nombre, dni: (fr.dni || '').toUpperCase(), fecha: fr.creation.slice(0, 19), png: completa.firma_png, huella: fr.huella || h,
+      resumen: { ...r, aceptaciones: { oferta: !!fr.acepta_oferta, contrato: !!fr.acepta_contrato, documentacion: !!fr.acepta_docs }, email_firmante: fr.email || '', navegador: fr.navegador || '', huella_coincide: !fr.huella || fr.huella === h } });
+    await fijar('TV Firma', fr.name, { procesada: 1 });
+    const pg = await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(fr.token)]], 'creation asc', 1);
+    if (pg.length) await fijar('Web Page', pg[0].name, { published: 0 });
+    n++; toast(`Firma recibida: ${fr.nombre} ha firmado la oferta ${q.name}${fr.huella && fr.huella !== h ? ' (la oferta cambió después de enviarla: revisa)' : ''}`);
+  }
+  return n;
+}
+function verResumen(nombre) {
+  leer('Quotation', nombre).then(q => abrirCajon('Resumen firmado', `<p class="lead" style="margin:0">Exactamente lo que firmó el cliente. Huella SHA-256:</p><code style="word-break:break-all">${esc(q.firma_huella || '')}</code><pre style="white-space:pre-wrap;font-size:12px;background:var(--soft);padding:10px">${esc(q.firma_resumen || '')}</pre>`, `<button type="button" data-cerrar>Cerrar</button>`, async () => {}));
+}
+// Página pública de firma remota (/firma/<token>)
+function paginaFirma(root) {
+  let datos = null; try { datos = JSON.parse(document.getElementById('tv-firma-data').textContent); } catch {}
+  root.classList.add('comprador');
+  if (!datos) { root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b></header><main id="tv-main"><h1>Enlace no válido</h1><p class="lead">Este enlace de firma ya se ha usado o no existe. Contacta con TECNI-VALLÈS.</p></main>`; return; }
+  root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="lead" style="margin:0">Firma de oferta</span></header><main id="tv-main"><h1>Revisa y firma tu oferta</h1><p class="lead">Lee la oferta, el contrato y la documentación técnica. Al firmar aceptas las condiciones; recibirás la proforma del 50 % para empezar.</p><form id="tv-firma" novalidate>${camposFirma(datos.resumen)}<label>Email <small>para enviarte la copia</small><input name="email" type="email" autocomplete="email"></label><div class="bar"><button class="pri grande" type="submit">✍ Firmar oferta</button></div></form></main>`;
+  const f = $('#tv-firma'), pad = padFirma($('canvas.pad', f));
+  f.addEventListener('click', e => { if (e.target.matches('[data-borrarfirma]')) pad.borrar(); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); if (!f.reportValidity()) return; if (pad.vacia()) return toast('Falta la firma', true);
+    const b = $('button[type=submit]', f); b.disabled = true; b.textContent = 'Enviando…';
+    try {
+      await enviarFormularioWeb('firma-de-oferta-tecni-vallès', { doctype: 'TV Firma', token: datos.token, oferta: datos.oferta, nombre: f.nombre.value.trim(), dni: f.dni.value.trim(), email: f.email.value.trim(),
+        acepta_oferta: f.acepta_oferta.checked ? 1 : 0, acepta_contrato: f.acepta_contrato?.checked ? 1 : 0, acepta_docs: f.acepta_docs?.checked ? 1 : 0, huella: await huella(datos.resumen), navegador: navigator.userAgent.slice(0, 140), firma_png: pad.png() });
+      $('#tv-main').innerHTML = `<h1>¡Oferta firmada!</h1><p class="lead">Gracias, ${esc(f.nombre.value.trim())}. Hemos recibido tu firma de la oferta ${esc(datos.oferta)}. Te enviaremos la proforma del 50 % para empezar el proyecto.</p>`;
+    } catch (err) { toast(err.message, true); b.disabled = false; b.textContent = '✍ Firmar oferta'; }
+  });
+}
+async function enviarFormularioWeb(webForm, datos) {
+  const body = new URLSearchParams({ web_form: webForm, data: JSON.stringify(datos) });
+  const r = await fetch('/api/method/frappe.website.doctype.web_form.web_form.accept', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'X-Frappe-CSRF-Token': csrf() }, body });
+  const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo enviar');
+  return j.message;
+}
+
 function formOferta(previo = {}, nombre) {
   const q = nombre ? D.ofertas.find(x => x.name === nombre) : null;
   let lineas = q ? q.lineas.map(l => ({ item_code: l.item_code, qty: l.qty, dto: l.discount_percentage || 0 })) : (previo.lineas || []);
@@ -804,6 +989,11 @@ function formOferta(previo = {}, nombre) {
    <div><div class="lin" style="font-size:12px;color:#666;font-weight:600"><span>Producto</span><span>Ud.</span><span>Dto. %</span><span></span></div><div id="tv-lineas">${filas()}</div>
    <button type="button" data-addlin style="margin-top:6px">+ Línea</button></div>
    <div class="dos"><label>Válida hasta<input name="valid_till" type="date" value="${q?.valid_till || iso(addD(HOY, 30))}"></label><label>Forma de pago<input value="50 % · 40 % · 10 %" disabled></label></div>
+   <fieldset class="bomset"><legend>Obra</legend>
+    <div class="dos"><label>Modalidad<select name="modalidad_oferta"><option ${(q?.modalidad_oferta || previo.modalidad) === 'Remota' ? '' : 'selected'}>Presencial</option><option ${(q?.modalidad_oferta || previo.modalidad) === 'Remota' ? 'selected' : ''}>Remota</option></select></label><label>Inicio previsto<input name="inicio_previsto" type="date" value="${esc(q?.inicio_previsto || '')}"></label></div>
+    <div class="dos"><label>Dirección de la obra<input name="direccion_obra" value="${esc(q?.direccion_obra || previo.direccion || '')}"></label><label>Población<input name="poblacion_obra" value="${esc(q?.poblacion_obra || previo.poblacion || '')}"></label></div>
+    <label>Plazo de ejecución (semanas)<input name="plazo_semanas" type="number" min="1" step="1" value="${q?.plazo_semanas || 6}"></label>
+    <p class="lead" style="margin:0;font-size:12px">El contrato y la documentación técnica se adjuntan en la oferta, antes de enviarla a firmar.</p></fieldset>
    ${previo.solicitud ? '<p class="lead" style="margin:0;font-size:12px">El origen (canal y campaña) se copia de la solicitud.</p>' : `<label>Canal de captación <small>para el CAC; vacío = directo</small><input name="canal" list="tv-canales3" value="${esc(q?.utm_source || '')}" placeholder="google, meta, recomendación…"><datalist id="tv-canales3">${(D.canales || []).map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>`}
    <div class="tot" id="tv-tot">${totales()}</div>`,
   `<button type="button" data-cerrar>Cancelar</button><button type="submit" name="modo" value="borrador">Guardar borrador</button><button class="pri" type="submit" name="modo" value="validar">Guardar y validar</button>`,
@@ -815,7 +1005,8 @@ function formOferta(previo = {}, nombre) {
     const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null);
     const sol = previo.solicitud ? D.solicitudes.find(y => y.name === previo.solicitud) : null;
     const utm = await asegurarUTM(sol || (f.canal && f.canal.value ? { utm_source: norm_canal(f.canal.value) } : (q ? { utm_source: q.utm_source, utm_medium: q.utm_medium, utm_campaign: q.utm_campaign } : {})));
-    const doc = { ...utm, doctype: 'Quotation', quotation_to: 'Customer', party_name: party, company: CFG.empresa, transaction_date: q?.transaction_date || hoy, valid_till: f.valid_till.value, selling_price_list: CFG.tarifa, currency: 'EUR', order_type: 'Sales',
+    const obra = { modalidad_oferta: f.modalidad_oferta.value, direccion_obra: f.direccion_obra.value, poblacion_obra: f.poblacion_obra.value, plazo_semanas: +f.plazo_semanas.value || null, inicio_previsto: f.inicio_previsto.value || null };
+    const doc = { ...utm, ...obra, doctype: 'Quotation', quotation_to: 'Customer', party_name: party, company: CFG.empresa, transaction_date: q?.transaction_date || hoy, valid_till: f.valid_till.value, selling_price_list: CFG.tarifa, currency: 'EUR', order_type: 'Sales',
       payment_terms_template: CFG.plantillaPagos,
       items: ls.map(l => ({ item_code: l.item_code, qty: +l.qty, discount_percentage: +l.dto || 0 })) };
     if (tax) { doc.taxes_and_charges = tax.name; doc.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, included_in_print_rate: t.included_in_print_rate })); }
@@ -922,9 +1113,9 @@ function vGantt() {
   st.escalaGantt = { lo: iso(lo), span };
   const ticks = []; for (let d = new Date(lo); d <= hi; d = addD(d, 7)) ticks.push(iso(d));
   return `<h1>Gantt de compañía</h1><p class="lead"><b>Arrastra una barra</b> para moverla o <b>estira su borde derecho</b> para cambiar la duración; al retrasar una fase te propone mover las siguientes. Pulsa una barra para editar estado o responsable. Los cobros del 40 % y 10 % siguen a la entrega y a la revisión. Todo se guarda en ERPNext.</p>
-  <div class="bar">${['Todo', ...TIPOS].map(t => `<button data-tipo="${t}" class="${st.tipo === t ? 'on' : ''}">${t === 'Todo' ? 'Todo' : `<span class="sw ${TCLS[t]}"></span>${t}`}</button>`).join('')}<a class="btn" href="${erp('task/view/gantt')}" target="_blank" rel="noopener">Gantt en ERPNext ↗</a></div>
+  <div class="bar">${['Todo', ...TIPOS].map(t => `<button data-tipo="${t}" class="${st.tipo === t ? 'on' : ''}">${t === 'Todo' ? 'Todo' : `<span class="sw ${TCLS[t]}"></span>${t}`}</button>`).join('')}<button data-plantilla>Editar plantilla de producción</button><a class="btn" href="${erp('task/view/gantt')}" target="_blank" rel="noopener">Gantt en ERPNext ↗</a></div>
   <div class="scroll"><div class="gantt"><div class="grow" style="min-height:24px"><span></span><div class="gtr" style="height:24px">${ticks.map(t => `<span class="gtick" style="left:${x(t)}%">${fmt(t)}</span>`).join('')}</div></div>
-  ${ps.map(p => `<div class="grow" id="g-${esc(p.name)}"><div class="glab"><b>${esc(sinDemo(p.customer))}</b><small>${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}${p.compras.length ? ' · ' + p.compras.length + ' compra(s)' : ''}</small></div>
+  ${ps.map(p => `<div class="grow" id="g-${esc(p.name)}"><div class="glab"><b>${esc(sinDemo(p.customer))}</b><small>${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}${p.compras.length ? ' · ' + p.compras.length + ' compra(s)' : ''} · <button class="lnk" data-nuevafase="${esc(p.name)}">+ fase</button></small></div>
    <div class="gtr">${p.tareas.filter(vis).map(t => { const fin = (t.exp_end_date || t.exp_start_date).slice(0, 10); return `<button class="gbar ${TCLS[t.type] || 't-ges'} ${t.status === 'Completed' ? 'done' : ''}" data-tarea="${esc(t.name)}" title="${esc(sinNum(t.subject))}${t.tecnico ? ' · ' + esc(t.tecnico) : ''}: ${fmt(t.exp_start_date)} – ${fmt(fin)} · ${estadoTxt(t.status)}" style="left:${x(t.exp_start_date)}%;width:${Math.max(.7, x(fin) - x(t.exp_start_date) + 100 / span)}%"></button>`; }).join('')}<span class="ghoy" style="left:${x(hoy)}%"></span></div></div>`).join('')}
   </div></div>
   <div class="bar" style="margin-top:12px;font-size:13px;color:#666">${TIPOS.map(t => `<span><span class="sw ${TCLS[t]}"></span>${t}</span>`).join('')}<span>Rayado: hecha · Línea roja: hoy</span></div>`;
@@ -932,8 +1123,9 @@ function vGantt() {
 function formTarea(id) {
   const t = D.tareas.find(x => x.name === id); if (!t) return;
   const p = D.proyectos.find(x => x.name === t.project);
-  abrirCajon(sinNum(t.subject), `
-   <p class="lead" style="margin:0">${esc(sinDemo(p?.customer))} · ${enlaceErp('task/' + encodeURIComponent(t.name), t.name)} · ${esc(t.type || '')}</p>
+  abrirCajon('Fase del plan', `
+   <p class="lead" style="margin:0">${esc(sinDemo(p?.customer))} · ${enlaceErp('project/' + encodeURIComponent(t.project), t.project)} · ${enlaceErp('task/' + encodeURIComponent(t.name), t.name)}</p>
+   <div class="dos"><label>Nombre de la fase<input name="subject" required value="${esc(t.subject)}"></label><label>Tipo<select name="type">${TIPOS.map(x => `<option ${t.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
    <div class="dos"><label>Inicio<input type="date" name="exp_start_date" value="${t.exp_start_date.slice(0, 10)}" required></label><label>Fin<input type="date" name="exp_end_date" value="${(t.exp_end_date || t.exp_start_date).slice(0, 10)}" required></label></div>
    <div class="dos"><label>Estado<select name="status">${ESTADOS.map(([k, v]) => `<option value="${k}" ${t.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
    <label>${t.type === 'Entrega' ? 'Transporte' : 'Técnico / responsable'}<input name="tecnico" value="${esc(t.tecnico || '')}" list="tv-tecs"><datalist id="tv-tecs">${[...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>
@@ -941,13 +1133,77 @@ function formTarea(id) {
     <div class="dos"><label>Horas previstas<input name="expected_time" type="number" min="0" step="0.5" value="${t.expected_time || 0}"></label><label>Horas reales<input name="horas_reales" type="number" min="0" step="0.5" value="${t.horas_reales || 0}"></label></div>
     <div class="dos"><label>Coste previsto (€)<input name="coste_previsto" type="number" min="0" step="1" value="${t.coste_previsto || 0}"></label><label>Coste real (€)<input name="coste_real" type="number" min="0" step="1" value="${t.coste_real || 0}"></label></div>
     <p class="lead" style="margin:0;font-size:12px">${desvTxt(t)}</p></fieldset>`,
-  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar en ERPNext</button>`,
+  `<button type="button" data-borrarfase="${esc(t.name)}" class="peligro">Eliminar fase</button><button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar en ERPNext</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
     if (d.exp_end_date < d.exp_start_date) throw new Error('La fecha de fin es anterior al inicio');
-    await moverTarea(t, d.exp_start_date, d.exp_end_date, { status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress,
+    await moverTarea(t, d.exp_start_date, d.exp_end_date, { subject: d.subject.trim(), type: d.type, status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress,
       expected_time: +d.expected_time || 0, horas_reales: +d.horas_reales || 0, coste_previsto: +d.coste_previsto || 0, coste_real: +d.coste_real || 0 });
   });
+}
+
+function formNuevaFase(proyecto) {
+  const p = D.proyectos.find(x => x.name === proyecto); if (!p) return;
+  const ult = p.tareas.slice().sort((a, b) => (b.exp_end_date || '').localeCompare(a.exp_end_date || ''))[0];
+  const ini = ult ? (ult.exp_end_date || ult.exp_start_date).slice(0, 10) : hoy;
+  abrirCajon('Nueva fase', `
+   <p class="lead" style="margin:0">${esc(sinDemo(p.customer))} · ${esc(p.name)}</p>
+   <div class="dos"><label>Nombre<input name="subject" required placeholder="Revisión de la memoria técnica"></label><label>Tipo<select name="type">${TIPOS.map(x => `<option>${x}</option>`).join('')}</select></label></div>
+   <div class="dos"><label>Inicio<input name="ini" type="date" required value="${ini}"></label><label>Fin<input name="fin" type="date" required value="${masDias(ini, 1)}"></label></div>
+   <div class="dos"><label>Responsable<input name="tecnico" list="tv-tecs2"><datalist id="tv-tecs2">${[...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label><label>Horas previstas<input name="horas" type="number" min="0" step="0.5" value="0"></label></div>
+   <label>Coste previsto (€)<input name="coste" type="number" min="0" step="1" value="0"></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Añadir fase</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f)); if (d.fin < d.ini) throw new Error('La fecha de fin es anterior al inicio');
+    if (p.expected_start_date && d.ini < p.expected_start_date.slice(0, 10)) await fijar('Project', p.name, { expected_start_date: d.ini });
+    await crear({ doctype: 'Task', project: p.name, subject: d.subject.trim(), type: d.type, exp_start_date: d.ini, exp_end_date: d.fin, tecnico: d.tecnico || null, expected_time: +d.horas || 0, coste_previsto: +d.coste || 0, status: 'Open' });
+    await tras(p.name); toast('Fase añadida al plan');
+  });
+}
+async function borrarFase(id, boton) {
+  if (boton.dataset.confirmar !== '1') { boton.dataset.confirmar = '1'; boton.textContent = '¿Seguro? Pulsa otra vez'; return; }
+  const t = D.tareas.find(x => x.name === id);
+  if (t && (t.horas_reales || t.coste_real)) throw new Error('Esta fase ya tiene horas o costes reales: márcala como hecha en vez de eliminarla');
+  await call('frappe.client.delete', { doctype: 'Task', name: id });
+  cerrarCajon(); await tras(t?.project); toast('Fase eliminada del plan');
+}
+// Plantilla de producción: las fases que se crean en cada proyecto nuevo
+async function cargarPlantilla() {
+  const tpl = await leer('Project Template', CFG.plantillaProyecto);
+  const ts = await lista('Task', ['name', 'subject', 'type', 'start', 'duration', 'expected_time'], [['name', 'in', tpl.tasks.map(t => t.task)]], 'start asc', 200);
+  D.plantilla = { doc: tpl, fases: tpl.tasks.map(r => ts.find(t => t.name === r.task)).filter(Boolean).sort((a, b) => a.start - b.start || a.subject.localeCompare(b.subject)) };
+}
+function vPlantilla() {
+  if (!D.plantilla) { cargarPlantilla().then(pintar).catch(e => { D.plantilla = { fases: [], error: e.message }; pintar(); }); return '<h1>Plantilla de producción</h1><p class="vacio">Cargando…</p>'; }
+  const fs = D.plantilla.fases, fin = fs.reduce((m, t) => Math.max(m, (+t.start || 0) + (+t.duration || 0)), 0);
+  return `<h1>Plantilla de producción</h1><p class="lead">Las fases con las que nace cada proyecto al firmar una oferta. Los cambios afectan a los proyectos <b>nuevos</b>; los que ya existen se editan en el Gantt. Día 0 = día de la firma. Duración total: <b>${fin} días</b>.</p>
+  ${D.plantilla.error ? `<p class="aviso">${esc(D.plantilla.error)}</p>` : ''}
+  <div class="bar"><button class="pri" data-act="fase-plantilla">+ Fase en la plantilla</button><button data-v="gantt">← Volver al Gantt</button></div>
+  <div class="scroll"><table class="ctl-t"><tr><th>Fase</th><th>Tipo</th><th class="n">Empieza el día</th><th class="n">Dura (días)</th><th class="n">Horas previstas</th><th></th></tr>
+  ${fs.map(t => `<tr><td><input class="pl" data-pl="subject" data-t="${esc(t.name)}" value="${esc(t.subject)}" style="min-width:260px"></td>
+   <td><select class="pl" data-pl="type" data-t="${esc(t.name)}">${TIPOS.map(x => `<option ${t.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+   <td class="n"><input class="pl ctl" data-pl="start" data-t="${esc(t.name)}" type="number" min="0" step="1" value="${t.start || 0}"></td>
+   <td class="n"><input class="pl ctl" data-pl="duration" data-t="${esc(t.name)}" type="number" min="0" step="1" value="${t.duration || 0}"></td>
+   <td class="n"><input class="pl ctl" data-pl="expected_time" data-t="${esc(t.name)}" type="number" min="0" step="0.5" value="${t.expected_time || 0}"></td>
+   <td><button class="lnk" data-quitarpl="${esc(t.name)}">Quitar</button></td></tr>`).join('')}</table></div>
+  <div class="tl">${fs.map(t => `<div class="tl-f"><span class="tl-n">${esc(sinNum(t.subject))}</span><span class="tl-b ${TCLS[t.type] || 't-ges'}" style="margin-left:${fin ? (t.start / fin * 100) : 0}%;width:${fin ? Math.max(1, (t.duration || 0) / fin * 100) : 0}%"></span></div>`).join('')}</div>`;
+}
+function formFasePlantilla() {
+  abrirCajon('Nueva fase en la plantilla', `
+   <div class="dos"><label>Nombre<input name="subject" required placeholder="Revisión con el cliente"></label><label>Tipo<select name="type">${TIPOS.map(x => `<option>${x}</option>`).join('')}</select></label></div>
+   <div class="dos"><label>Empieza el día <small>desde la firma</small><input name="start" type="number" min="0" step="1" value="0" required></label><label>Dura (días)<input name="duration" type="number" min="0" step="1" value="1" required></label></div>
+   <label>Horas previstas<input name="expected_time" type="number" min="0" step="0.5" value="0"></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Añadir</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f));
+    const t = await crear({ doctype: 'Task', subject: d.subject.trim(), type: d.type, is_template: 1, start: +d.start, duration: +d.duration, expected_time: +d.expected_time || 0 });
+    const tpl = await leer('Project Template', CFG.plantillaProyecto); tpl.tasks.push({ task: t.name, subject: t.subject });
+    await call('frappe.client.save', { doc: tpl }); D.plantilla = null; pintar(); toast('Fase añadida a la plantilla');
+  });
+}
+async function quitarFasePlantilla(id) {
+  const tpl = await leer('Project Template', CFG.plantillaProyecto); tpl.tasks = tpl.tasks.filter(r => r.task !== id);
+  await call('frappe.client.save', { doc: tpl }); D.plantilla = null; pintar(); toast('Fase quitada de la plantilla');
 }
 
 // ---------------------------------------------------------------- PREVISTO VS REAL
@@ -1294,7 +1550,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-v]').forEach(a => a.classList.toggle('on', a.dataset.v === st.vista));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + f();
   const nb = $('#tv nav a[data-v=solicitudes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length;
@@ -1307,13 +1563,14 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
     if (ds.pedir) { e.stopPropagation(); cerrarCajon(); formSolicitud(ds.pedir, ds.h); return; }
     if (ds.llamar !== undefined) { e.stopPropagation(); cerrarCajon(); formLlamada(ds.llamar); return; }
     if (ds.act === 'llamada') { formLlamada(null); return; }
+    if (ds.borrarfase) { accion(() => borrarFase(ds.borrarfase, t)); return; }
     if (t.closest('.cajon')) return;
     if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : undefined); }
     else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
@@ -1326,6 +1583,7 @@ function eventos() {
     else if (ds.act === 'recargar-usuarios') { D.usuarios = null; D.errUsuarios = null; pintar(); }
     else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
     else if (ds.act === 'gasto') formGasto();
+    else if (ds.act === 'fase-plantilla') formFasePlantilla();
     else if (ds.act === 'enlace-campana') formEnlace();
     else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname); });
     else if (ds.act === 'mis') document.getElementById('mis-solicitudes')?.scrollIntoView({ behavior: 'smooth' });
@@ -1335,7 +1593,7 @@ function eventos() {
     else if (ds.sol) { st.sol = ds.sol; pintar(); }
     else if (ds.solvisita) accion(() => solVisita(ds.solvisita));
     else if (ds.sollead) accion(() => solLead(ds.sollead));
-    else if (ds.soloferta) { const x = D.solicitudes.find(y => y.name === ds.soloferta); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name }); }
+    else if (ds.soloferta) { const x = D.solicitudes.find(y => y.name === ds.soloferta); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name, direccion: x.direccion, poblacion: x.poblacion }); }
     else if (ds.solcompra) { const x = D.solicitudes.find(y => y.name === ds.solcompra); formOferta({ cliente: x.nombre, lineas: lineaDeSol(x), solicitud: x.name, aceptar: true }); toast('Revisa la oferta y pulsa «Guardar y validar»: después se crea el pedido.'); }
     else if (ds.solestado) accion(async () => { await fijar('TV Solicitud', ds.s, { estado: ds.solestado }); await recargar(); toast('Solicitud: ' + ds.solestado); });
     else if (ds.per) { st.periodo = ds.per; try { localStorage.setItem('tv-periodo', ds.per); } catch {} pintar(); }
@@ -1347,6 +1605,16 @@ function eventos() {
     else if (ds.enviar) accion(async () => { const d = await leer('Quotation', ds.enviar); await validar(d); await recargar(); toast('Oferta validada: ya puedes enviar el PDF'); });
     else if (ds.editarOf) formOferta({}, ds.editarOf);
     else if (ds.aceptar) aceptarOferta(ds.aceptar);
+    else if (ds.adddoc) formDocumento(ds.adddoc);
+    else if (ds.quitardoc) accion(() => quitarDocumento(ds.q, ds.quitardoc));
+    else if (ds.firmar) formFirmaPresencial(ds.firmar);
+    else if (ds.firmaremota) accion(() => enviarFirmaRemota(ds.firmaremota));
+    else if (ds.pdffirmado) formPdfFirmado(ds.pdffirmado);
+    else if (ds.verresumen) verResumen(ds.verresumen);
+    else if (ds.nuevafase) formNuevaFase(ds.nuevafase);
+    else if (ds.borrarfase) accion(() => borrarFase(ds.borrarfase, t));
+    else if (ds.plantilla !== undefined) ir('plantilla');
+    else if (ds.quitarpl) accion(() => quitarFasePlantilla(ds.quitarpl));
     else if (ds.irgantt) { ir('gantt', { tipo: 'Todo' }); setTimeout(() => document.getElementById('g-' + ds.irgantt)?.scrollIntoView({ block: 'center' }), 50); }
     else if (ds.tipo) { st.tipo = ds.tipo; pintar(); }
     else if (ds.tarea) { if (Date.now() - (st.arrastre || 0) < 400) return; formTarea(ds.tarea); }
@@ -1359,6 +1627,8 @@ function eventos() {
   root.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
   root.addEventListener('change', e => {
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
+    if (e.target.matches('.pl[data-pl]')) { const k = e.target.dataset.pl, v = ['start', 'duration', 'expected_time'].includes(k) ? (+e.target.value || 0) : e.target.value.trim();
+      accion(async () => { await fijar('Task', e.target.dataset.t, { [k]: v }); if (k === 'subject') { const tpl = await leer('Project Template', CFG.plantillaProyecto); const r = tpl.tasks.find(x => x.task === e.target.dataset.t); if (r) { r.subject = v; await call('frappe.client.save', { doc: tpl }); } } D.plantilla = null; pintar(); toast('Plantilla actualizada'); }); return; }
     if (!e.target.matches('input.ctl')) return;
     const t = D.tareas.find(x => x.name === e.target.dataset.t), k = e.target.dataset.ctl, v = +e.target.value || 0;
     if (!t || +t[k] === v) return;
@@ -1517,6 +1787,7 @@ async function iniciar() {
   document.body.append(root);
   const u = await usuario();
   USUARIO.id = u; USUARIO.nombre = (cookie('full_name') || '').replace(/^"|"$/g, ''); USUARIO.empleado = cookie('system_user') === 'yes';
+  if (/^\/firma\//.test(location.pathname) && !USUARIO.empleado) { paginaFirma(root); return; }
   const enHome = location.pathname.replace(/\/$/, '') === '/home';
   if ((!u || u === 'Guest') && !enHome) {
     root.classList.add('comprador');
@@ -1540,7 +1811,7 @@ async function iniciar() {
     pintar(); return;
   }
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
-   <nav aria-label="Secciones">${VISTAS.map(([k, t, d]) => `<a href="#${k}" data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
+   <nav aria-label="Secciones">${VISTAS.filter(v => !v[3]).map(([k, t, d]) => `<a href="#${k}" data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
    <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
    <div class="pie"><span id="tv-user"></span><span>Perfil empleado · todo se lee y guarda en ERPNext en directo.</span></div></aside>
    <main id="tv-main" tabindex="-1"></main>
@@ -1554,6 +1825,7 @@ async function iniciar() {
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
   pintar();
   sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
+  procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
   sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
 }
