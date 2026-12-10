@@ -794,7 +794,7 @@ const fmtHora = f => f ? new Date(String(f).replace(' ', 'T')).toLocaleString('e
 const ahoraHHMM = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${iso(d)} ${z(d.getHours())}:${z(d.getMinutes())}:00`; };
 async function conciliarVisitas() {
   // Garantiza el circuito: toda solicitud de visita de la web y todo lead (email, teléfono, manual…) tienen su visita técnica.
-  let n = 0; const V = D.visitas || [];
+  let n = 0; const V = D.visitas || [], conVisita = new Set(V.map(v => v.lead).filter(Boolean));
   for (const sol of (D.solicitudes || []).filter(x => ['Visita', 'Oferta'].includes(x.tipo) && !['Descartada', 'Convertida'].includes(x.estado) && !x.oferta && !V.some(v => v.solicitud === x.name))) {
     const h = (D.home || []).find(y => y.name === sol.producto);
     const clave = v => String(v || '').replace(/\D/g, '').slice(-9);
@@ -802,10 +802,10 @@ async function conciliarVisitas() {
     if (!lead) { const utm = await asegurarUTM(sol); lead = await crear({ doctype: 'Lead', ...utm, lead_name: sol.nombre, mobile_no: sol.telefono || null, email_id: sol.email || null, city: sol.poblacion || null, company: CFG.empresa, status: 'Lead' }).catch(() => null); if (lead) D.leads.push(lead); }
     await crear({ doctype: 'TV Visita', estado: 'Pendiente de agendar', origen: 'Web', nombre: sol.nombre, telefono: sol.telefono, email: sol.email, direccion: sol.direccion, poblacion: sol.poblacion, producto: h?.item || null,
       notas: [sol.fecha_preferida ? 'Fecha preferida: ' + fmt(sol.fecha_preferida, { weekday: 'long', day: 'numeric', month: 'long' }) : '', sol.notas].filter(Boolean).join('\n') || null, lead: lead?.name || null, solicitud: sol.name, utm_source: sol.utm_source || null, utm_campaign: sol.utm_campaign || null });
+    if (lead) conVisita.add(lead.name);
     await fijar('TV Solicitud', sol.name, { estado: 'En curso' }); n++;
   }
-  for (const l of D.leads.filter(l => !['Do Not Contact', 'Converted'].includes(l.status) && !V.some(v => v.lead === l.name))) {
-    if (n && (D.visitas || []).some(v => v.lead === l.name)) continue;
+  for (const l of D.leads.filter(l => !['Do Not Contact', 'Converted'].includes(l.status) && !conVisita.has(l.name))) {
     const q = (D.ofertas || []).find(o => o.party_name === l.name || [l.company_name, l.lead_name].filter(Boolean).some(x => norm(sinDemo(x)) === norm(sinDemo(o.customer_name || o.party_name))));
     if (q && V.some(v => v.oferta === q.name)) continue;
     await crear({ doctype: 'TV Visita', estado: q ? 'Realizada' : 'Pendiente de agendar', oferta: q?.name || null, cliente: q && q.quotation_to !== 'Lead' ? q.party_name : null, fecha: q ? (q.transaction_date + ' 10:00:00') : null, origen: origenDeLead(l), nombre: l.company_name || l.lead_name, telefono: l.mobile_no || null, email: l.email_id || null, poblacion: l.city || null, lead: l.name, utm_source: l.utm_source || null, utm_campaign: l.utm_campaign || null }).catch(() => null);
@@ -814,7 +814,8 @@ async function conciliarVisitas() {
   // Ofertas que ya existían sin visita: se registra la visita como realizada para cerrar el circuito.
   const V2 = await lista('TV Visita', ['name', 'oferta'], [], null, 2000).catch(() => V);
   for (const q of (D.ofertas || []).filter(o => o.docstatus !== 2 && !V2.some(v => v.oferta === o.name))) {
-    await crear({ doctype: 'TV Visita', estado: 'Realizada', origen: q.utm_source ? origenDeLead({ utm_source: q.utm_source }) : 'Manual', fecha: (q.transaction_date || hoy) + ' 10:00:00', nombre: q.customer_name || q.party_name, cliente: q.quotation_to === 'Lead' ? null : q.party_name, lead: q.quotation_to === 'Lead' ? q.party_name : null, oferta: q.name, direccion: q.direccion_obra || null, poblacion: q.poblacion_obra || null, resultado: 'Registrada a posteriori: la oferta ya existía antes del circuito de visitas.', utm_source: q.utm_source || null }).catch(() => null);
+    const sol = (D.solicitudes || []).find(x => x.oferta === q.name);
+    await crear({ doctype: 'TV Visita', estado: 'Realizada', solicitud: sol?.name || null, origen: sol ? 'Web' : q.utm_source ? origenDeLead({ utm_source: q.utm_source }) : 'Manual', fecha: (q.transaction_date || hoy) + ' 10:00:00', nombre: q.customer_name || q.party_name, cliente: q.quotation_to === 'Lead' ? null : q.party_name, lead: q.quotation_to === 'Lead' ? q.party_name : null, oferta: q.name, direccion: q.direccion_obra || null, poblacion: q.poblacion_obra || null, resultado: 'Registrada a posteriori: la oferta ya existía antes del circuito de visitas.', utm_source: q.utm_source || null }).catch(() => null);
     n++;
   }
   return n;
