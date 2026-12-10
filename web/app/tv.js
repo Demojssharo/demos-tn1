@@ -1162,7 +1162,7 @@ function lineasCfg(c) {
     const unit = c.imp[o.name] ?? o.precio ?? 0, importe = Math.round(unit * q * 100) / 100;
     if (g.eleccion !== 'Automática') base.detalle.push(`${g.nombre}: ${o.codigo ? o.codigo + ' ' : ''}${o.nombre}`);
     else if (o.parametro) base.detalle.push(`${o.parametro.replace(' (m)', '')}: ${fmtN(c.val[o.parametro] ?? o.incluido)} ${UNIDAD_PARAM[o.parametro] || ''}`);
-    if (importe > 0) L.push({ tipo: 'opcion', o, grupo: g.nombre, nombre: o.nombre + (o.parametro && q !== 1 ? ` (${fmtN(q)} × ${eur(unit)})` : ''), importe, item_code: o.articulo || 'TV-OPC' });
+    if (importe > 0) L.push({ tipo: 'opcion', o, grupo: g.nombre, nombre: (g.eleccion === 'Automática' || g.eleccion === 'Varias' ? '' : g.nombre + ': ') + (o.codigo ? o.codigo + ' ' : '') + o.nombre + (o.parametro && q !== 1 ? ` (${fmtN(q)} × ${eur(unit)})` : ''), importe, item_code: o.articulo || 'TV-OPC' });
   }));
   base.detalle = [...new Set(base.detalle)];
   return L;
@@ -1183,7 +1183,7 @@ function resumenCfg() {
 function vConfigurador() {
   const c = st.cfg || (st.cfg = {});
   const v = c.visita && (D.visitas || []).find(x => x.name === c.visita);
-  const fams = CFG.familiasProducto.filter(f => D.productos.some(p => p.item_group === f && p.is_sales_item && gruposCfg(p).length));
+  const fams = CFG.familiasProducto.filter(f => (D.opciones || []).some(o => o.activo && o.familia === f) && D.productos.some(p => p.item_group === f && p.is_sales_item));
   const fam = c.familia && fams.includes(c.familia) ? c.familia : fams[0];
   const it = c.item && D.productos.find(p => p.item_code === c.item);
   const grupos = it ? gruposCfg(it) : [];
@@ -1224,7 +1224,7 @@ async function guardarCfg() {
   if (!nombreCli) throw new Error('Indica el nombre del cliente');
   const L = lineasCfg(c);
   const items = L.map(l => ({ item_code: l.item_code, qty: 1, rate: l.importe, price_list_rate: l.importe,
-    description: l.tipo === 'base' ? [it.item_name, ...l.detalle].map(esc).join('<br>') : esc(`${l.grupo}: ${l.nombre}`) }));
+    description: l.tipo === 'base' ? [it.item_name, ...l.detalle].map(esc).join('<br>') : esc(l.nombre) }));
   const configuracion = JSON.stringify({ item: c.item, sel: c.sel, val: c.val, imp: c.imp, dto: c.dto || 0 });
   let q;
   if (c.oferta) {
