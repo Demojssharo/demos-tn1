@@ -498,7 +498,7 @@ function cac(per, anyo) {
 }
 function bloqueVisitas() {
   const V = D.visitas || [], [a, b] = rango(st.periodo, HOY.getFullYear()), en = s => { if (!s) return false; const d = pd(s); return d >= a && d <= b; };
-  const filas = ORIGENES.map(o => { const vs = V.filter(v => v.origen === o); const nuevas = vs.filter(v => en(v.creation)); const real = vs.filter(v => v.estado === 'Realizada' && en(v.fecha || v.creation)); const conOf = real.filter(v => v.oferta);
+  const filas = ORIGENES.map(o => { const vs = V.filter(v => v.origen === o); const nuevas = vs.filter(v => en(v.creation) && !/^Registrada a posteriori/.test(v.resultado || '')); const real = vs.filter(v => v.estado === 'Realizada' && en(v.fecha || v.creation)); const conOf = real.filter(v => v.oferta);
     return { o, nuevas: nuevas.length, realizadas: real.length, ofertas: conOf.length }; }).filter(r => r.nuevas || r.realizadas);
   const tot = filas.reduce((s, r) => ({ nuevas: s.nuevas + r.nuevas, realizadas: s.realizadas + r.realizadas, ofertas: s.ofertas + r.ofertas }), { nuevas: 0, realizadas: 0, ofertas: 0 });
   const proximas = V.filter(v => v.estado === 'Agendada' && v.fecha && v.fecha.slice(0, 10) >= hoy).sort((x, y) => x.fecha.localeCompare(y.fecha)).slice(0, 6);
@@ -892,7 +892,7 @@ function formRealizada(name) {
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
-    await fijar('TV Visita', name, { estado: 'Realizada', resultado: d.resultado, producto: d.producto || null, fecha: v.fecha || ahoraHHMM() });
+    await fijar('TV Visita', name, { estado: 'Realizada', resultado: d.resultado, producto: d.producto || null, fecha: v.fecha && v.fecha <= ahoraHHMM() ? v.fecha : ahoraHHMM() });
     await recargar(); toast('Visita realizada');
     if (f.ofertar.checked) setTimeout(() => ofertaDesdeVisita(name), 60);
   });
