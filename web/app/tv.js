@@ -909,13 +909,20 @@ function ofertaDesdeVisita(name) {
 
 // ---------------------------------------------------------------- OFERTAS
 const ESTADO_OF = q => q.docstatus === 0 ? ['Borrador', 'mut'] : q.status === 'Ordered' ? ['Aceptada · pedido', 'ok'] : q.status === 'Lost' ? ['Perdida', 'red'] : q.status === 'Expired' ? ['Caducada', 'red'] : ['Enviada', ''];
+const FILTROS_OF = [['todas', 'Todas', () => true], ['borrador', 'Borrador', q => q.docstatus === 0], ['enviada', 'Enviada', q => q.docstatus === 1 && q.status === 'Open' && !['Enviada para firma', 'Firmada'].includes(q.estado_firma)],
+  ['firma', 'Pendiente de firma', q => q.docstatus === 1 && q.status === 'Open' && q.estado_firma === 'Enviada para firma'], ['firmada', 'Firmada sin pedido', q => q.docstatus === 1 && q.status === 'Open' && q.estado_firma === 'Firmada'],
+  ['aceptada', 'Aceptada · pedido', q => q.status === 'Ordered'], ['perdida', 'Perdida', q => q.status === 'Lost'], ['caducada', 'Caducada', q => q.status === 'Expired']];
+const editableOf = q => q.docstatus === 1 && q.status === 'Open' && q.estado_firma !== 'Firmada' && !q.pedido;
 function vOfertas() {
-  const qs = D.ofertas;
+  const F = FILTROS_OF.find(x => x[0] === (st.filtroOf || 'todas')) || FILTROS_OF[0], B = norm(st.buscaOf || '');
+  const qs = D.ofertas.filter(F[2]).filter(q => !B || norm([q.name, q.customer_name, q.party_name, q.poblacion_obra].join(' ')).includes(B));
   const sel = qs.find(q => q.name === st.oferta) || qs[0];
+  const filtros = `<div class="bar">${FILTROS_OF.map(([k, t, fn]) => { const n = D.ofertas.filter(fn).length; return k !== 'todas' && !n ? '' : `<button data-fof="${k}" class="${F[0] === k ? 'on' : ''}">${t} (${n})</button>`; }).join('')}<input data-buscaof placeholder="Buscar cliente, nº o población" value="${esc(st.buscaOf || '')}" style="max-width:240px"></div>`;
   return `<h1>Ofertas</h1><p class="lead">Presupuestos de TECNI-VALLÈS en ERPNext. Al aceptarla el cliente, «Aceptada» crea el pedido con cobros 50/40/10, el proyecto (Gantt) y el pedido de compra a ON LEVEL.</p>
   <div class="bar"><button class="pri" data-act="nueva-oferta">+ Nueva oferta</button></div>
+  ${filtros}
   ${qs.length ? `<div class="split"><div class="list">${qs.map(q => { const [t, c] = ESTADO_OF(q); return `<button class="row ${q === sel ? 'sel' : ''}" data-ofe="${esc(q.name)}"><span>${esc(sinDemo(q.customer_name || q.party_name))}<br><small>${esc(q.name)} · ${fmt(q.transaction_date)}</small></span><span style="text-align:right">${eur(q.net_total)}<br><span class="tag ${c}">${t}</span></span></button>`; }).join('')}</div>
-  <div>${detalleOferta(sel)}</div></div>` : '<p class="vacio">Todavía no hay ofertas.</p>'}`;
+  <div>${detalleOferta(sel)}</div></div>` : `<p class="vacio">${D.ofertas.length ? 'No hay ofertas con ese filtro.' : 'Todavía no hay ofertas.'}</p>`}`;
 }
 function textoOferta(q) {
   return `Hola,\n\nTe enviamos la oferta ${q.name} de TECNI-VALLÈS:\n${q.lineas.map(l => `• ${l.item_name} × ${l.qty}: ${eur(l.amount)}`).join('\n')}\nTotal: ${eur(q.grand_total)} (IVA incluido).\nValidez hasta el ${fmt(q.valid_till, { day: 'numeric', month: 'long', year: 'numeric' })}.\n\nForma de pago: 50 % a la aceptación (Bizum o transferencia), 40 % a la entrega del material y 10 % tras la revisión de la instalación.\n\nPara aceptarla, responde a este mensaje con tu conformidad. Quedamos a tu disposición.\n\nTECNI-VALLÈS`;
@@ -931,7 +938,8 @@ function detalleOferta(q) {
    <table><tr><th>Producto</th><th class="n">Ud.</th><th class="n">Dto.</th><th class="n">Importe</th></tr>${q.lineas.map(l => `<tr><td>${esc(l.item_name)}<br><small style="color:#666">${esc(l.item_code)}</small></td><td class="n">${l.qty}</td><td class="n">${l.discount_percentage ? l.discount_percentage + ' %' : '—'}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}
    <tr><td colspan="3" class="n">Base</td><td class="n">${eur(q.net_total)}</td></tr><tr><td colspan="3" class="n"><b>Total con IVA</b></td><td class="n"><b>${eur(q.grand_total)}</b></td></tr></table>
    <div class="bar" style="margin-top:14px">
-    ${q.docstatus === 0 ? `<button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button><button data-editar-of="${esc(q.name)}">Editar</button>` : ''}
+    ${q.docstatus === 0 ? `<button class="pri" data-editar-of="${esc(q.name)}">Modificar oferta</button><button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button>` : ''}
+    ${editableOf(q) ? `<button data-revisar-of="${esc(q.name)}" title="La oferta validada se anula y se crea una nueva versión en borrador para modificarla">Modificar (nueva versión)</button>` : ''}
     <a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Abre la oferta para imprimir o «Guardar como PDF»">PDF / imprimir</a>
     <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
     <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoOferta(q))}">WhatsApp</a>
@@ -943,6 +951,25 @@ function detalleOferta(q) {
     <p style="margin:8px 0 0">Cobrado ${eur(so.cobrado)} de ${eur(so.grand_total)}${so.cobroBorrador ? ` · anticipo ${enlaceErp('payment-entry/' + encodeURIComponent(so.cobroBorrador.name), so.cobroBorrador.name)} pendiente de validar (con justificante)` : ''}.</p>
     <div class="bar" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="/printview?doctype=Sales%20Order&name=${encodeURIComponent(so.name)}&format=${encodeURIComponent(CFG.formatoProforma)}&trigger_print=1">Proforma PDF / imprimir</a>${pr ? `<button data-irgantt="${esc(pr.name)}">Ver en el Gantt (${esc(pr.name)})</button>` : ''}</div>${pr?.compras.length ? `<table style="margin-top:8px"><tr><th>Compra</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th></tr>${pr.compras.map(c => `<tr><td>${enlaceErp('purchase-order/' + encodeURIComponent(c.name), c.name)}</td><td>${esc(c.supplier)}</td><td class="n">${c.net_total ? eur(c.net_total) : 'a confirmar'}</td><td>${c.docstatus === 0 ? 'Borrador' : esc(c.status)}</td></tr>`).join('')}<tr><td colspan="2" class="n">Coste</td><td class="n"><b>${eur(pr.compras.reduce((a, c) => a + (c.net_total || 0), 0))}</b></td><td>margen ${so.net_total ? Math.round((so.net_total - pr.compras.reduce((a, c) => a + (c.net_total || 0), 0)) / so.net_total * 100) + ' %' : '—'}</td></tr></table>` : ''}` : ''}
   </div>`;
+}
+function formRevisarOferta(name) {
+  const q = D.ofertas.find(x => x.name === name);
+  abrirCajon(`Modificar ${name}`, `<p class="lead" style="margin:0">La oferta ya está validada. ERPNext no permite cambiar un documento validado: se anula <b>${esc(name)}</b> y se crea una nueva versión en borrador (${esc(name)}-1) con el mismo contenido, documentos y visita, para que la modifiques y la vuelvas a validar.</p>
+   ${q.estado_firma === 'Enviada para firma' ? '<p class="aviso">Tenía un enlace de firma enviado: se desactiva. Envía el nuevo cuando la valides.</p>' : ''}`,
+  `<button type="button" data-cerrar>Volver</button><button class="pri" type="submit">Crear nueva versión</button>`,
+  async () => {
+    const doc = await leer('Quotation', name);
+    await call('frappe.client.cancel', { doctype: 'Quotation', name });
+    const limpia = r => { const x = { ...r }; ['name', 'parent', 'creation', 'modified', 'owner', 'modified_by', 'docstatus', 'idx'].forEach(k => delete x[k]); return x; };
+    const nuevo = { ...limpia(doc), doctype: 'Quotation', amended_from: name, status: 'Draft', items: doc.items.map(limpia), taxes: (doc.taxes || []).map(limpia), payment_schedule: [],
+      documentos: (doc.documentos || []).map(limpia), estado_firma: null, metodo_firma: null, firmante_nombre: null, firmante_dni: null, fecha_firma: null, firma_imagen: null, pdf_firmado: null, firma_huella: null, firma_token: null, firma_resumen: null };
+    delete nuevo.__onload; delete nuevo.__last_sync_on;
+    const n = await crear(nuevo);
+    for (const v of (D.visitas || []).filter(v => v.oferta === name)) await fijar('TV Visita', v.name, { oferta: n.name });
+    if (q.firma_token) await call('frappe.client.set_value', { doctype: 'Web Page', name: (await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(q.firma_token)]]))[0]?.name || '-', fieldname: 'published', value: 0 }).catch(() => null);
+    st.oferta = n.name; st.filtroOf = 'borrador'; await recargar(); toast(`${name} anulada · nueva versión ${n.name} en borrador`);
+    setTimeout(() => formOferta({}, n.name), 60);
+  });
 }
 // ---------------------------------------------------------------- FIRMA DE OFERTAS
 const TIPOS_DOC = ['Contrato', 'Plano', 'Ficha técnica', 'Memoria técnica', 'Certificado', 'Otro'];
@@ -1708,7 +1735,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -1729,6 +1756,8 @@ function eventos() {
     else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'nueva-visita') formVisita({});
+    else if (ds.fof) { st.filtroOf = ds.fof; st.oferta = null; pintar(); }
+    else if (ds.revisarOf) formRevisarOferta(ds.revisarOf);
     else if (ds.fvis) { st.filtroVis = ds.fvis; st.visita = null; pintar(); }
     else if (ds.visagendar) formAgendar(ds.visagendar);
     else if (ds.visrealizada) formRealizada(ds.visrealizada);
@@ -1781,6 +1810,7 @@ function eventos() {
   root.addEventListener('change', e => {
     if (false) {}
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-origenvis]')) { st.origenVis = e.target.value; st.visita = null; pintar(); return; }
     if (e.target.matches('.pl[data-pl]')) { const k = e.target.dataset.pl, v = ['start', 'duration', 'expected_time'].includes(k) ? (+e.target.value || 0) : e.target.value.trim();
       accion(async () => { await fijar('Task', e.target.dataset.t, { [k]: v }); if (k === 'subject') { const tpl = await leer('Project Template', CFG.plantillaProyecto); const r = tpl.tasks.find(x => x.task === e.target.dataset.t); if (r) { r.subject = v; await call('frappe.client.save', { doc: tpl }); } } D.plantilla = null; pintar(); toast('Plantilla actualizada'); }); return; }
