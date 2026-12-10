@@ -1859,7 +1859,7 @@ function pintar() {
   const f = { clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
-  m.innerHTML = `<button class="hamb" data-act="menu">☰ Menú</button>` + tabs + f();
+  m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
   const nb = $('#tv nav a[data-g=clientes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length + (D.visitas || []).filter(v => v.estado === 'Pendiente de agendar').length;
   if (nb) nb.dataset.badge = nuevas || '';
 }
@@ -1892,6 +1892,7 @@ function eventos() {
     else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'nueva-visita') formVisita({});
+    else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.ffac) { st.filtroFac = ds.ffac; pintar(); }
     else if (t.hasAttribute('data-vercerrados')) { st.verCerrados = !st.verCerrados; pintar(); }
     else if (ds.fof) { st.filtroOf = ds.fof; st.oferta = null; pintar(); }
