@@ -228,7 +228,7 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv nav a{display:flex;gap:12px;align-items:center;padding:10px 22px;text-decoration:none;font-weight:500;border-left:4px solid transparent}
 #tv nav a:hover{background:var(--soft)}
 #tv nav a.on{border-left-color:var(--red);font-weight:700;background:var(--soft)}
-#tv nav svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
+#tv nav svg,#tv-bot-btn svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
 #tv aside .pie{margin-top:auto;padding:14px 22px 0;border-top:1px solid var(--rule);font-size:12px;color:var(--mut);display:grid;gap:8px}
 #tv aside .pie a{font-weight:600;color:var(--ink)}
 #tv-main{overflow:auto;padding:30px 40px 120px;position:relative}
@@ -286,7 +286,6 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv button.kcard{display:block;width:100%;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;margin:0 0 6px;font-weight:400}
 #tv button.kcard:hover{border-color:var(--ink)}
 #tv button.kcard.alerta{border-left:4px solid var(--red)}
-#tv button.kpi{border:0;border-radius:0;background:none;color:inherit;font:inherit;padding:inherit;text-align:left}
 #tv .kcard small{display:block;color:var(--mut);margin-top:2px}
 #tv .sig{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);border-radius:8px;padding:12px 14px;margin:6px 0 16px}
 #tv details.sec{border-top:1px solid var(--rule);padding:10px 0}
@@ -339,17 +338,18 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .tot{display:grid;grid-template-columns:1fr auto;gap:2px 16px;justify-content:end;text-align:right;font-variant-numeric:tabular-nums}
 #tv .tot b{font-size:18px}
 /* asistente */
-#tv-bot-btn{margin:10px 14px 4px;display:flex;gap:10px;align-items:center;justify-content:flex-start;border-radius:8px!important;padding:10px 14px!important;background:var(--ink)!important;color:#fff!important;border-color:var(--ink)!important;font-weight:600}
-#tv-bot-btn.on{background:var(--red)!important;border-color:var(--red)!important}
+#tv-bot-btn{margin:6px 0 0;display:flex;gap:12px;align-items:center;justify-content:flex-start;width:100%;border:0!important;border-left:4px solid transparent!important;border-radius:0!important;padding:10px 22px!important;background:none!important;color:var(--ink)!important;font-weight:500;text-align:left}
+#tv-bot-btn:hover{background:var(--soft)!important}
+#tv-bot-btn.on{background:var(--soft)!important;border-left-color:var(--red)!important;font-weight:700}
 #tv.con-bot{grid-template-columns:232px 360px 1fr}
-#tv.con-bot #tv-bot{order:1;border-left:0;border-right:1px solid var(--ink)}
+#tv.con-bot #tv-bot{order:1;border-left:0;border-right:1px solid var(--rule);background:#fafaf8}
 #tv.con-bot #tv-main{order:2}
 #tv-bot{position:relative;background:#fff;border-left:1px solid var(--ink);display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden}
 #tv-bot header{padding:10px 14px;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center}
 #tv-bot .msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 #tv-bot .m{max-width:88%;padding:8px 11px;border-radius:10px;font-size:14px;white-space:pre-wrap}
-#tv-bot .m.u{align-self:flex-end;background:var(--ink);color:#fff}
-#tv-bot .m.b{align-self:flex-start;background:var(--soft)}
+#tv-bot .m.u{align-self:flex-end;background:#fff;color:var(--ink);border:1px solid var(--rule)}
+#tv-bot .m.b{align-self:flex-start;background:var(--soft);border:1px solid var(--rule)}
 #tv-bot form{display:flex;gap:6px;padding:10px;border-top:1px solid var(--rule)}
 #tv-bot form input{flex:1}
 #tv-bot .mic.rec{background:var(--red);color:#fff;border-color:var(--red)}
@@ -888,7 +888,7 @@ function tareasHoy() {
 }
 function bloqueHoy() {
   const T = tareasHoy(), X = expedientes(), urg = T.filter(t => t.hoyMismo || t.e.alerta);
-  return `<div class="kpis">${FASES.slice(0, 5).map(et => { const c = X.filter(e => e.etapa === et); return `<button class="kpi" data-v="clientes" style="text-align:left;cursor:pointer"><small>${et}</small><b>${c.length}</b><span>${c.filter(e => e.alerta).length ? `<span style="color:var(--red)">${c.filter(e => e.alerta).length} atascado(s)</span>` : 'al día'}</span></button>`; }).join('')}</div>
+  return `<div class="kpis">${FASES.slice(0, 5).map(et => { const c = X.filter(e => e.etapa === et); return `<div class="kpi" data-v="clientes" role="link" tabindex="0" style="cursor:pointer" title="Ver en Clientes"><small>${et}</small><b${c.filter(e => e.alerta).length ? ' style="color:var(--red)"' : ''}>${c.length}</b><span>${c.filter(e => e.alerta).length ? `${c.filter(e => e.alerta).length} atascado(s)` : 'al día'}</span></div>`; }).join('')}</div>
   <h2>Qué hay que hacer</h2>${T.length ? `<table>${(urg.length ? urg : T).slice(0, 10).map(({ e, hoyMismo }) => `<tr><td style="width:34%"><button class="lnk" data-exp="${esc(e.v.name)}"><b>${esc(e.nombre)}</b></button><br><small>${esc(e.etapa)} · ${esc(e.origen)}</small></td><td>${hoyMismo ? `<b>Visita hoy ${fmtHora(e.v.fecha).split(', ').pop()}</b>` : e.alerta ? `<span style="color:var(--red)">${esc(e.alerta)}</span>` : `${e.dias} d en esta fase`}</td><td class="n">${botonSig(e, '')}</td></tr>`).join('')}</table>
   ${urg.length && T.length > urg.length ? `<p class="lead" style="font-size:13px">Y ${T.length - urg.length} expediente(s) más al día. <button class="lnk" data-v="clientes">Ver todos</button></p>` : ''}` : '<p class="vacio">Nada pendiente.</p>'}`;
 }
@@ -2146,7 +2146,7 @@ async function iniciar() {
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
    <nav aria-label="Secciones">${GRUPOS.map(([g, t, d, vs]) => `<a href="#${vs[0]}" data-v="${vs[0]}" data-g="${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
    <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
-   <button id="tv-bot-btn" type="button" aria-label="Abrir asistente">💬 Asistente</button>
+   <button id="tv-bot-btn" type="button" aria-label="Abrir asistente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Asistente</button>
    <div class="pie"><span id="tv-user"></span><span>Perfil empleado · todo se lee y guarda en ERPNext en directo.</span></div></aside>
    <main id="tv-main" tabindex="-1"></main>`;
   eventos();
