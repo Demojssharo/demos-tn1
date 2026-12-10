@@ -20,6 +20,7 @@ const CFG = {
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
   preciosDemo: true,
+  cuentaBanco: 'Cuenta principal TECNI-VALLÈS - Banco principal (pendiente)', cuentaBancoContable: '1210 - Banco Demo - TV',
   familiasProducto: ['Ascensores domésticos', 'Elevadores verticales', 'Sillas salvaescaleras', 'Plataformas salvaescaleras', 'Montacargas', 'Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras'],
   posthogKey: '', // clave pública del proyecto de PostHog (empieza por phc_); vacía = sin PostHog
   prefijos: { 'Ascensores unifamiliares': 'ASC', 'Plataformas elevadoras': 'PLA', 'Salvaescaleras': 'SAL', 'Montacargas': 'MON', 'Mantenimiento y servicios': 'SER' },
@@ -80,8 +81,8 @@ async function cargar() {
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
     seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
-    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'tv_hito', 'movimiento_banco', 'payment_type'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
     seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
@@ -98,7 +99,7 @@ async function cargar() {
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
-    nombresSO.length ? seguro('Sales Order Item', ['parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
+    nombresSO.length ? seguro('Sales Order Item', ['name', 'parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty', 'rate'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresSO.length ? seguro('Payment Schedule', ['name', 'parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
@@ -136,6 +137,18 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs] = await Promise.all([
+    D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
+    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
+    seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'outstanding_amount', 'docstatus', 'factura_pdf', 'posting_date'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Purchase Invoice Item', ['parent', 'purchase_order'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Invoice'),
+    seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500)]);
+  D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; });
+  D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
+    pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
+  D.pagos = pagos; D.movimientos = movs;
+  D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); }));
   D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
   D.cargado = true;
 }
@@ -187,6 +200,8 @@ const VISTAS = [
   ['opciones', 'Opciones del configurador', ''],
   ['expediente', 'Expediente', '', true],
   ['facturacion', 'Cobros y facturas', ''],
+  ['compras', 'Compras y pagos', ''],
+  ['banco', 'Banco', ''],
   ['captacion', 'Captación y CAC', ''],
   ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
@@ -207,7 +222,7 @@ const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
   ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['gantt', 'entregas', 'montaje', 'control']],
-  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion']],
+  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
@@ -851,7 +866,9 @@ function plazosCobro(so) {
   if (!so) return [];
   let acum = 0;
   return [...so.plazos].sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')).map(p => { acum += p.payment_amount || 0; const cobrado = so.cobrado + 0.5 >= acum;
-    return { ...p, so, estado: cobrado ? 'Cobrado' : p.due_date && p.due_date < hoy ? 'Vencido' : 'Pendiente' }; });
+    const pe = (so.cobros || []).find(c => c.tv_hito === p.name), factura = (D.facturas || []).find(f => f.tv_hito === p.name);
+    const estado = pe?.docstatus === 1 || (!pe && cobrado) ? 'Cobrado' : pe ? 'Por validar' : p.due_date && p.due_date < hoy ? 'Vencido' : 'Pendiente';
+    return { ...p, so, pe, factura, estado }; });
 }
 function expedientes() {
   return (D.visitas || []).map(v => {
@@ -866,14 +883,17 @@ function expedientes() {
     else if (q.status === 'Open' && q.estado_firma === 'Firmada') Object.assign(e, { etapa: 'Firma', desde: q.fecha_firma, sig: ['Firmada → crear pedido y plan', 'aceptar', q.name], alerta: 'Firmada: falta crear el pedido' });
     else if (q.status === 'Open' && q.estado_firma === 'Enviada para firma') Object.assign(e, { etapa: 'Firma', desde: q.modified, sig: ['Reenviar enlace de firma', 'firmaremota', q.name], alerta: diasDesde(q.modified) > 3 ? `Enlace de firma sin firmar desde hace ${diasDesde(q.modified)} días` : '' });
     else if (q.status === 'Open') Object.assign(e, { etapa: 'Firma', desde: q.transaction_date, sig: ['Firmar con el cliente', 'firmar', q.name], alerta: diasDesde(q.transaction_date) > 7 ? `Oferta enviada hace ${diasDesde(q.transaction_date)} días sin firmar` : '' });
-    else if (so && pendiente > 0.5) { const venc = plazos.filter(p => p.estado === 'Vencido');
-      Object.assign(e, { etapa: 'Obra y cobros', desde: so.transaction_date, sig: pr ? ['Ver la obra en el Gantt', 'irgantt', pr.name] : ['Completar plan de compra', 'aceptar', q.name], alerta: venc.length ? `Cobro vencido: ${eur(venc.reduce((s, p) => s + p.payment_amount, 0))}` : '' }); }
+    else if (so && pendiente > 0.5) { const venc = plazos.filter(p => p.estado === 'Vencido'), sigP = plazos.find(p => p.estado !== 'Cobrado');
+      const sig = sigP?.estado === 'Por validar' ? ['Validar el cobro: ' + (sigP.description || sigP.payment_term || 'hito'), 'validarcobro', sigP.pe.name]
+        : !pr && sigP ? ['Registrar cobro del anticipo', 'cobro', so.name + '|' + sigP.name] : pr ? ['Ver la obra en el Gantt', 'irgantt', pr.name] : null;
+      Object.assign(e, { etapa: 'Obra y cobros', desde: so.transaction_date, sig, alerta: venc.length ? `Cobro vencido: ${eur(venc.reduce((s, p) => s + p.payment_amount, 0))}` : '' }); }
     else Object.assign(e, { etapa: so ? 'Cerrado' : 'Obra y cobros', desde: so?.transaction_date || q.modified, sig: null });
     e.dias = diasDesde(e.desde);
     return e;
   });
 }
 const botonSig = (e, cls = 'pri') => e.sig ? `<button class="${cls}" data-${e.sig[1]}="${esc(e.sig[2])}">${esc(e.sig[0])}</button>` : '';
+const nombreHito = p => p.description || p.payment_term || 'Hito';
 function vClientes() {
   const X = expedientes(), O = st.origenCli || '', B = norm(st.buscaCli || ''), ver = st.verCerrados;
   const pasa = e => (!O || e.origen === O) && (!B || norm([e.nombre, e.v.poblacion, e.v.telefono, e.v.email, e.q?.name].join(' ')).includes(B));
@@ -905,8 +925,9 @@ function vExpediente() {
   ${so ? `<details class="sec" ${['Obra y cobros', 'Cerrado'].includes(e.etapa) ? 'open' : ''}><summary>3 · Obra y cobros · ${esc(so.name)}</summary>
    ${pr ? `<p>Obra ${enlaceErp('project/' + encodeURIComponent(pr.name), pr.name)} · ${Math.round(pr.percent_complete || 0)} % · ${fmt(pr.expected_start_date)} → ${fmt(pr.expected_end_date)} <button data-irgantt="${esc(pr.name)}">Ver en el Gantt</button></p>
     <table><tr><th>Fase</th><th>Fechas</th><th>Estado</th></tr>${pr.tareas.slice().sort((a, b) => (a.exp_start_date || '').localeCompare(b.exp_start_date || '')).map(t => `<tr><td>${esc(t.subject)}</td><td>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</td><td>${esc(t.status)}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin proyecto todavía.</p>'}
-   <h3 style="margin-top:14px">Cobros por hito</h3><table><tr><th>Hito</th><th>Vence</th><th class="n">Importe</th><th>Estado</th></tr>${e.plazos.map(p => `<tr><td>${esc(p.description || p.payment_term || '')}</td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td><td><span class="tag ${p.estado === 'Cobrado' ? 'ok' : p.estado === 'Vencido' ? 'red' : ''}">${p.estado}</span></td></tr>`).join('')}
+   <h3 style="margin-top:14px">Cobros por hito</h3><table><tr><th>Hito</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${e.plazos.map(p => filaHito(p)).join('')}
     <tr><td colspan="2" class="n">Cobrado</td><td class="n">${eur(so.cobrado)}</td><td>pendiente ${eur(e.pendiente)}</td></tr></table>
+   ${pr ? bloqueCompras(pr) : ''}
    ${facturas.length ? `<h3 style="margin-top:14px">Facturas</h3><table>${facturas.map(f => `<tr><td>${enlaceErp('sales-invoice/' + encodeURIComponent(f.name), f.name)}</td><td>${fmt(f.posting_date)}</td><td class="n">${eur(f.grand_total)}</td><td>${f.docstatus === 0 ? '<span class="tag mut">Borrador</span>' : f.outstanding_amount > 0.5 ? `pendiente ${eur(f.outstanding_amount)}` : '<span class="tag ok">Pagada</span>'}</td></tr>`).join('')}</table>` : ''}
   </details>` : ''}`;
 }
@@ -923,7 +944,7 @@ function bloqueHoy() {
 function vFacturacion() {
   const P = D.pedidos.flatMap(so => plazosCobro(so)), F = st.filtroFac || 'pendientes';
   const expDe = so => { const q = D.ofertas.find(o => o.pedido === so.name); return q && (D.visitas || []).find(v => v.oferta === q.name); };
-  const xs = P.filter(p => F === 'todos' || (F === 'vencidos' ? p.estado === 'Vencido' : F === 'cobrados' ? p.estado === 'Cobrado' : p.estado !== 'Cobrado')).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
+  const xs = P.filter(p => F === 'todos' || (F === 'validar' ? p.estado === 'Por validar' : F === 'vencidos' ? p.estado === 'Vencido' : F === 'cobrados' ? p.estado === 'Cobrado' : p.estado !== 'Cobrado')).sort((a, b) => (a.due_date || '').localeCompare(b.due_date || ''));
   const suma = fn => P.filter(fn).reduce((s, p) => s + (p.payment_amount || 0), 0);
   const borr = (D.facturas || []).filter(f => f.docstatus === 0), pendFac = (D.facturas || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5);
   return `<h1>Facturación</h1><p class="lead">Cobros por hito de todos los pedidos (50 % al firmar, 40 % a la entrega, 10 % a la puesta en marcha) y facturas. Las facturas se quedan en borrador hasta confirmar IVA y VeriFactu con la asesoría.</p>
@@ -931,8 +952,8 @@ function vFacturacion() {
    <div class="kpi"><small>Pendiente por vencer</small><b>${eur(suma(p => p.estado === 'Pendiente'))}</b><span>${P.filter(p => p.estado === 'Pendiente').length} hito(s)</span></div>
    <div class="kpi"><small>Cobrado</small><b>${eur(D.pedidos.reduce((s, so) => s + so.cobrado, 0))}</b><span>${D.pedidos.length} pedido(s)</span></div>
    <div class="kpi"><small>Facturas</small><b>${borr.length}</b><span>en borrador · ${pendFac.length} emitida(s) pendiente(s) de cobro</span></div></div>
-  <div class="bar">${[['pendientes', 'Por cobrar'], ['vencidos', 'Vencidos'], ['cobrados', 'Cobrados'], ['todos', 'Todos']].map(([k, t]) => `<button data-ffac="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-  ${xs.length ? `<table><tr><th>Cliente</th><th>Hito</th><th>Vence</th><th class="n">Importe</th><th>Estado</th></tr>${xs.map(p => { const v = expDe(p.so); return `<tr><td>${v ? `<button class="lnk" data-exp="${esc(v.name)}">${esc(sinDemo(p.so.customer))}</button>` : esc(sinDemo(p.so.customer))}<br><small>${enlaceErp('sales-order/' + encodeURIComponent(p.so.name), p.so.name)}</small></td><td>${esc(p.description || p.payment_term || '')}</td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td><td><span class="tag ${p.estado === 'Cobrado' ? 'ok' : p.estado === 'Vencido' ? 'red' : ''}">${p.estado}</span></td></tr>`; }).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}
+  <div class="bar">${[['pendientes', 'Por cobrar'], ['validar', 'Por validar'], ['vencidos', 'Vencidos'], ['cobrados', 'Cobrados'], ['todos', 'Todos']].map(([k, t]) => `<button data-ffac="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  ${xs.length ? `<table><tr><th>Cliente</th><th>Hito y factura</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${xs.map(p => { const v = expDe(p.so); return filaHito(p).replace('<tr>', `<tr><td>${v ? `<button class="lnk" data-exp="${esc(v.name)}">${esc(sinDemo(p.so.customer))}</button>` : esc(sinDemo(p.so.customer))}<br><small>${enlaceErp('sales-order/' + encodeURIComponent(p.so.name), p.so.name)}</small></td>`); }).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}
   ${(D.facturas || []).length ? `<h2>Facturas</h2><table><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th class="n">Total</th><th>Estado</th></tr>${D.facturas.slice(0, 30).map(f => `<tr><td>${enlaceErp('sales-invoice/' + encodeURIComponent(f.name), f.name)}</td><td>${esc(sinDemo(f.customer))}</td><td>${fmt(f.posting_date)}</td><td class="n">${eur(f.grand_total)}</td><td>${f.docstatus === 0 ? '<span class="tag mut">Borrador</span>' : f.outstanding_amount > 0.5 ? `pendiente ${eur(f.outstanding_amount)}` : '<span class="tag ok">Pagada</span>'}</td></tr>`).join('')}</table>` : ''}`;
 }
 function vCaptacion() {
@@ -1133,6 +1154,210 @@ function formRevisarOferta(name) {
     setTimeout(() => q.configuracion ? reconfigurar(n.name) : formOferta({}, n.name), 60);
   });
 }
+// ---------------------------------------------------------------- COBROS, FACTURAS, COMPRAS Y BANCO
+// Cobro: transferencia con justificante PDF (entrada de pago en borrador) → validar (casado con el extracto) → factura del hito
+// en borrador; el anticipo lanza la producción. Compras: factura del proveedor con PDF → validar → pago con justificante → validar.
+const tagEstado = t => `<span class="tag ${/^(Cobrado|Pagado|Pagada|Casado)/.test(t) ? 'ok' : /Vencid|Sin casar/.test(t) ? 'red' : /validar|Borrador/.test(t) ? 'mut' : ''}">${esc(t)}</span>`;
+const verPdf = url => url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">PDF</a>` : '';
+function filaHito(p) {
+  const acc = p.estado === 'Por validar' ? `${verPdf(p.pe.justificante)}<button class="pri" data-validarcobro="${esc(p.pe.name)}">Validar cobro</button>`
+    : p.estado === 'Cobrado' ? verPdf(p.pe?.justificante) : `<button class="pri" data-cobro="${esc(p.so.name + '|' + p.name)}">Registrar cobro</button>`;
+  const fac = p.factura ? `${enlaceErp('sales-invoice/' + encodeURIComponent(p.factura.name), p.factura.name)} ${p.factura.docstatus === 0 ? '<small>(borrador)</small>' : ''}` : `<button class="lnk" data-facturar="${esc(p.so.name + '|' + p.name)}">Facturar</button>`;
+  return `<tr><td>${esc(nombreHito(p))}<br><small>${fac}</small></td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td><td>${tagEstado(p.estado)}${p.pe?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
+}
+function formCobro(clave) {
+  const [son, plazo] = clave.split('|'), so = D.pedidos.find(x => x.name === son), p = plazosCobro(so).find(x => x.name === plazo);
+  abrirCajon(`Registrar cobro · ${nombreHito(p)}`, `
+   <p class="lead" style="margin:0">${esc(sinDemo(so.customer))} · pedido ${esc(so.name)}</p>
+   <div class="dos"><label>Importe recibido €<input name="importe" type="number" step="0.01" min="0.01" required value="${p.payment_amount}"></label><label>Fecha del cobro<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label></div>
+   <label>Nº de operación de la transferencia<input name="ref" required placeholder="Referencia del banco o concepto"></label>
+   <label>Justificante (PDF o foto) <small>se guarda privado, adjunto al cobro</small><input name="pdf" type="file" accept="application/pdf,image/*" required></label>
+   <p class="lead" style="margin:0;font-size:12px">El cobro queda pendiente de validar. Administración lo valida al comprobarlo en el banco (mejor si ya está casado con el extracto) y entonces se crea la factura del hito${p === plazosCobro(so)[0] ? ' y se lanza la producción' : ''}.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar cobro</button>`,
+  async f => {
+    const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Sales Order', dn: so.name, party_amount: +f.importe.value, bank_account: CFG.cuentaBancoContable });
+    Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: 'Transferencia bancaria', bank_account: CFG.cuentaBanco, tv_hito: p.name, paid_amount: +f.importe.value, received_amount: +f.importe.value });
+    (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; if (p.payment_term) r.payment_term = p.payment_term; });
+    const g = await crear(pe);
+    const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true);
+    await fijar('Payment Entry', g.name, { justificante: url });
+    await casarAutomatico().catch(() => 0);
+    await recargar(); toast(`Cobro ${g.name} registrado: pendiente de validar`);
+  });
+}
+function formValidarCobro(name) {
+  const pe = D.pedidos.flatMap(so => so.cobros.map(c => ({ ...c, so }))).find(c => c.name === name); const so = pe.so;
+  const ps = plazosCobro(so), p = ps.find(x => x.name === pe.tv_hito) || ps.find(x => x.estado !== 'Cobrado'), primero = p === ps[0];
+  const mov = pe.movimiento_banco && (D.movimientos || []).find(m => m.name === pe.movimiento_banco);
+  abrirCajon(`Validar cobro · ${nombreHito(p)}`, `
+   <table><tr><td>Cliente</td><td>${esc(sinDemo(so.customer))}</td></tr><tr><td>Importe</td><td><b>${eur(pe.paid_amount)}</b></td></tr><tr><td>Fecha</td><td>${fmt(pe.posting_date)}</td></tr><tr><td>Referencia</td><td>${esc(pe.reference_no || '—')}</td></tr>
+    <tr><td>Justificante</td><td>${pe.justificante ? verPdf(pe.justificante) : '<span class="tag red">falta</span>'}</td></tr>
+    <tr><td>Extracto del banco</td><td>${mov ? `${tagEstado('Casado')} ${fmt(mov.date)} · ${esc(mov.description || '')}` : `${tagEstado('Sin casar')} <small>importa el extracto en Facturación → Banco</small>`}</td></tr></table>
+   ${mov ? '' : '<label class="chk"><input type="checkbox" name="sinextracto"> Lo he comprobado en la banca online: validar sin extracto</label>'}
+   <p class="lead" style="margin:0;font-size:13px">Al validar: se contabiliza el cobro (banco ↔ anticipos de clientes), se crea la factura del hito en borrador${primero ? ' y <b>se lanza la producción</b>: proyecto, Gantt y pedidos de compra' : ''}.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Validar cobro</button>`,
+  async f => {
+    if (!pe.justificante) throw new Error('Falta el justificante del cobro');
+    if (!mov && !f.sinextracto?.checked) throw new Error('Casa el cobro con el extracto o marca que lo has comprobado en el banco');
+    await validar(await leer('Payment Entry', pe.name));
+    if (mov) await conciliar(mov.name, 'Payment Entry', pe.name, pe.paid_amount).catch(e => console.warn('Conciliar', e));
+    let msg = `Cobro validado`;
+    if (!p.factura) { const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
+    if (primero) { const plan = await crearPlan(await leer('Sales Order', so.name)); await completarPresupuestos().catch(() => 0); msg += ` · producción lanzada: ${plan.proyecto} y ${plan.compras.length} pedido(s) de compra`; }
+    await recargar(); toast(msg);
+  });
+}
+async function facturarHito(so, p) {
+  const si = await call('erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice', { source_name: so.name });
+  const parte = (p.invoice_portion || (p.payment_amount / so.grand_total * 100)) / 100;
+  si.items.forEach(i => { const full = (so.lineas.find(l => l.name === i.so_detail) || {}).rate ?? i.rate; i.qty = (so.lineas.find(l => l.name === i.so_detail) || {}).qty ?? i.qty; i.rate = Math.round(full * parte * 100) / 100; i.price_list_rate = i.rate; i.discount_percentage = 0; i.margin_type = ''; });
+  Object.assign(si, { posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
+  return crear(si);
+}
+function bloqueCompras(pr) {
+  if (!pr.compras.length) return '';
+  return `<h3 style="margin-top:14px">Compras de la obra</h3><table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${pr.compras.map(po => filaCompra(po)).join('')}</table>`;
+}
+function estadoCompra(po) {
+  const fa = (po.facturas || [])[0];
+  if (!fa) return po.docstatus === 0 ? 'Pedido en borrador' : 'Pedido confirmado';
+  if (fa.docstatus === 0) return 'Factura por validar';
+  const pg = fa.pagos.find(x => x.docstatus === 0); if (pg) return 'Pago por validar';
+  return fa.outstanding_amount > 0.5 ? 'Factura pendiente de pago' : 'Pagado';
+}
+function filaCompra(po, conProyecto) {
+  const fa = (po.facturas || [])[0], e = estadoCompra(po), pg = fa && fa.pagos.find(x => x.docstatus === 0), pgOk = fa && fa.pagos.find(x => x.docstatus === 1);
+  const acc = e === 'Pedido en borrador' ? `<button data-confirmarpo="${esc(po.name)}">Confirmar pedido</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
+    : e === 'Pedido confirmado' ? `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
+    : e === 'Factura por validar' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-validarfacprov="${esc(fa.name)}">Validar factura</button>`
+    : e === 'Factura pendiente de pago' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-pagoprov="${esc(fa.name)}">Registrar pago</button>`
+    : e === 'Pago por validar' ? `${verPdf(pg.justificante)}<button class="pri" data-validarpago="${esc(pg.name)}">Validar pago</button>`
+    : `${verPdf(fa.factura_pdf)}${verPdf(pgOk?.justificante)}`;
+  const pr = conProyecto && D.proyectos.find(x => x.name === po.project);
+  return `<tr><td>${esc(sinDemo(po.supplier))}<br><small>${enlaceErp('purchase-order/' + encodeURIComponent(po.name), po.name)}${fa ? ' · ' + enlaceErp('purchase-invoice/' + encodeURIComponent(fa.name), fa.bill_no || fa.name) : ''}${pr ? ' · ' + esc(sinDemo(pr.customer || '')) : ''}</small></td><td class="n">${eur(fa ? fa.grand_total : po.grand_total)}</td><td>${tagEstado(e)}${pg?.movimiento_banco || pgOk?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
+}
+const buscarPO = n => D.proyectos.flatMap(p => p.compras).find(x => x.name === n);
+function formFacturaProv(poName) {
+  const po = buscarPO(poName);
+  abrirCajon(`Factura de ${sinDemo(po.supplier)}`, `
+   <p class="lead" style="margin:0">Pedido ${esc(po.name)} · ${eur(po.grand_total)} sin IVA</p>
+   <div class="dos"><label>Nº de factura del proveedor<input name="bill_no" required></label><label>Fecha de la factura<input name="bill_date" type="date" required value="${hoy}" max="${hoy}"></label></div>
+   <label>PDF de la factura<input name="pdf" type="file" accept="application/pdf,image/*" required></label>
+   <p class="lead" style="margin:0;font-size:12px">Se crea la factura de compra en borrador con las líneas del pedido y el IVA soportado. Revisa que el importe coincida con el PDF y valídala.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar factura</button>`,
+  async f => {
+    if (po.docstatus === 0) await validar(await leer('Purchase Order', po.name));
+    const pi = await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_invoice', { source_name: po.name });
+    const tax = await leer('Purchase Taxes and Charges Template', CFG.impuestos).catch(() => null);
+    Object.assign(pi, { bill_no: f.bill_no.value.trim(), bill_date: f.bill_date.value, posting_date: hoy, set_posting_time: 1 });
+    if (tax && !(pi.taxes || []).length) { pi.taxes_and_charges = tax.name; pi.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, category: t.category || 'Total', add_deduct_tax: t.add_deduct_tax || 'Add' })); }
+    const g = await crear(pi);
+    const url = await subirArchivo(f.pdf.files[0], 'Purchase Invoice', g.name, 'factura_pdf', true);
+    await fijar('Purchase Invoice', g.name, { factura_pdf: url });
+    await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA. Revísala y valídala`);
+  });
+}
+function formPagoProv(piName) {
+  const fa = D.facturasProv.find(x => x.name === piName);
+  abrirCajon(`Pago a ${sinDemo(fa.supplier)}`, `
+   <p class="lead" style="margin:0">Factura ${esc(fa.bill_no || fa.name)} · pendiente ${eur(fa.outstanding_amount)}</p>
+   <div class="dos"><label>Importe pagado €<input name="importe" type="number" step="0.01" min="0.01" required value="${fa.outstanding_amount}"></label><label>Fecha del pago<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label></div>
+   <label>Nº de operación de la transferencia<input name="ref" required></label>
+   <label>Justificante de pago (PDF)<input name="pdf" type="file" accept="application/pdf,image/*" required></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar pago</button>`,
+  async f => {
+    const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Purchase Invoice', dn: fa.name, party_amount: +f.importe.value, bank_account: CFG.cuentaBancoContable });
+    Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: 'Transferencia bancaria', bank_account: CFG.cuentaBanco, paid_amount: +f.importe.value, received_amount: +f.importe.value });
+    (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; });
+    const g = await crear(pe);
+    const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true);
+    await fijar('Payment Entry', g.name, { justificante: url });
+    await casarAutomatico().catch(() => 0);
+    await recargar(); toast(`Pago ${g.name} registrado: pendiente de validar`);
+  });
+}
+async function validarSimple(doctype, name, txt) {
+  if (doctype === 'Payment Entry') { const pg = (D.pagos || []).find(x => x.name === name); if (!pg.justificante) throw new Error('Falta el justificante del pago');
+    if (!pg.movimiento_banco && !confirmar(txt + ' no está casado con el extracto. Valídalo solo si lo has comprobado en el banco.')) return; }
+  await validar(await leer(doctype, name));
+  if (doctype === 'Payment Entry') { const pg = (D.pagos || []).find(x => x.name === name); if (pg.movimiento_banco) await conciliar(pg.movimiento_banco, 'Payment Entry', name, pg.paid_amount).catch(() => 0); }
+  await recargar(); toast(`${txt} validado y contabilizado`);
+}
+const confirmar = t => { st.confirmado = st.confirmado || {}; if (st.confirmado[t]) return true; st.confirmado[t] = true; toast(t + ' Pulsa otra vez para confirmar.', true); return false; };
+function vCompras() {
+  const pos = D.proyectos.flatMap(p => p.compras), F = st.filtroCompras || 'pendientes';
+  const xs = pos.filter(po => { const e = estadoCompra(po); return F === 'todas' || (F === 'pagadas' ? e === 'Pagado' : F === 'validar' ? /por validar/.test(e) : e !== 'Pagado'); });
+  const pend = D.facturasProv.filter(f => f.docstatus === 1).reduce((s, f) => s + f.outstanding_amount, 0);
+  return `<h1>Compras y pagos</h1><p class="lead">Pedidos a proveedores de cada obra (ON LEVEL, albañil, pintor, montaje). Su factura se registra con el PDF y el pago con el justificante; administración valida cada paso y ERPNext contabiliza (compras e IVA soportado ↔ proveedores ↔ banco).</p>
+  <div class="kpis"><div class="kpi"><small>Pendiente de pagar</small><b>${eur(pend)}</b><span>facturas validadas</span></div><div class="kpi"><small>Por validar</small><b>${pos.filter(po => /por validar/.test(estadoCompra(po))).length}</b><span>facturas o pagos</span></div>
+   <div class="kpi"><small>Pedidos sin factura</small><b>${pos.filter(po => /^Pedido/.test(estadoCompra(po))).length}</b><span>${eur(pos.filter(po => /^Pedido/.test(estadoCompra(po))).reduce((s, po) => s + (po.grand_total || 0), 0))}</span></div><div class="kpi"><small>Pagado</small><b>${eur(D.pagos.filter(p => p.docstatus === 1).reduce((s, p) => s + p.paid_amount, 0))}</b><span>${D.pagos.filter(p => p.docstatus === 1).length} pago(s)</span></div></div>
+  <div class="bar">${[['pendientes', 'Pendientes'], ['validar', 'Por validar'], ['pagadas', 'Pagadas'], ['todas', 'Todas']].map(([k, t]) => `<button data-fcompras="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  ${xs.length ? `<table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${xs.map(po => filaCompra(po, true)).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}`;
+}
+// --- Banco: extracto Norma 43 o CSV → movimientos (Bank Transaction) → casar con cobros y pagos
+function leerN43(txt) {
+  const out = []; let cur = null;
+  txt.split(/\r?\n/).forEach(l => { const t = l.slice(0, 2);
+    if (t === '22') { const f = l.slice(10, 16), imp = (+l.slice(28, 42) || 0) / 100;
+      cur = { fecha: `20${f.slice(0, 2)}-${f.slice(2, 4)}-${f.slice(4, 6)}`, importe: l[27] === '1' ? -imp : imp, referencia: (l.slice(42, 52).trim().replace(/^0+$/, '') || l.slice(52, 64).trim()), concepto: [l.slice(52, 64), l.slice(64, 80)].map(x => x.trim()).filter(Boolean).join(' ') }; out.push(cur); }
+    else if (t === '23' && cur) cur.concepto = (cur.concepto + ' ' + l.slice(4).replace(/\s+/g, ' ')).trim(); });
+  return out;
+}
+function leerCSV(txt) {
+  const ls = txt.split(/\r?\n/).filter(l => l.trim()), sep = (ls[0].match(/;/g) || []).length >= (ls[0].match(/,/g) || []).length ? ';' : ',';
+  const filas = ls.map(l => { const r = []; let c = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { r.push(c); c = ''; } else c += ch; } r.push(c); return r.map(x => x.trim()); });
+  const h = filas[0].map(x => norm(x)), col = re => h.findIndex(x => re.test(x));
+  const iF = col(/fecha|date/), iC = col(/concepto|descrip|detalle|movimiento/), iI = col(/^importe|amount|cantidad/), iCa = col(/cargo|debe/), iAb = col(/abono|haber/), iR = col(/referencia|ref/);
+  const num = v => { v = String(v || '').replace(/[€\s]/g, ''); if (/,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); else v = v.replace(/,/g, ''); return +v || 0; };
+  const fecha = v => { const m = String(v).match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; return String(v).slice(0, 10); };
+  if (iF < 0 || (iI < 0 && iAb < 0)) throw new Error('No reconozco las columnas: necesito fecha, concepto e importe (o cargo y abono)');
+  return filas.slice(1).map(r => ({ fecha: fecha(r[iF]), concepto: r[iC] || '', referencia: iR >= 0 ? r[iR] : '', importe: iI >= 0 ? num(r[iI]) : num(r[iAb]) - num(r[iCa]) })).filter(m => m.importe);
+}
+async function importarExtracto(file) {
+  const txt = await file.text();
+  const movs = /^11/.test(txt.trim()) ? leerN43(txt) : leerCSV(txt);
+  if (!movs.length) throw new Error('El fichero no tiene movimientos');
+  let nuevos = 0;
+  for (const m of movs) {
+    const id = `${m.fecha}|${m.importe.toFixed(2)}|${(m.referencia || m.concepto).slice(0, 60)}`;
+    if ((await lista('Bank Transaction', ['name'], [['transaction_id', '=', id]], null, 1)).length) continue;
+    const bt = await crear({ doctype: 'Bank Transaction', date: m.fecha, bank_account: CFG.cuentaBanco, company: CFG.empresa, currency: 'EUR', deposit: m.importe > 0 ? m.importe : 0, withdrawal: m.importe < 0 ? -m.importe : 0, description: m.concepto.slice(0, 500), reference_number: (m.referencia || '').slice(0, 140), transaction_id: id });
+    await validar(bt).catch(() => 0); nuevos++;
+  }
+  await recargar(); const n = await casarAutomatico(); await recargar();
+  return { total: movs.length, nuevos, casados: n };
+}
+async function casarAutomatico() {
+  // Casa cada movimiento libre con un cobro o pago del mismo importe y sentido, ±10 días; si hay referencia, manda la referencia.
+  const usados = new Set([...(D.pedidos || []).flatMap(s => s.cobros), ...(D.pagos || [])].map(p => p.movimiento_banco).filter(Boolean));
+  const libres = (D.movimientos || []).filter(m => !usados.has(m.name)), cands = [...D.pedidos.flatMap(s => s.cobros).map(p => ({ ...p, tipo: 'Receive' })), ...(D.pagos || []).map(p => ({ ...p, tipo: 'Pay' }))].filter(p => !p.movimiento_banco);
+  let n = 0;
+  for (const m of libres) {
+    const imp = m.deposit || m.withdrawal, tipo = m.deposit ? 'Receive' : 'Pay';
+    const ok = cands.filter(p => p.tipo === tipo && Math.abs(p.paid_amount - imp) < 0.01 && Math.abs((pd(p.posting_date) - pd(m.date)) / 864e5) <= 10);
+    const p = ok.find(x => x.reference_no && norm(m.description + ' ' + m.reference_number).includes(norm(x.reference_no))) || (ok.length === 1 ? ok[0] : null);
+    if (!p) continue;
+    await fijar('Payment Entry', p.name, { movimiento_banco: m.name }); p.movimiento_banco = m.name; cands.splice(cands.indexOf(p), 1); n++;
+    if (p.docstatus === 1) await conciliar(m.name, 'Payment Entry', p.name, imp).catch(() => 0);
+  }
+  return n;
+}
+async function conciliar(bt, doctype, name, importe) {
+  return call('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.reconcile_vouchers', { bank_transaction_name: bt, vouchers: JSON.stringify([{ payment_doctype: doctype, payment_name: name, amount: importe }]) });
+}
+function vBanco() {
+  const M = D.movimientos || [], todos = [...D.pedidos.flatMap(s => s.cobros.map(c => ({ ...c, quien: sinDemo(s.customer), tipo: 'Cobro' }))), ...(D.pagos || []).map(p => ({ ...p, quien: sinDemo(p.party), tipo: 'Pago' }))];
+  const de = m => todos.find(p => p.movimiento_banco === m.name);
+  const sinCasar = todos.filter(p => !p.movimiento_banco);
+  return `<h1>Banco</h1><p class="lead">Importa el extracto de la cuenta (Norma 43 o el CSV/Excel guardado como CSV que da la banca online). Cada movimiento se casa con su cobro o pago por importe, fecha y referencia; un cobro casado con el banco es un cobro comprobado.</p>
+  <div class="bar"><label class="btn pri" style="cursor:pointer">Importar extracto<input type="file" data-extracto accept=".n43,.txt,.csv,.aeb,.q43" style="display:none"></label><button data-act="casar">Volver a casar</button><span class="lead" style="margin:0;font-size:13px">Cuenta: ${esc(CFG.cuentaBanco)}</span></div>
+  <div class="kpis"><div class="kpi"><small>Movimientos</small><b>${M.length}</b><span>${M.filter(m => !de(m)).length} sin casar</span></div><div class="kpi"><small>Cobros y pagos sin casar</small><b>${sinCasar.length}</b><span>${eur(sinCasar.reduce((s, p) => s + p.paid_amount, 0))}</span></div></div>
+  ${M.length ? `<table><tr><th>Fecha</th><th>Concepto</th><th class="n">Importe</th><th>Casado con</th></tr>${M.map(m => { const p = de(m), imp = m.deposit || -m.withdrawal;
+    const opts = todos.filter(x => !x.movimiento_banco && Math.abs(x.paid_amount - Math.abs(imp)) < 0.01 && (x.tipo === 'Cobro') === (imp > 0));
+    return `<tr><td>${fmt(m.date)}</td><td>${esc(m.description || '')}<br><small>${esc(m.reference_number || '')}</small></td><td class="n" style="color:${imp > 0 ? 'var(--ok)' : 'inherit'}">${eur(imp)}</td>
+     <td>${p ? `${tagEstado('Casado')} ${esc(p.tipo)} ${esc(p.quien)} · ${enlaceErp('payment-entry/' + encodeURIComponent(p.name), p.name)}` : opts.length ? `<select data-casar="${esc(m.name)}"><option value="">Casar con…</option>${opts.map(o => `<option value="${esc(o.name)}">${esc(o.tipo)} ${esc(o.quien)} · ${fmt(o.posting_date)}</option>`).join('')}</select>` : tagEstado('Sin casar')}</td></tr>`; }).join('')}</table>` : '<p class="vacio">Todavía no hay movimientos importados.</p>'}`;
+}
+
 // ---------------------------------------------------------------- CONFIGURADOR (presupuesto en la visita, como un configurador de coches)
 // Modelo + opciones (TV Opcion en ERPNext: puertas, suelos, techos, colores, medidas, obra). El precio se recalcula al momento
 // y al terminar se crea la oferta en borrador ligada a la visita, con la configuración guardada para poder reconfigurarla.
@@ -1514,7 +1739,8 @@ function aceptarOferta(nombre) {
   abrirCajon('Oferta aceptada', `
    <p class="lead" style="margin:0">${esc(sinDemo(q.customer_name || q.party_name))} · ${esc(q.name)} · ${eur(q.grand_total)} con IVA</p>
    <p style="margin:0">Se creará en ERPNext:</p>
-   <ul style="margin:0 0 4px 18px;padding:0"><li>el <b>pedido de venta</b> con cobros 50 % · 40 % · 10 %,</li><li>el <b>proyecto</b> con sus fases de producción, entrega y montaje (Gantt),</li><li>los <b>pedidos de compra</b> en borrador, uno por proveedor, según la lista de materiales (ON LEVEL, albañil, pintor, montaje).</li></ul>
+   <ul style="margin:0 0 4px 18px;padding:0"><li>el <b>pedido de venta</b> con cobros 50 % · 40 % · 10 %,</li><li>la <b>orden de cobro del anticipo</b> (transferencia).</li></ul>
+   <p class="lead" style="margin:0;font-size:13px">La producción (proyecto, Gantt y pedidos de compra a ON LEVEL, albañil, pintor y montaje) se lanza al <b>validar el cobro del 50 %</b>.</p>
    <label>Fecha de entrega prevista<input type="date" name="fecha" required value="${iso(addD(HOY, 45))}" min="${hoy}"></label>
    <label>Aceptación del cliente <small>adjúntala después al pedido en ERPNext (email, WhatsApp o PDF firmado)</small><select name="via"><option>Email</option><option>WhatsApp</option><option>PDF firmado</option><option>Teléfono (confirmar por escrito)</option></select></label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear pedido y plan</button>`,
@@ -1537,12 +1763,11 @@ function aceptarOferta(nombre) {
     if (q) ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(k => { if (!so[k] && q[k]) so[k] = q[k]; });
     let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
     const soV = await validar(soG);
-    const plan = await crearPlan(soV);
-    await recargar(); await completarPresupuestos().catch(() => 0);
     const sol = (D.solicitudes || []).find(x => x.oferta === nombre);
     if (sol) await fijar('TV Solicitud', sol.name, { pedido: soV.name, estado: 'Convertida' });
-    st.oferta = nombre; await recargar(); ir('ofertas');
-    toast(`Pedido ${soV.name} · proyecto ${plan.proyecto} · ${plan.compras.length} pedido(s) de compra`);
+    st.oferta = nombre; await recargar();
+    const vis = (D.visitas || []).find(x => x.oferta === nombre); if (vis) ir('expediente', { exp: vis.name }); else ir('ofertas');
+    toast(`Pedido ${soV.name} creado. Siguiente paso: registrar el cobro del 50 % por transferencia`);
   });
 }
 async function crearPlan(so) {
@@ -2032,7 +2257,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
   m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
@@ -2046,7 +2271,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2070,6 +2295,16 @@ function eventos() {
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
+    else if (ds.cobro) formCobro(ds.cobro);
+    else if (ds.validarcobro) formValidarCobro(ds.validarcobro);
+    else if (ds.facturar) accion(async () => { const [son, pl] = ds.facturar.split('|'), so = D.pedidos.find(x => x.name === son), p = plazosCobro(so).find(x => x.name === pl); const fa = await facturarHito(so, p); await recargar(); toast(`Factura ${fa.name} del hito en borrador`); });
+    else if (ds.confirmarpo) accion(async () => { await validar(await leer('Purchase Order', ds.confirmarpo)); await recargar(); toast('Pedido de compra confirmado'); });
+    else if (ds.facprov) formFacturaProv(ds.facprov);
+    else if (ds.validarfacprov) accion(() => validarSimple('Purchase Invoice', ds.validarfacprov, 'La factura'));
+    else if (ds.pagoprov) formPagoProv(ds.pagoprov);
+    else if (ds.validarpago) accion(() => validarSimple('Payment Entry', ds.validarpago, 'El pago'));
+    else if (ds.fcompras) { st.filtroCompras = ds.fcompras; pintar(); }
+    else if (ds.act === 'casar') accion(async () => { const n = await casarAutomatico(); await recargar(); toast(`${n} movimiento(s) casados`); });
     else if (ds.cfgfam) { st.cfg = { ...(st.cfg || {}), familia: ds.cfgfam }; pintar(); }
     else if (ds.cfgitem) { const c = st.cfg || {}; st.cfg = iniciarCfg(ds.cfgitem, { visita: c.visita, cliente: c.cliente, oferta: c.oferta, dto: c.dto }); pintar(); }
     else if (ds.cfgop) { const c = st.cfg, g = ds.g, cur = c.sel[g] || []; c.sel[g] = ds.el === 'Una' ? [ds.cfgop] : cur.includes(ds.cfgop) ? cur.filter(x => x !== ds.cfgop) : [...cur, ds.cfgop]; pintar(); }
@@ -2135,6 +2370,8 @@ function eventos() {
     if (false) {}
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
     if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    if (e.target.matches('[data-extracto]')) { const fl = e.target.files[0]; if (fl) accion(async () => { const r = await importarExtracto(fl); toast(`${r.total} movimientos leídos · ${r.nuevos} nuevos · ${r.casados} casados`); }); return; }
+    if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
     if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
       accion(async () => { await fijar('TV Opcion', o.name, { [k]: val }); o[k] = val; toast('Guardado en ERPNext'); }); return; }
