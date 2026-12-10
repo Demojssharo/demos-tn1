@@ -1194,7 +1194,7 @@ function formValidarCobro(name) {
     <tr><td>Justificante</td><td>${pe.justificante ? verPdf(pe.justificante) : '<span class="tag red">falta</span>'}</td></tr>
     <tr><td>Extracto del banco</td><td>${mov ? `${tagEstado('Casado')} ${fmt(mov.date)} · ${esc(mov.description || '')}` : `${tagEstado('Sin casar')} <small>importa el extracto en Facturación → Banco</small>`}</td></tr></table>
    ${mov ? '' : '<label class="chk"><input type="checkbox" name="sinextracto"> Lo he comprobado en la banca online: validar sin extracto</label>'}
-   <p class="lead" style="margin:0;font-size:13px">Al validar: se contabiliza el cobro (banco ↔ anticipos de clientes), se crea la factura del hito en borrador${primero ? ' y <b>se lanza la producción</b>: proyecto, Gantt y pedidos de compra' : ''}.</p>`,
+   <p class="lead" style="margin:0;font-size:13px">Al validar: se contabiliza el cobro (banco ↔ anticipos de clientes), se crea la factura del hito en borrador${primero ? ' y <b>se lanza la producción</b>: proyecto y Gantt, y los pedidos a fábrica y los trabajos subcontratados (albañil, pintor, montaje) pasan de borrador a <b>confirmados</b>' : ''}. El gasto (grupo 6) se contabiliza al registrar la factura de cada proveedor.</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Validar cobro</button>`,
   async f => {
     if (!pe.justificante) throw new Error('Falta el justificante del cobro');
@@ -1203,9 +1203,21 @@ function formValidarCobro(name) {
     if (mov) await conciliar(mov.name, 'Payment Entry', pe.name, pe.paid_amount).catch(e => console.warn('Conciliar', e));
     let msg = `Cobro validado`;
     if (!p.factura) { const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
-    if (primero) { const plan = await crearPlan(await leer('Sales Order', so.name)); await completarPresupuestos().catch(() => 0); msg += ` · producción lanzada: ${plan.proyecto} y ${plan.compras.length} pedido(s) de compra`; }
+    if (primero) {
+      const plan = await crearPlan(await leer('Sales Order', so.name)); await completarPresupuestos().catch(() => 0);
+      const r = await confirmarCompras(plan.compras);
+      msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
+    }
     await recargar(); toast(msg);
   });
+}
+async function confirmarCompras(nombres) {
+  // Cobrado el anticipo, los pedidos a fábrica y los trabajos subcontratados pasan de borrador a confirmados.
+  const r = { ok: 0, mal: [] };
+  for (const n of nombres) { const po = await leer('Purchase Order', n).catch(() => null); if (!po || po.docstatus !== 0) continue;
+    if (!(po.grand_total > 0)) { r.mal.push(`${n} sin precio`); continue; }
+    try { await validar(po); r.ok++; } catch (e) { r.mal.push(n); } }
+  return r;
 }
 async function facturarHito(so, p) {
   const si = await call('erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice', { source_name: so.name });
