@@ -276,6 +276,8 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .box{border:1px solid var(--rule);padding:16px 18px;border-radius:4px}
 #tv .pasos{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0}
 #tv .pasos.seis{grid-template-columns:repeat(6,1fr)}
+#tv .kpis.cinco{grid-template-columns:repeat(5,1fr)}
+#tv button.lnk{text-align:left}
 #tv .tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin:0 0 18px}
 #tv .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--ink);padding:8px 12px;font-weight:500}
 #tv .tabs button.on{border-bottom-color:var(--red);font-weight:700;background:none;color:var(--ink)}
@@ -410,7 +412,7 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
  body.tv-menu-open #tv aside{transform:none}
  #tv .hamb{display:inline-flex;margin-bottom:12px}
  #tv-main{padding:18px 16px 110px}
- #tv .kpis{grid-template-columns:1fr 1fr} #tv .kpi{padding:12px 10px!important;border-bottom:1px solid var(--rule)}
+ #tv .kpis,#tv .kpis.cinco{grid-template-columns:1fr 1fr} #tv .kpi{padding:12px 10px!important;border-bottom:1px solid var(--rule)}
  #tv .cols,#tv .split{grid-template-columns:1fr}
  #tv h1{font-size:28px}
 }
@@ -888,7 +890,7 @@ function tareasHoy() {
 }
 function bloqueHoy() {
   const T = tareasHoy(), X = expedientes(), urg = T.filter(t => t.hoyMismo || t.e.alerta);
-  return `<div class="kpis">${FASES.slice(0, 5).map(et => { const c = X.filter(e => e.etapa === et); return `<div class="kpi" data-v="clientes" role="link" tabindex="0" style="cursor:pointer" title="Ver en Clientes"><small>${et}</small><b${c.filter(e => e.alerta).length ? ' style="color:var(--red)"' : ''}>${c.length}</b><span>${c.filter(e => e.alerta).length ? `${c.filter(e => e.alerta).length} atascado(s)` : 'al día'}</span></div>`; }).join('')}</div>
+  return `<div class="kpis cinco">${FASES.slice(0, 5).map(et => { const c = X.filter(e => e.etapa === et); return `<div class="kpi" data-v="clientes" role="link" tabindex="0" style="cursor:pointer" title="Ver en Clientes"><small>${et}</small><b${c.filter(e => e.alerta).length ? ' style="color:var(--red)"' : ''}>${c.length}</b><span>${c.filter(e => e.alerta).length ? `${c.filter(e => e.alerta).length} atascado(s)` : 'al día'}</span></div>`; }).join('')}</div>
   <h2>Qué hay que hacer</h2>${T.length ? `<table>${(urg.length ? urg : T).slice(0, 10).map(({ e, hoyMismo }) => `<tr><td style="width:34%"><button class="lnk" data-exp="${esc(e.v.name)}"><b>${esc(e.nombre)}</b></button><br><small>${esc(e.etapa)} · ${esc(e.origen)}</small></td><td>${hoyMismo ? `<b>Visita hoy ${fmtHora(e.v.fecha).split(', ').pop()}</b>` : e.alerta ? `<span style="color:var(--red)">${esc(e.alerta)}</span>` : `${e.dias} d en esta fase`}</td><td class="n">${botonSig(e, '')}</td></tr>`).join('')}</table>
   ${urg.length && T.length > urg.length ? `<p class="lead" style="font-size:13px">Y ${T.length - urg.length} expediente(s) más al día. <button class="lnk" data-v="clientes">Ver todos</button></p>` : ''}` : '<p class="vacio">Nada pendiente.</p>'}`;
 }
