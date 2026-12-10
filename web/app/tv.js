@@ -1857,7 +1857,9 @@ function vMontaje() {
 }
 
 // ---------------------------------------------------------------- HOME (compradores)
-const precioTxt = (h, iva) => h.precio ? `<b${iva ? ' style="font-size:26px"' : ''}>${eur(precioHome(h))}</b>${h.descuento ? ` <s>${eur(h.precio)}</s>${iva ? ` <span class="tag red">−${h.descuento}%</span>` : ''}` : ''} <small>+ IVA${iva ? ' · ' + eur(precioHome(h) * (1 + IVA)) + ' con IVA' : ''}</small>` : `<b${iva ? ' style="font-size:22px"' : ''}>Precio a consultar</b> <small>te preparamos una oferta a medida</small>`;
+const configurable = h => CFG.familiasProducto.slice(0, 5).includes(h.familia);
+const comprable = h => h.precio && !configurable(h);
+const precioTxt = (h, iva) => h.precio && configurable(h) ? `<small>desde</small> <b${iva ? ' style="font-size:26px"' : ''}>${eur(precioHome(h))}</b> <small>+ IVA · se configura a medida en la visita</small>` : h.precio ? `<b${iva ? ' style="font-size:26px"' : ''}>${eur(precioHome(h))}</b>${h.descuento ? ` <s>${eur(h.precio)}</s>${iva ? ` <span class="tag red">−${h.descuento}%</span>` : ''}` : ''} <small>+ IVA${iva ? ' · ' + eur(precioHome(h) * (1 + IVA)) + ' con IVA' : ''}</small>` : `<b${iva ? ' style="font-size:22px"' : ''}>Precio a consultar</b> <small>te preparamos una oferta a medida</small>`;
 const precioHome = h => Math.round((h.precio || 0) * (1 - (h.descuento || 0) / 100) * 100) / 100;
 const imgHome = h => h.imagen ? `<img src="${esc(h.imagen)}" alt="${esc(h.item_name)}" loading="lazy">` : `<svg viewBox="0 0 240 180" aria-hidden="true">${DIBUJO[h.familia] || DIBUJO['Mantenimiento y servicios']}</svg>`;
 const ESTADO_SOL = { 'Nueva': ['Recibida', ''], 'En curso': ['En curso', ''], 'Convertida': ['Atendida', 'ok'], 'Descartada': ['Cerrada', 'mut'] };
@@ -1873,7 +1875,7 @@ function vHome() {
     <div class="img">${imgHome(h)}</div><h3>${esc(h.item_name)}</h3><p style="margin:0;font-size:14px">${esc(h.descripcion)}</p>
     <div class="meta"><span>Zona: <b>${esc(h.zona || '—')}</b></span>${h.render ? '<span>Render 3D</span>' : ''}${h.video ? '<span>Vídeo</span>' : ''}</div>
     <div class="pr">${precioTxt(h)}</div>
-    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button ${h.precio ? '' : 'class="pri" '}data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button>${h.precio ? `<button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>` : ''}<button class="lnk" data-llamar="${esc(h.name)}">📞 Te llamamos</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
+    <div class="bar" style="margin:4px 0 0"><button data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button ${comprable(h) ? '' : 'class="pri" '}data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button>${comprable(h) ? `<button class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>` : ''}<button class="lnk" data-llamar="${esc(h.name)}">📞 Te llamamos</button></div></article>`).join('')}</div>`).join('') || '<p class="vacio">Todavía no hay productos publicados.</p>'}
   ${!USUARIO.empleado && USUARIO.id && USUARIO.id !== 'Guest' ? `<h2 id="mis-solicitudes">Mis solicitudes</h2>${mias.length ? `<table><tr><th>Fecha</th><th>Solicitud</th><th>Producto</th><th>Estado</th></tr>${mias.map(x => `<tr><td>${fmt(x.creation)}</td><td>${esc(x.tipo === 'Compra' ? 'Compra' : x.tipo === 'Visita' ? 'Visita técnica' : 'Oferta')}</td><td>${esc(x.producto_nombre || '')}${x.cantidad > 1 ? ' × ' + x.cantidad : ''}</td><td><span class="tag ${ESTADO_SOL[x.estado]?.[1] || ''}">${ESTADO_SOL[x.estado]?.[0] || esc(x.estado)}</span></td></tr>`).join('')}</table>` : '<p class="vacio">Aún no has hecho ninguna solicitud.</p>'}` : ''}`;
 }
 function fichaHome(name) {
@@ -1883,8 +1885,8 @@ function fichaHome(name) {
    <div class="meta"><span>${esc(h.familia)}</span><span>Zona: <b>${esc(h.zona || '—')}</b></span></div>
    <div class="pr">${precioTxt(h, true)}</div>
    <div class="bar">${h.ficha ? `<a class="btn" href="${esc(h.ficha)}" target="_blank" rel="noopener">Ficha técnica (PDF)</a>` : ''}${h.render ? `<a class="btn" href="${esc(h.render)}" target="_blank" rel="noopener">Ver render 3D</a>` : ''}${h.video ? `<a class="btn" href="${esc(h.video)}" target="_blank" rel="noopener">Ver vídeo</a>` : ''}</div>
-   <p class="lead" style="font-size:13px">${h.precio ? 'Precio orientativo del equipo instalado. La obra civil depende del hueco; en la visita técnica lo concretamos.' : 'Cada instalación se hace a medida: tras la visita técnica te enviamos la oferta cerrada. Financiación hasta 5 años.'}</p>`,
-  `<button type="button" data-llamar="${esc(h.name)}">📞 Te llamamos</button><button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" ${h.precio ? '' : 'class="pri" '}data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button>${h.precio ? `<button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>` : ''}`, async () => {});
+   <p class="lead" style="font-size:13px">${configurable(h) ? 'Precio de partida del equipo base. En la visita técnica configuramos contigo medidas, puertas, acabados y la obra necesaria, y te damos el precio cerrado al momento. Financiación hasta 5 años.' : h.precio ? 'Precio orientativo del equipo instalado. La obra civil depende del hueco; en la visita técnica lo concretamos.' : 'Cada instalación se hace a medida: tras la visita técnica te enviamos la oferta cerrada. Financiación hasta 5 años.'}</p>`,
+  `<button type="button" data-llamar="${esc(h.name)}">📞 Te llamamos</button><button type="button" data-pedir="Visita" data-h="${esc(h.name)}">Pedir visita</button><button type="button" ${comprable(h) ? '' : 'class="pri" '}data-pedir="Oferta" data-h="${esc(h.name)}">Pedir oferta</button>${comprable(h) ? `<button type="button" class="pri" data-pedir="Compra" data-h="${esc(h.name)}">Comprar</button>` : ''}`, async () => {});
 }
 async function enviarSolicitud(doc) {
   const datos = { doctype: 'TV Solicitud', estado: 'Nueva', ...doc }; delete datos.t;
