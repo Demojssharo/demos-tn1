@@ -4,7 +4,7 @@
 
 | URL | Quién | Qué ve |
 |---|---|---|
-| **https://demo-onlevel.z.frappe.cloud/tv** | Empleados (usuarios de sistema) | Todo: Panel, Home, Catálogo, Solicitudes, Leads, Ofertas, Gantt, Entregas, Montaje |
+| **https://demo-onlevel.z.frappe.cloud/tv** | Empleados (usuarios de sistema) | Todo, ordenado por el recorrido del cliente: Hoy · Clientes · Obras · Facturación · Catálogo · Ajustes |
 | **https://demo-onlevel.z.frappe.cloud/home** | Compradores (rol «Comprador TV», usuario web) | Solo la home: productos publicados, pedir visita / oferta / comprar y sus solicitudes |
 
 **Perfiles.** El perfil sale del tipo de usuario de ERPNext: *System User* = empleado; *Website User* con rol
@@ -18,7 +18,26 @@ compradores desde *Solicitudes → Invitar comprador*.
   de la tarifa de compras «Costes TECNI-VALLÈS 2026». Producto sencillo = sin lista de materiales.
 - La home es un espejo (doctype «TV Producto Home») que la app mantiene sincronizado al guardar productos.
 
-**Flujo de venta.** Home → solicitud (visita, oferta o compra) → *Solicitudes* → oportunidad / oferta / pedido →
+**Menú.** Seis entradas con pestañas: *Hoy* (qué hay que hacer y cifras por fase) · *Clientes* (expedientes en
+columnas Lead → Visita → Oferta → Firma → Obra y cobros, configurador, solicitudes, visitas, ofertas, leads) · *Obras*
+(Gantt, entregas, montaje, previsto vs real) · *Facturación* (cobros por hito y facturas) · *Catálogo* (productos y
+home) · *Ajustes* (captación y CAC, opciones del configurador, usuarios, plantilla de obra, ayuda). El asistente de
+texto y voz se abre desde el menú lateral como una columna que no tapa el contenido.
+
+**Expediente.** Un cliente y su obra en una pantalla, compuesto con los enlaces de ERPNext (TV Visita → Lead,
+TV Solicitud, Quotation, Sales Order, Project, Payment Schedule): fases, siguiente paso y alertas de atasco.
+
+**Flujo actual.** Lead (web, email, teléfono, WhatsApp o manual; cada lead crea su TV Visita) → visita presencial →
+presupuesto en la visita con el **configurador** (modelo, medidas, acabados, puertas, techos, suelos, colores y obra:
+proyecto, licencia, albañilería, pintura, electricidad, desmontaje; precio al momento) → oferta en borrador con la
+configuración guardada (`Quotation.configuracion`, se puede reconfigurar) → validar, adjuntar contrato y planos →
+firma presencial o remota = aprobación → pedido 50/40/10, proyecto y compras. Las opciones están en el doctype
+«TV Opcion» y se editan en *Ajustes → Opciones del configurador*. **Los precios actuales son de demostración.**
+
+**Catálogo real.** Los 18 modelos de tecnivalles.com (ascensores domésticos C25/C50, elevadores verticales, sillas y
+plataformas salvaescaleras, montacargas) con foto, datos técnicos y enlace a su ficha PDF (`Item.url_ficha`).
+
+**Flujo de venta (detalle).** Home → solicitud (visita, oferta o compra) → *Solicitudes* → oportunidad / oferta / pedido →
 «Aceptada» crea el pedido de venta 50/40/10, el proyecto con 10 fases y **un pedido de compra por proveedor** a partir
 de la lista de materiales (ON LEVEL, albañil, pintor, montaje). Sin lista de materiales, el equipo se pide a ON LEVEL.
 El margen del Panel sale de esos pedidos de compra.
