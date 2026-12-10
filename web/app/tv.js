@@ -891,11 +891,12 @@ function formFirmaPresencial(nombre) {
   async f => {
     if (pad.vacia()) throw new Error('Falta la firma');
     const h = await huella(r);
-    await aplicarFirma(nombre, { metodo: 'Presencial en tableta', nombre: f.nombre.value.trim(), dni: f.dni.value.trim().toUpperCase(), fecha: new Date().toISOString().slice(0, 19).replace('T', ' '), png: pad.png(), huella: h, resumen: { ...r, aceptaciones: { oferta: true, contrato: !!f.acepta_contrato?.checked, documentacion: !!f.acepta_docs?.checked } } });
+    await aplicarFirma(nombre, { metodo: 'Presencial en tableta', nombre: f.nombre.value.trim(), dni: f.dni.value.trim().toUpperCase(), fecha: ahoraLocal(), png: pad.png(), huella: h, resumen: { ...r, aceptaciones: { oferta: true, contrato: !!f.acepta_contrato?.checked, documentacion: !!f.acepta_docs?.checked } } });
     await recargar(); st.oferta = nombre; ir('ofertas'); toast('Oferta firmada');
     setTimeout(() => aceptarOferta(nombre), 60);
   }, cajon => { cajon.classList.add('ancho'); pad = padFirma($('canvas.pad', cajon)); cajon.addEventListener('click', e => { if (e.target.matches('[data-borrarfirma]')) pad.borrar(); }); });
 }
+const ahoraLocal = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${iso(d)} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
 const RUTA_FIRMA = token => `firma/${token}`;
 async function enviarFirmaRemota(nombre) {
   const q = D.ofertas.find(x => x.name === nombre); let token = q.firma_token;
