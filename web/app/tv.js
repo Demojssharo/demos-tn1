@@ -19,6 +19,7 @@ const CFG = {
   proveedorFabrica: 'On Level Quality SL',
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
+  preciosDemo: true,
   familiasProducto: ['Ascensores domésticos', 'Elevadores verticales', 'Sillas salvaescaleras', 'Plataformas salvaescaleras', 'Montacargas', 'Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras'],
   posthogKey: '', // clave pública del proyecto de PostHog (empieza por phc_); vacía = sin PostHog
   prefijos: { 'Ascensores unifamiliares': 'ASC', 'Plataformas elevadoras': 'PLA', 'Salvaescaleras': 'SAL', 'Montacargas': 'MON', 'Mantenimiento y servicios': 'SER' },
@@ -77,7 +78,7 @@ async function cargar() {
     seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'url_ficha', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
-    seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
@@ -93,6 +94,7 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
+  D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
@@ -181,6 +183,8 @@ async function publicarHome() {
 const VISTAS = [
   ['panel', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z'],
   ['clientes', 'Expedientes', ''],
+  ['configurador', 'Configurador', ''],
+  ['opciones', 'Opciones del configurador', ''],
   ['expediente', 'Expediente', '', true],
   ['facturacion', 'Cobros y facturas', ''],
   ['captacion', 'Captación y CAC', ''],
@@ -201,11 +205,11 @@ const VISTAS = [
 // Menú por el recorrido del cliente: cada grupo agrupa varias vistas en pestañas.
 const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
-  ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
+  ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['gantt', 'entregas', 'montaje', 'control']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 const grupoDe = v => (GRUPOS.find(g => g[3].includes(v) || (g[4] || []).includes(v)) || GRUPOS[0]);
 const USUARIO = { id: '', nombre: '', empleado: false };
@@ -277,6 +281,25 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .pasos{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:14px 0}
 #tv .pasos.seis{grid-template-columns:repeat(6,1fr)}
 #tv .kpis.cinco{grid-template-columns:repeat(5,1fr)}
+#tv .cfg{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}
+#tv .cfg-res{position:sticky;top:0;border:1px solid var(--rule);border-radius:12px;padding:18px;background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.06)}
+#tv .cfg-res img{width:100%;height:170px;object-fit:contain;background:var(--soft);border-radius:8px}
+#tv .cfg-res table td{padding:5px 0;font-size:14px;vertical-align:top}
+#tv .cfg-tot{font-size:30px;font-weight:800;margin:6px 0 2px}
+#tv .mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+#tv button.mod{display:block;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--rule);border-radius:10px;padding:8px;font-weight:500}
+#tv button.mod img{width:100%;height:110px;object-fit:contain;background:var(--soft);border-radius:6px;margin-bottom:6px}
+#tv button.mod.on{border:2px solid var(--red);padding:7px}
+#tv button.mod small{display:block;color:var(--mut)}
+#tv .opcs{display:flex;flex-wrap:wrap;gap:8px}
+#tv button.opc{background:#fff;color:var(--ink);border:1px solid var(--rule);border-radius:999px;padding:7px 14px;font-weight:500;font-size:14px}
+#tv button.opc.on{border:2px solid var(--ink);padding:6px 13px;background:var(--soft);font-weight:700}
+#tv button.opc small{color:var(--mut);font-weight:500;margin-left:4px}
+#tv .sw{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.2);vertical-align:-3px;margin-right:7px}
+#tv .cfg-g{border-top:1px solid var(--rule);padding:14px 0}
+#tv .cfg-g h3{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between}
+#tv .medida{display:grid;grid-template-columns:200px 1fr 70px;gap:12px;align-items:center;margin:6px 0}
+#tv .medida input[type=range]{width:100%;accent-color:var(--red)}
 #tv button.lnk{text-align:left}
 #tv .tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin:0 0 18px}
 #tv .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--ink);padding:8px 12px;font-weight:500}
@@ -413,7 +436,9 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
  #tv .hamb{display:inline-flex;margin-bottom:12px}
  #tv-main{padding:18px 16px 110px}
  #tv .kpis,#tv .kpis.cinco{grid-template-columns:1fr 1fr} #tv .kpi{padding:12px 10px!important;border-bottom:1px solid var(--rule)}
- #tv .cols,#tv .split{grid-template-columns:1fr}
+ #tv .cols,#tv .split,#tv .cfg{grid-template-columns:1fr}
+ #tv .cfg-res{position:static}
+ #tv .medida{grid-template-columns:1fr 1fr 60px}
  #tv h1{font-size:28px}
 }
 `;
@@ -835,8 +860,8 @@ function expedientes() {
     const e = { v, q, so, pr, plazos, pendiente, nombre: sinDemo(q?.customer_name || v.nombre), importe: q?.grand_total || 0, origen: v.origen, alerta: '' };
     if (v.estado === 'Cancelada' || (q && ['Lost', 'Expired'].includes(q.status))) Object.assign(e, { etapa: 'Perdido', desde: v.modified || v.creation, sig: null });
     else if (!q && v.estado === 'Pendiente de agendar') Object.assign(e, { etapa: 'Lead', desde: v.creation, sig: ['Agendar visita', 'visagendar', v.name], alerta: diasDesde(v.creation) > 2 ? `Sin agendar desde hace ${diasDesde(v.creation)} días` : '' });
-    else if (!q && v.estado === 'Agendada') Object.assign(e, { etapa: 'Visita', desde: v.fecha, sig: ['Marcar visita realizada', 'visrealizada', v.name], alerta: v.fecha && v.fecha.slice(0, 10) < hoy ? 'La visita ya pasó: márcala realizada' : '' });
-    else if (!q) Object.assign(e, { etapa: 'Visita', desde: v.fecha || v.modified, sig: ['Preparar oferta', 'visoferta', v.name], alerta: diasDesde(v.fecha) > 3 ? `Visita hecha hace ${diasDesde(v.fecha)} días sin oferta` : '' });
+    else if (!q && v.estado === 'Agendada') Object.assign(e, { etapa: 'Visita', desde: v.fecha, sig: ['Hacer el presupuesto en la visita', 'configurar', v.name], alerta: v.fecha && v.fecha.slice(0, 10) < hoy ? 'La visita ya pasó: márcala realizada' : '' });
+    else if (!q) Object.assign(e, { etapa: 'Visita', desde: v.fecha || v.modified, sig: ['Hacer el presupuesto', 'configurar', v.name], alerta: diasDesde(v.fecha) > 3 ? `Visita hecha hace ${diasDesde(v.fecha)} días sin oferta` : '' });
     else if (q.docstatus === 0) Object.assign(e, { etapa: 'Oferta', desde: q.modified, sig: ['Revisar y validar la oferta', 'editar-of', q.name], alerta: diasDesde(q.modified) > 3 ? `Borrador sin validar desde hace ${diasDesde(q.modified)} días` : '' });
     else if (q.status === 'Open' && q.estado_firma === 'Firmada') Object.assign(e, { etapa: 'Firma', desde: q.fecha_firma, sig: ['Firmada → crear pedido y plan', 'aceptar', q.name], alerta: 'Firmada: falta crear el pedido' });
     else if (q.status === 'Open' && q.estado_firma === 'Enviada para firma') Object.assign(e, { etapa: 'Firma', desde: q.modified, sig: ['Reenviar enlace de firma', 'firmaremota', q.name], alerta: diasDesde(q.modified) > 3 ? `Enlace de firma sin firmar desde hace ${diasDesde(q.modified)} días` : '' });
@@ -971,8 +996,8 @@ function detalleVisita(v) {
   if (!v) return '';
   const e = estadoVisita(v);
   const acc = v.estado === 'Cancelada' ? '' : v.oferta ? `<button class="pri" data-ofe="${esc(v.oferta)}">Ver oferta ${esc(v.oferta)}</button>`
-    : v.estado === 'Realizada' ? `<button class="pri" data-visoferta="${esc(v.name)}">Preparar oferta</button>`
-    : `<button class="pri" data-visagendar="${esc(v.name)}">${v.estado === 'Agendada' ? 'Reagendar' : 'Agendar'}</button>${v.estado === 'Agendada' ? `<button class="pri" data-visrealizada="${esc(v.name)}">Marcar realizada</button>` : ''}<button data-viscancelar="${esc(v.name)}">Cancelar</button>`;
+    : v.estado === 'Realizada' ? `<button class="pri" data-configurar="${esc(v.name)}">Configurar presupuesto</button><button data-visoferta="${esc(v.name)}">Oferta manual</button>`
+    : `<button class="pri" data-visagendar="${esc(v.name)}">${v.estado === 'Agendada' ? 'Reagendar' : 'Agendar'}</button>${v.estado === 'Agendada' ? `<button class="pri" data-configurar="${esc(v.name)}">Configurar presupuesto</button><button data-visrealizada="${esc(v.name)}">Realizada sin presupuesto</button>` : ''}<button data-viscancelar="${esc(v.name)}">Cancelar</button>`;
   return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${esc(sinDemo(v.nombre))}</h2><span class="tag ${CLS_VIS[e] ?? ''}">${esc(e)}</span></div>
    <p class="lead" style="margin:4px 0 12px">${st.vista !== 'expediente' ? `<button class="lnk" data-exp="${esc(v.name)}">Abrir expediente</button> · ` : ''}${enlaceErp('tv-visita/' + encodeURIComponent(v.name), v.name)} · origen <b>${esc(v.origen)}</b>${v.utm_source ? ' · canal ' + esc(v.utm_source) : ''} · creada ${fmt(v.creation)}</p>
    <table>
@@ -1075,7 +1100,7 @@ function detalleOferta(q) {
    <table><tr><th>Producto</th><th class="n">Ud.</th><th class="n">Dto.</th><th class="n">Importe</th></tr>${q.lineas.map(l => `<tr><td>${esc(l.item_name)}<br><small style="color:#666">${esc(l.item_code)}</small></td><td class="n">${l.qty}</td><td class="n">${l.discount_percentage ? l.discount_percentage + ' %' : '—'}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}
    <tr><td colspan="3" class="n">Base</td><td class="n">${eur(q.net_total)}</td></tr><tr><td colspan="3" class="n"><b>Total con IVA</b></td><td class="n"><b>${eur(q.grand_total)}</b></td></tr></table>
    <div class="bar" style="margin-top:14px">
-    ${q.docstatus === 0 ? `<button class="pri" data-editar-of="${esc(q.name)}">Modificar oferta</button><button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button>` : ''}
+    ${q.docstatus === 0 && q.configuracion ? `<button class="pri" data-reconf="${esc(q.name)}">Reconfigurar</button>` : ''}${q.docstatus === 0 ? `<button class="${q.configuracion ? '' : 'pri'}" data-editar-of="${esc(q.name)}">Modificar oferta</button><button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button>` : ''}
     ${editableOf(q) ? `<button data-revisar-of="${esc(q.name)}" title="La oferta validada se anula y se crea una nueva versión en borrador para modificarla">Modificar (nueva versión)</button>` : ''}
     <a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Abre la oferta para imprimir o «Guardar como PDF»">PDF / imprimir</a>
     <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
@@ -1107,6 +1132,148 @@ function formRevisarOferta(name) {
     st.oferta = n.name; st.filtroOf = 'borrador'; await recargar(); toast(`${name} anulada · nueva versión ${n.name} en borrador`);
     setTimeout(() => formOferta({}, n.name), 60);
   });
+}
+// ---------------------------------------------------------------- CONFIGURADOR (presupuesto en la visita, como un configurador de coches)
+// Modelo + opciones (TV Opcion en ERPNext: puertas, suelos, techos, colores, medidas, obra). El precio se recalcula al momento
+// y al terminar se crea la oferta en borrador ligada a la visita, con la configuración guardada para poder reconfigurarla.
+const PASO_PARAM = { 'Paradas': 1, 'Giros': 1, 'Recorrido (m)': 0.5, 'Raíl (m)': 0.5 };
+const UNIDAD_PARAM = { 'Paradas': 'paradas', 'Giros': 'giros', 'Recorrido (m)': 'm', 'Raíl (m)': 'm' };
+const fmtN = n => (Math.round(n * 10) / 10).toLocaleString('es-ES');
+const aplicaOpc = (o, it) => (!o.familia || o.familia === it.item_group) && (!o.modelos || o.modelos.split(',').map(x => x.trim()).includes(it.item_code));
+function gruposCfg(it) {
+  const g = [];
+  (D.opciones || []).filter(o => o.activo && aplicaOpc(o, it)).sort((a, b) => (a.orden || 0) - (b.orden || 0)).forEach(o => {
+    let x = g.find(y => y.nombre === o.grupo); if (!x) g.push(x = { nombre: o.grupo, eleccion: o.eleccion || 'Una', ops: [] }); x.ops.push(o); });
+  return g;
+}
+function iniciarCfg(item, previo = {}) {
+  const it = D.productos.find(p => p.item_code === item); const sel = {}, val = {};
+  if (it) gruposCfg(it).forEach(g => { if (g.eleccion === 'Una') sel[g.nombre] = [(g.ops.find(o => o.defecto) || g.ops[0]).name]; else if (g.eleccion === 'Varias') sel[g.nombre] = [];
+    g.ops.forEach(o => { if (o.parametro && val[o.parametro] == null && g.eleccion === 'Automática') val[o.parametro] = o.incluido || 0; }); });
+  if (val['Paradas'] == null) val['Paradas'] = 2;
+  return { ...previo, item, familia: it?.item_group, sel, val, imp: {}, dto: previo.dto || 0 };
+}
+function lineasCfg(c) {
+  const it = D.productos.find(p => p.item_code === c.item); if (!it) return [];
+  const base = { tipo: 'base', nombre: it.item_name, item_code: it.item_code, importe: it.precio || 0, detalle: [] }, L = [base];
+  gruposCfg(it).forEach(g => g.ops.forEach(o => {
+    if (g.eleccion !== 'Automática' && !(c.sel[g.nombre] || []).includes(o.name)) return;
+    const q = o.parametro ? Math.max(0, (c.val[o.parametro] ?? o.incluido ?? 0) - (o.incluido || 0)) : 1;
+    const unit = c.imp[o.name] ?? o.precio ?? 0, importe = Math.round(unit * q * 100) / 100;
+    if (g.eleccion !== 'Automática') base.detalle.push(`${g.nombre}: ${o.codigo ? o.codigo + ' ' : ''}${o.nombre}`);
+    else if (o.parametro) base.detalle.push(`${o.parametro.replace(' (m)', '')}: ${fmtN(c.val[o.parametro] ?? o.incluido)} ${UNIDAD_PARAM[o.parametro] || ''}`);
+    if (importe > 0) L.push({ tipo: 'opcion', o, grupo: g.nombre, nombre: o.nombre + (o.parametro && q !== 1 ? ` (${fmtN(q)} × ${eur(unit)})` : ''), importe, item_code: o.articulo || 'TV-OPC' });
+  }));
+  base.detalle = [...new Set(base.detalle)];
+  return L;
+}
+function resumenCfg() {
+  const c = st.cfg || {}, it = c.item && D.productos.find(p => p.item_code === c.item);
+  if (!it) return '<p class="vacio">Elige un modelo para empezar.</p>';
+  const L = lineasCfg(c), bruto = L.reduce((s, l) => s + l.importe, 0), neto = bruto * (1 - (c.dto || 0) / 100);
+  return `${it.image ? `<img src="${esc(it.image)}" alt="${esc(it.item_name)}">` : ''}<h3 style="margin:10px 0 0">${esc(it.item_name)}</h3>
+   <p class="lead" style="margin:2px 0 8px;font-size:12px">${esc(L[0].detalle.join(' · '))}</p>
+   <table>${L.map(l => `<tr><td>${l.tipo === 'base' ? '<b>Equipo base</b>' : esc(l.nombre)}</td><td class="n">${eur(l.importe)}</td></tr>`).join('')}</table>
+   <div class="bar" style="margin:10px 0"><label style="flex:1">Descuento %<input data-cfgdto type="number" min="0" max="30" step="0.5" value="${c.dto || 0}"></label></div>
+   <p style="margin:0;color:var(--mut)">Base ${eur(neto)} + IVA ${eur(neto * IVA)}</p>
+   <div class="cfg-tot">${eur(neto * (1 + IVA))}</div><p class="lead" style="margin:0 0 12px;font-size:12px">Total con IVA · forma de pago 50 / 40 / 10 %</p>
+   <button class="pri" style="width:100%" data-act="cfg-crear">${c.oferta ? `Guardar cambios en ${esc(c.oferta)}` : 'Crear presupuesto'}</button>
+   <p class="lead" style="margin:8px 0 0;font-size:12px">Se guarda en ERPNext como borrador. En la misma visita lo validas, añades contrato y planos y el cliente lo firma en la tableta.</p>`;
+}
+function vConfigurador() {
+  const c = st.cfg || (st.cfg = {});
+  const v = c.visita && (D.visitas || []).find(x => x.name === c.visita);
+  const fams = CFG.familiasProducto.filter(f => D.productos.some(p => p.item_group === f && p.is_sales_item && gruposCfg(p).length));
+  const fam = c.familia && fams.includes(c.familia) ? c.familia : fams[0];
+  const it = c.item && D.productos.find(p => p.item_code === c.item);
+  const grupos = it ? gruposCfg(it) : [];
+  const demo = (D.opciones || []).length && CFG.preciosDemo;
+  let n = 1;
+  return `<h1>Configurador</h1><p class="lead">Presupuesto en la visita: elige el modelo, las medidas, los acabados y la obra necesaria; el precio se recalcula al momento.</p>
+  ${demo ? '<p class="aviso">Precios de demostración. Cámbialos por los vuestros en Ajustes → Opciones del configurador y en el Catálogo (precio del modelo).</p>' : ''}
+  <div class="cfg"><div>
+   <div class="box" style="margin-bottom:14px">${v ? `<b>${esc(sinDemo(v.nombre))}</b> · visita ${esc(v.name)}${v.poblacion ? ' · ' + esc(v.poblacion) : ''}${v.fecha ? ' · ' + fmtHora(v.fecha) : ''} <button class="lnk" data-exp="${esc(v.name)}">ver expediente</button>`
+     : c.oferta ? `Reconfigurando la oferta <b>${esc(c.oferta)}</b>` : `<label>Cliente <small>nombre del cliente; si es nuevo se crea, con su visita marcada como realizada</small><input data-cfgcli value="${esc(c.cliente || '')}" placeholder="Nombre y apellidos o empresa"></label>`}</div>
+   <div class="cfg-g" style="border-top:0"><h3><span>${n++} · Modelo</span></h3>
+    <div class="tabs" style="margin-bottom:12px">${fams.map(f => `<button data-cfgfam="${esc(f)}" class="${f === fam ? 'on' : ''}">${esc(f)}</button>`).join('')}</div>
+    <div class="mods">${D.productos.filter(p => p.item_group === fam && p.is_sales_item).map(p => `<button class="mod ${p.item_code === c.item ? 'on' : ''}" data-cfgitem="${esc(p.item_code)}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : ''}<b>${esc(p.item_name)}</b><small>${p.precio ? 'desde ' + eur(p.precio) : 'sin precio en tarifa'}</small></button>`).join('')}</div></div>
+   ${grupos.map(g => {
+     if (g.eleccion === 'Automática') { const params = [...new Set(g.ops.filter(o => o.parametro).map(o => o.parametro))];
+       return `<div class="cfg-g"><h3><span>${n++} · ${esc(g.nombre)}</span></h3>${params.map(pm => { const os = g.ops.filter(o => o.parametro === pm), min = pm === 'Paradas' ? 2 : pm === 'Giros' ? 0 : Math.min(...os.map(o => o.incluido || 0)) > 1 ? 1 : 0.5, max = Math.max(...os.map(o => o.maximo || o.incluido || 1)), val = c.val[pm] ?? os[0].incluido ?? 0;
+         return `<div class="medida"><span>${esc(pm)}<br><small style="color:var(--mut)">${os.map(o => `${esc(o.nombre)}: ${eur(c.imp[o.name] ?? o.precio)}/${UNIDAD_PARAM[pm] === 'm' ? 'm' : 'ud.'}`).join('<br>')}</small></span><input type="range" data-cfgval="${esc(pm)}" min="${min}" max="${max}" step="${PASO_PARAM[pm] || 1}" value="${val}"><b data-cfgvalv="${esc(pm)}">${fmtN(val)} ${UNIDAD_PARAM[pm] || ''}</b></div>`; }).join('')}</div>`; }
+     return `<div class="cfg-g"><h3><span>${n++} · ${esc(g.nombre)}</span><small style="color:var(--mut);font-weight:400">${g.eleccion === 'Varias' ? 'puedes elegir varias' : ''}</small></h3><div class="opcs">${g.ops.map(o => { const on = (c.sel[g.nombre] || []).includes(o.name), pr = c.imp[o.name] ?? o.precio;
+       return `<button class="opc ${on ? 'on' : ''}" data-cfgop="${esc(o.name)}" data-g="${esc(g.nombre)}" data-el="${esc(g.eleccion)}">${o.color ? `<span class="sw" style="background:${esc(o.color)}"></span>` : ''}${o.codigo ? esc(o.codigo) + ' · ' : ''}${esc(o.nombre)}${pr ? `<small>+${eur(pr)}${o.parametro === 'Paradas' ? '/parada' : ''}</small>` : ''}</button>`; }).join('')}</div>
+       ${g.ops.filter(o => o.editable && (c.sel[g.nombre] || []).includes(o.name)).map(o => `<div class="medida"><span>${esc(o.nombre)}</span><span class="lead" style="margin:0;font-size:12px">importe ajustable según lo visto en la obra</span><input type="number" min="0" step="10" data-cfgimp="${esc(o.name)}" value="${c.imp[o.name] ?? o.precio}"></div>`).join('')}</div>`; }).join('')}
+  </div><aside class="cfg-res" id="cfg-res">${resumenCfg()}</aside></div>`;
+}
+function abrirConfigurador(visita) {
+  const v = (D.visitas || []).find(x => x.name === visita); const p = v?.producto && D.productos.find(x => x.item_code === v.producto);
+  st.cfg = p && gruposCfg(p).length ? iniciarCfg(p.item_code, { visita }) : { visita, familia: p?.item_group };
+  ir('configurador');
+}
+function reconfigurar(oferta) {
+  const q = D.ofertas.find(x => x.name === oferta); let g = {}; try { g = JSON.parse(q.configuracion || '{}'); } catch {}
+  const v = (D.visitas || []).find(x => x.oferta === oferta);
+  st.cfg = { ...iniciarCfg(g.item), ...g, oferta, visita: v?.name, familia: D.productos.find(p => p.item_code === g.item)?.item_group };
+  ir('configurador');
+}
+async function guardarCfg() {
+  const c = st.cfg, it = c?.item && D.productos.find(p => p.item_code === c.item); if (!it) throw new Error('Elige un modelo');
+  const v = c.visita && (D.visitas || []).find(x => x.name === c.visita);
+  const nombreCli = (v ? v.cliente || v.nombre : c.oferta ? (D.ofertas.find(x => x.name === c.oferta)?.party_name || '') : c.cliente || '').trim();
+  if (!nombreCli) throw new Error('Indica el nombre del cliente');
+  const L = lineasCfg(c);
+  const items = L.map(l => ({ item_code: l.item_code, qty: 1, rate: l.importe, price_list_rate: l.importe,
+    description: l.tipo === 'base' ? [it.item_name, ...l.detalle].map(esc).join('<br>') : esc(`${l.grupo}: ${l.nombre}`) }));
+  const configuracion = JSON.stringify({ item: c.item, sel: c.sel, val: c.val, imp: c.imp, dto: c.dto || 0 });
+  let q;
+  if (c.oferta) {
+    const actual = await leer('Quotation', c.oferta);
+    if (actual.docstatus !== 0) throw new Error('La oferta ya está validada: usa «Modificar (nueva versión)» y reconfigura la nueva versión');
+    Object.assign(actual, { items, additional_discount_percentage: c.dto || 0, apply_discount_on: 'Net Total', configuracion });
+    q = await call('frappe.client.save', { doc: actual });
+  } else {
+    const party = await asegurarCliente(nombreCli);
+    const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null);
+    const utm = await asegurarUTM(v?.utm_source ? { utm_source: v.utm_source, utm_campaign: v.utm_campaign } : {});
+    const doc = { ...utm, doctype: 'Quotation', quotation_to: 'Customer', party_name: party, company: CFG.empresa, transaction_date: hoy, valid_till: iso(addD(HOY, 30)), selling_price_list: CFG.tarifa, currency: 'EUR', order_type: 'Sales',
+      payment_terms_template: CFG.plantillaPagos, modalidad_oferta: 'Presencial', direccion_obra: v?.direccion || null, poblacion_obra: v?.poblacion || null, plazo_semanas: 6,
+      additional_discount_percentage: c.dto || 0, apply_discount_on: 'Net Total', configuracion, items };
+    if (tax) { doc.taxes_and_charges = tax.name; doc.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, included_in_print_rate: t.included_in_print_rate })); }
+    q = await crear(doc);
+    if (v) { await fijar('TV Visita', v.name, { oferta: q.name, cliente: party, estado: 'Realizada', producto: c.item, fecha: v.fecha && v.fecha <= ahoraHHMM() ? v.fecha : ahoraHHMM() });
+      if (v.lead) await fijar('Lead', v.lead, { status: 'Quotation' }).catch(() => null); }
+    else await crear({ doctype: 'TV Visita', estado: 'Realizada', origen: 'Manual', fecha: ahoraHHMM(), nombre: nombreCli, cliente: party, oferta: q.name, producto: c.item, resultado: 'Presupuesto hecho con el configurador en la visita.' });
+  }
+  st.cfg = null; await recargar();
+  const vis = (D.visitas || []).find(x => x.oferta === q.name);
+  if (vis) ir('expediente', { exp: vis.name }); else ir('ofertas', { oferta: q.name });
+  toast(`Presupuesto ${q.name} guardado: revísalo, valídalo y fírmalo con el cliente`);
+}
+function vOpciones() {
+  const fams = [...new Set((D.opciones || []).map(o => o.familia || ''))], F = st.famOpc ?? fams[0] ?? '';
+  const os = (D.opciones || []).filter(o => (o.familia || '') === F).sort((a, b) => (a.orden || 0) - (b.orden || 0));
+  const inp = (o, k, t = 'number', w = 90) => `<input data-opc="${esc(o.name)}" data-campo="${k}" type="${t}" value="${esc(o[k] ?? '')}" style="width:${w}px">`;
+  const chk = (o, k) => `<input data-opc="${esc(o.name)}" data-campo="${k}" type="checkbox" ${o[k] ? 'checked' : ''} style="width:auto">`;
+  return `<h1>Opciones del configurador</h1><p class="lead">Lo que el técnico puede elegir en la visita y lo que suma cada opción al precio del modelo. Los cambios se guardan en ERPNext al salir de cada casilla. El precio base de cada modelo está en el Catálogo.</p>
+  <div class="bar"><select data-famopc style="max-width:260px">${fams.map(f => `<option value="${esc(f)}" ${f === F ? 'selected' : ''}>${esc(f || 'Todas las familias (obra y servicios)')}</option>`).join('')}</select><button class="pri" data-act="nueva-opcion">+ Opción</button><a class="btn" href="/desk/tv-opcion" target="_blank" rel="noopener">Ver en ERPNext ↗</a></div>
+  <table><tr><th>Grupo</th><th>Opción</th><th>Modelos</th><th class="n">Precio €</th><th>× medida</th><th class="n">Incluido</th><th>Por defecto</th><th>Activa</th></tr>
+  ${os.map(o => `<tr><td>${esc(o.grupo)}<br><small style="color:var(--mut)">${esc(o.eleccion)}</small></td><td>${o.color ? `<span class="sw" style="background:${esc(o.color)}"></span>` : ''}${o.codigo ? esc(o.codigo) + ' · ' : ''}${esc(o.nombre)}${o.articulo ? `<br><small style="color:var(--mut)">línea ${esc(o.articulo)}</small>` : ''}</td><td><small>${esc(o.modelos || 'todos')}</small></td>
+   <td class="n">${inp(o, 'precio')}</td><td><small>${esc(o.parametro || '—')}</small></td><td class="n">${o.parametro ? inp(o, 'incluido', 'number', 70) : ''}</td><td>${o.eleccion === 'Una' ? chk(o, 'defecto') : ''}</td><td>${chk(o, 'activo')}</td></tr>`).join('')}</table>`;
+}
+function formOpcion() {
+  const grupos = [...new Set((D.opciones || []).map(o => o.grupo))];
+  abrirCajon('Nueva opción del configurador', `
+   <div class="dos"><label>Familia<select name="familia"><option value="">Todas</option>${CFG.familiasProducto.map(f => `<option ${f === st.famOpc ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label><label>Modelos <small>códigos separados por comas; vacío = todos</small><input name="modelos"></label></div>
+   <div class="dos"><label>Grupo<input name="grupo" required list="tv-gopc"><datalist id="tv-gopc">${grupos.map(g => `<option>${esc(g)}</option>`).join('')}</datalist></label><label>Elección<select name="eleccion"><option>Una</option><option>Varias</option><option>Automática</option></select></label></div>
+   <div class="dos"><label>Nombre<input name="nombre" required></label><label>Código<input name="codigo"></label></div>
+   <div class="dos"><label>Precio € sin IVA<input name="precio" type="number" step="10" value="0"></label><label>Color de muestra<input name="color" type="color" value="#cccccc"></label></div>
+   <div class="dos"><label>Se multiplica por<select name="parametro"><option value="">—</option>${Object.keys(PASO_PARAM).map(k => `<option>${k}</option>`).join('')}</select></label><label>Incluido / valor inicial<input name="incluido" type="number" step="0.5" value="0"></label></div>
+   <label class="chk"><input type="checkbox" name="sincolor" checked> Sin muestra de color</label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear</button>`,
+  async f => { const d = Object.fromEntries(new FormData(f));
+    await crear({ doctype: 'TV Opcion', familia: d.familia || null, modelos: d.modelos || null, grupo: d.grupo, eleccion: d.eleccion, nombre: d.nombre, codigo: d.codigo || null, precio: +d.precio || 0, color: f.sincolor.checked ? null : d.color, parametro: d.parametro || null, incluido: +d.incluido || 0, activo: 1, orden: (D.opciones || []).length + 1 });
+    st.famOpc = d.familia || ''; await recargar(); toast('Opción creada'); });
 }
 // ---------------------------------------------------------------- FIRMA DE OFERTAS
 const TIPOS_DOC = ['Contrato', 'Plano', 'Ficha técnica', 'Memoria técnica', 'Certificado', 'Otro'];
@@ -1862,7 +2029,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
   m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
@@ -1876,7 +2043,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -1899,6 +2066,13 @@ function eventos() {
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
+    else if (ds.cfgfam) { st.cfg = { ...(st.cfg || {}), familia: ds.cfgfam }; pintar(); }
+    else if (ds.cfgitem) { const c = st.cfg || {}; st.cfg = iniciarCfg(ds.cfgitem, { visita: c.visita, cliente: c.cliente, oferta: c.oferta, dto: c.dto }); pintar(); }
+    else if (ds.cfgop) { const c = st.cfg, g = ds.g, cur = c.sel[g] || []; c.sel[g] = ds.el === 'Una' ? [ds.cfgop] : cur.includes(ds.cfgop) ? cur.filter(x => x !== ds.cfgop) : [...cur, ds.cfgop]; pintar(); }
+    else if (ds.configurar) abrirConfigurador(ds.configurar);
+    else if (ds.reconf) reconfigurar(ds.reconf);
+    else if (ds.act === 'cfg-crear') accion(guardarCfg);
+    else if (ds.act === 'nueva-opcion') formOpcion();
     else if (ds.ffac) { st.filtroFac = ds.ffac; pintar(); }
     else if (t.hasAttribute('data-vercerrados')) { st.verCerrados = !st.verCerrados; pintar(); }
     else if (ds.fof) { st.filtroOf = ds.fof; st.oferta = null; pintar(); }
@@ -1956,6 +2130,10 @@ function eventos() {
     if (false) {}
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
     if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
+      accion(async () => { await fijar('TV Opcion', o.name, { [k]: val }); o[k] = val; toast('Guardado en ERPNext'); }); return; }
+    if (e.target.matches('[data-cfgval]')) { pintar(); return; }
     if (e.target.matches('[data-buscacli]')) { st.buscaCli = e.target.value; pintar(); return; }
     if (e.target.matches('[data-origencli]')) { st.origenCli = e.target.value; pintar(); return; }
     if (e.target.matches('[data-origenvis]')) { st.origenVis = e.target.value; st.visita = null; pintar(); return; }
@@ -1966,7 +2144,14 @@ function eventos() {
     if (!t || +t[k] === v) return;
     accion(async () => { await fijar('Task', t.name, { [k]: v }); t[k] = v; const pr = D.proyectos.find(p => p.name === t.project)?.tareas.find(x => x.name === t.name); if (pr) pr[k] = v; pintar(); toast('Guardado en ERPNext'); });
   });
-  root.addEventListener('input', e => { if (e.target.matches('[data-buscar]')) { st.buscar = e.target.value; const pos = e.target.selectionStart; pintar(); const i = $('[data-buscar]'); i.focus(); i.setSelectionRange(pos, pos); } });
+  root.addEventListener('input', e => {
+    const cfgIn = e.target.closest('[data-cfgval],[data-cfgimp],[data-cfgdto],[data-cfgcli]');
+    if (cfgIn && st.cfg) { const ds = cfgIn.dataset, v = cfgIn.value;
+      if (ds.cfgval) { st.cfg.val[ds.cfgval] = +v; const lb = document.querySelector(`[data-cfgvalv="${CSS.escape(ds.cfgval)}"]`); if (lb) lb.textContent = fmtN(+v) + ' ' + (UNIDAD_PARAM[ds.cfgval] || ''); }
+      else if (ds.cfgimp) st.cfg.imp[ds.cfgimp] = +v; else if (ds.cfgdto !== undefined) st.cfg.dto = +v; else st.cfg.cliente = v;
+      if (!ds.cfgcli && !('cfgdto' in ds)) { const r = $('#cfg-res'); if (r) r.innerHTML = resumenCfg(); }
+      else if ('cfgdto' in ds) { const r = $('#cfg-res'); if (r) { r.innerHTML = resumenCfg(); const i = r.querySelector('[data-cfgdto]'); i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch {} } }
+      return; } if (e.target.matches('[data-buscar]')) { st.buscar = e.target.value; const pos = e.target.selectionStart; pintar(); const i = $('[data-buscar]'); i.focus(); i.setSelectionRange(pos, pos); } });
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
 }
 
@@ -2064,7 +2249,7 @@ function responder(entrada) {
   const ex = (/^(abre|abrir|ver|busca|buscar|expediente( de)?)\s+/.test(t)) && expedientes().find(e => { const n = norm(e.nombre); const q = t.replace(/^(abre|abrir|ver|busca|buscar)\s+(el\s+)?(expediente\s+)?(de\s+)?/, '').trim(); return q.length > 2 && n.includes(q); });
   if (ex) { ir('expediente', { exp: ex.v.name }); return botMsg(`${ex.nombre}: ${ex.etapa}.${ex.sig ? ' Siguiente paso: ' + ex.sig[0] + '.' : ''}${ex.alerta ? ' ⚠ ' + ex.alerta : ''}`); }
   if (/(que|qué) (hay que|tengo que|toca) hacer|tareas|pendientes de hoy/.test(t)) { ir('panel'); const T = tareasHoy().slice(0, 6); return botMsg(T.length ? T.map(({ e }) => `• ${e.nombre}: ${e.alerta || e.sig[0]}`).join('\n') : 'Nada pendiente.'); }
-  const NAV = [['facturacion', /(factur|cobro|vencid)/], ['captacion', /(cac|captaci|campa)/], ['clientes', /(cliente|expediente|kanban)/], ['visitas', /visita/], ['control', /(previsto|presupuesto vs|desviaci|horas reales|budget)/], ['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
+  const NAV = [['configurador', /(configura|presupuesto en la visita)/], ['facturacion', /(factur|cobro|vencid)/], ['captacion', /(cac|captaci|campa)/], ['clientes', /(cliente|expediente|kanban)/], ['visitas', /visita/], ['control', /(previsto|presupuesto vs|desviaci|horas reales|budget)/], ['ayuda', /(ayuda general|manual|como esta organizad)/], ['home', /(home|escaparate|tienda|compradores)/], ['solicitudes', /(solicitud|peticion|visita)/], ['panel', /(panel|inicio|kpi|dashboard)/], ['catalogo', /(catalogo|producto|articulo)/], ['leads', /(lead|oportunidad|embudo|crm|pipeline)/], ['ofertas', /(oferta|presupuesto)/], ['gantt', /(gantt|produccion|proyecto|planificacion|fabrica)/], ['entregas', /(entrega|calendario|reparto)/], ['montaje', /(montaje|instalacion|tecnico)/]];
   if (/erpnext|escritorio/.test(t)) { window.open('/desk', '_blank'); return botMsg('Abro ERPNext en otra pestaña.'); }
   const n = NAV.find(([, re]) => re.test(t));
   if (n) { ir(n[0]); return botMsg('Vamos a ' + VISTAS.find(v => v[0] === n[0])[1] + '.'); }
