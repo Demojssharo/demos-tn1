@@ -137,18 +137,19 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
     seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'outstanding_amount', 'docstatus', 'factura_pdf', 'posting_date'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Purchase Invoice Item', ['parent', 'purchase_order'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Invoice'),
-    seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500)]);
+    seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500),
+    seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt')]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
   D.pagos = pagos; D.movimientos = movs;
-  D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); }));
+  D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; }));
   D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
   D.cargado = true;
 }
@@ -1157,7 +1158,7 @@ function formRevisarOferta(name) {
 // ---------------------------------------------------------------- COBROS, FACTURAS, COMPRAS Y BANCO
 // Cobro: transferencia con justificante PDF (entrada de pago en borrador) → validar (casado con el extracto) → factura del hito
 // en borrador; el anticipo lanza la producción. Compras: factura del proveedor con PDF → validar → pago con justificante → validar.
-const tagEstado = t => `<span class="tag ${/^(Cobrado|Pagado|Pagada|Casado)/.test(t) ? 'ok' : /Vencid|Sin casar/.test(t) ? 'red' : /validar|Borrador/.test(t) ? 'mut' : ''}">${esc(t)}</span>`;
+const tagEstado = t => `<span class="tag ${/^(Cobrado|Pagado|Pagada|Casado)/.test(t) ? 'ok' : /Vencid|Sin casar/.test(t) ? 'red' : /validar|Borrador|borrador/.test(t) ? 'mut' : ''}">${esc(t)}</span>`;
 const verPdf = url => url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener">PDF</a>` : '';
 function filaHito(p) {
   const acc = p.estado === 'Por validar' ? `${verPdf(p.pe.justificante)}<button class="pri" data-validarcobro="${esc(p.pe.name)}">Validar cobro</button>`
@@ -1232,7 +1233,7 @@ function bloqueCompras(pr) {
 }
 function estadoCompra(po) {
   const fa = (po.facturas || [])[0];
-  if (!fa) return po.docstatus === 0 ? 'Pedido en borrador' : 'Pedido confirmado';
+  if (!fa) return po.docstatus === 0 ? 'Pedido en borrador' : (po.recepciones || []).length ? 'Hecho · factura pendiente de recibir' : 'Pedido confirmado';
   if (fa.docstatus === 0) return 'Factura por validar';
   const pg = fa.pagos.find(x => x.docstatus === 0); if (pg) return 'Pago por validar';
   return fa.outstanding_amount > 0.5 ? 'Factura pendiente de pago' : 'Pagado';
@@ -1240,7 +1241,8 @@ function estadoCompra(po) {
 function filaCompra(po, conProyecto) {
   const fa = (po.facturas || [])[0], e = estadoCompra(po), pg = fa && fa.pagos.find(x => x.docstatus === 0), pgOk = fa && fa.pagos.find(x => x.docstatus === 1);
   const acc = e === 'Pedido en borrador' ? `<button data-confirmarpo="${esc(po.name)}">Confirmar pedido</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
-    : e === 'Pedido confirmado' ? `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
+    : e === 'Pedido confirmado' ? `<button data-recibir="${esc(po.name)}" title="Contabiliza el gasto (grupo 6) contra facturas pendientes de recibir">Recibido / trabajo hecho</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
+    : e === 'Hecho · factura pendiente de recibir' ? `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
     : e === 'Factura por validar' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-validarfacprov="${esc(fa.name)}">Validar factura</button>`
     : e === 'Factura pendiente de pago' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-pagoprov="${esc(fa.name)}">Registrar pago</button>`
     : e === 'Pago por validar' ? `${verPdf(pg.justificante)}<button class="pri" data-validarpago="${esc(pg.name)}">Validar pago</button>`
@@ -1259,7 +1261,9 @@ function formFacturaProv(poName) {
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar factura</button>`,
   async f => {
     if (po.docstatus === 0) await validar(await leer('Purchase Order', po.name));
-    const pi = await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_invoice', { source_name: po.name });
+    const rec = await lista('Purchase Receipt Item', ['parent'], [['purchase_order', '=', po.name], ['docstatus', '=', 1]], 'creation asc', 1, 'Purchase Receipt');
+    const pi = rec.length ? await call('erpnext.stock.doctype.purchase_receipt.purchase_receipt.make_purchase_invoice', { source_name: rec[0].parent })
+      : await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_invoice', { source_name: po.name });
     const tax = await leer('Purchase Taxes and Charges Template', CFG.impuestos).catch(() => null);
     Object.assign(pi, { bill_no: f.bill_no.value.trim(), bill_date: f.bill_date.value, posting_date: hoy, set_posting_time: 1 });
     if (tax && !(pi.taxes || []).length) { pi.taxes_and_charges = tax.name; pi.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, category: t.category || 'Total', add_deduct_tax: t.add_deduct_tax || 'Add' })); }
@@ -1267,6 +1271,24 @@ function formFacturaProv(poName) {
     const url = await subirArchivo(f.pdf.files[0], 'Purchase Invoice', g.name, 'factura_pdf', true);
     await fijar('Purchase Invoice', g.name, { factura_pdf: url });
     await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA. Revísala y valídala`);
+  });
+}
+function formRecibir(poName) {
+  const po = buscarPO(poName);
+  abrirCajon(`Recibido · ${sinDemo(po.supplier)}`, `
+   <p class="lead" style="margin:0">Pedido ${esc(po.name)} · ${eur(po.net_total || po.grand_total)} sin IVA</p>
+   <label>Fecha en que se recibió el material o se terminó el trabajo<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label>
+   <label>Nota <small>opcional: albarán, parte de trabajo…</small><input name="nota"></label>
+   <label>Albarán o parte firmado (PDF o foto) <small>opcional</small><input name="pdf" type="file" accept="application/pdf,image/*"></label>
+   <p class="lead" style="margin:0;font-size:12px">Se contabiliza el gasto de la obra (grupo 6) contra «Proveedores, facturas pendientes de recibir» (4009). Cuando registres la factura del proveedor, ese apunte se cancela y la deuda pasa a Proveedores (400).</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Confirmar recepción</button>`,
+  async f => {
+    if (po.docstatus === 0) await validar(await leer('Purchase Order', po.name));
+    const pr = await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_receipt', { source_name: po.name });
+    Object.assign(pr, { posting_date: f.fecha.value, set_posting_time: 1, remarks: f.nota.value || null });
+    const g = await validar(await crear(pr));
+    if (f.pdf.files[0]) await subirArchivo(f.pdf.files[0], 'Purchase Receipt', g.name, null, true).catch(() => 0);
+    await recargar(); toast(`Recepción ${g.name}: gasto contabilizado contra facturas pendientes de recibir`);
   });
 }
 function formPagoProv(piName) {
@@ -1300,7 +1322,7 @@ function vCompras() {
   const pos = D.proyectos.flatMap(p => p.compras), F = st.filtroCompras || 'pendientes';
   const xs = pos.filter(po => { const e = estadoCompra(po); return F === 'todas' || (F === 'pagadas' ? e === 'Pagado' : F === 'validar' ? /por validar/.test(e) : e !== 'Pagado'); });
   const pend = D.facturasProv.filter(f => f.docstatus === 1).reduce((s, f) => s + f.outstanding_amount, 0);
-  return `<h1>Compras y pagos</h1><p class="lead">Pedidos a proveedores de cada obra (ON LEVEL, albañil, pintor, montaje). Su factura se registra con el PDF y el pago con el justificante; administración valida cada paso y ERPNext contabiliza (compras e IVA soportado ↔ proveedores ↔ banco).</p>
+  return `<h1>Compras y pagos</h1><p class="lead">Pedidos a proveedores de cada obra (ON LEVEL, albañil, pintor, montaje). Se confirman al cobrar el anticipo. Al recibir el material o terminar el trabajo se contabiliza el gasto de la obra (grupo 6) contra facturas pendientes de recibir (4009); la factura del proveedor se registra con su PDF y pasa la deuda a Proveedores (400), y el pago con su justificante la salda contra el banco.</p>
   <div class="kpis"><div class="kpi"><small>Pendiente de pagar</small><b>${eur(pend)}</b><span>facturas validadas</span></div><div class="kpi"><small>Por validar</small><b>${pos.filter(po => /por validar/.test(estadoCompra(po))).length}</b><span>facturas o pagos</span></div>
    <div class="kpi"><small>Pedidos sin factura</small><b>${pos.filter(po => /^Pedido/.test(estadoCompra(po))).length}</b><span>${eur(pos.filter(po => /^Pedido/.test(estadoCompra(po))).reduce((s, po) => s + (po.grand_total || 0), 0))}</span></div><div class="kpi"><small>Pagado</small><b>${eur(D.pagos.filter(p => p.docstatus === 1).reduce((s, p) => s + p.paid_amount, 0))}</b><span>${D.pagos.filter(p => p.docstatus === 1).length} pago(s)</span></div></div>
   <div class="bar">${[['pendientes', 'Pendientes'], ['validar', 'Por validar'], ['pagadas', 'Pagadas'], ['todas', 'Todas']].map(([k, t]) => `<button data-fcompras="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -2283,7 +2305,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2307,6 +2329,7 @@ function eventos() {
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
+    else if (ds.recibir) formRecibir(ds.recibir);
     else if (ds.cobro) formCobro(ds.cobro);
     else if (ds.validarcobro) formValidarCobro(ds.validarcobro);
     else if (ds.facturar) accion(async () => { const [son, pl] = ds.facturar.split('|'), so = D.pedidos.find(x => x.name === son), p = plazosCobro(so).find(x => x.name === pl); const fa = await facturarHito(so, p); await recargar(); toast(`Factura ${fa.name} del hito en borrador`); });
