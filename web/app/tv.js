@@ -1696,7 +1696,8 @@ const imgHome = h => h.imagen ? `<img src="${esc(h.imagen)}" alt="${esc(h.item_n
 const ESTADO_SOL = { 'Nueva': ['Recibida', ''], 'En curso': ['En curso', ''], 'Convertida': ['Atendida', 'ok'], 'Descartada': ['Cerrada', 'mut'] };
 function vHome() {
   const hs = (D.home || []).filter(h => h.publicado);
-  const fams = [...new Set(hs.map(h => h.familia))];
+  const ordenF = f => { const i = CFG.familiasProducto.indexOf(f); return i < 0 ? 99 : i; };
+  const fams = [...new Set(hs.map(h => h.familia))].sort((a, b) => ordenF(a) - ordenF(b));
   const mias = USUARIO.empleado ? [] : D.solicitudes;
   return `${USUARIO.empleado ? `<div class="aviso">Vista previa de la home de compradores: <b>${location.origin}/home</b>. Solo muestra los productos marcados «Mostrar en la home» en el Catálogo (${hs.length}). Los compradores no ven nada más.</div>` : ''}
   <section class="hero"><h1>Ascensores, plataformas y salvaescaleras</h1><p class="lead">Elige un producto y pide una visita técnica, una oferta a medida o cómpralo directamente, sin registrarte. Instalación en Barcelona y el Vallès.</p>
