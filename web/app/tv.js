@@ -105,17 +105,17 @@ async function cargar() {
   const E = CFG.empresa;
   const [fams, items, precios, clientes, ofertas, pedidos, cobros, facturas, leads, opps, proyectos, compras, tecnicosCampo] = await Promise.all([
     seguro('Item Group', ['name'], [['parent_item_group', '=', CFG.grupoCatalogo]], 'lft asc', 50),
-    seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'url_ficha', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
+    seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'url_ficha', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home', 'requiere_mantenedora', 'dias_montaje_f1', 'dias_montaje_f2'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
     seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
-    seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
+    seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign', 'owner'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'tv_hito', 'movimiento_banco', 'payment_type', 'mode_of_payment'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito', 'project', 'status', 'due_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
-    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date'], [['company', '=', E]], 'expected_start_date asc', 200),
-    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date', 'fases_montaje', 'sin_montaje', 'motivo_sin_montaje', 'reserva', 'mantenedora', 'entrega_mantenedora', 'montador_entrega', 'nota_montaje'], [['company', '=', E]], 'expected_start_date asc', 200),
+    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica', 'fecha_prevista', 'fecha_prevista_original', 'disponible_fecha', 'disponible_por', 'transaction_date'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
   const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
@@ -124,6 +124,8 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
+  [D.montadores, D.mantenedoras, D.ajustes] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({}))]);
+  D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
@@ -273,6 +275,8 @@ const VISTAS = [
   ['ofertas', 'Ofertas', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8'],
   ['gantt', 'Gantt de compañía', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18'],
   ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
+  ['montajes', 'Tablero de montajes', ''],
+  ['catalogos', 'Montadores y parámetros', ''],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
   ['control', 'Previsto vs real', 'M4 19V9M10 19V5M16 19v-8M22 19H2'],
   ['usuarios', 'Usuarios', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8'],
@@ -283,18 +287,18 @@ const VISTAS = [
 const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
   ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
-  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
+  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'comprobaciones', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'catalogos', 'comprobaciones', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
-  comercial: { nombre: 'Comercial', vistas: ['panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
-  tecnico: { nombre: 'Técnico / obra', vistas: ['montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
-  proyectos: { nombre: 'Jefe de proyectos', vistas: ['panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
+  administracion: { nombre: 'Administración', vistas: ['montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
+  comercial: { nombre: 'Comercial', vistas: ['montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
+  tecnico: { nombre: 'Técnico / obra', vistas: ['montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['montajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
   consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
 };
 function perfilesDe(roles) {
@@ -309,7 +313,8 @@ function perfilesDe(roles) {
 }
 const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v));
 const puede = c => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].capac.includes(c));
-const vistaInicial = () => ['panel', 'montaje', 'gantt'].find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
+// Comerciales y técnicos entran al tablero de montajes; dirección y administración, al panel.
+const vistaInicial = () => ((USUARIO.perfiles || []).some(p => ['direccion', 'administracion'].includes(p)) ? ['panel'] : ['montajes', 'panel', 'montaje', 'gantt']).find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
 const grupoDe = v => (GRUPOS.find(g => g[3].includes(v) || (g[4] || []).includes(v)) || GRUPOS[0]);
 const USUARIO = { id: '', nombre: '', empleado: false };
 const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
@@ -348,6 +353,14 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv button:disabled{opacity:.4;cursor:default}
 #tv button.lnk{border:0;padding:0;background:none;text-decoration:underline;font-weight:500}
 #tv .kpis{display:grid;grid-template-columns:repeat(4,1fr);border-top:4px solid var(--ink)}
+#tv .mtj-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:8px}
+#tv .mtj-col{background:#f6f6f4;border-radius:10px;padding:10px;min-height:120px}
+#tv .mtj-col h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between}
+#tv .mtj{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--rule);border-radius:8px;padding:9px 10px;margin:0 0 8px;cursor:pointer;font:inherit;max-width:280px}
+#tv .mtj-col .mtj{max-width:none}
+#tv .mtj b{display:block;font-size:13px}#tv .mtj small{display:block;color:var(--mut);font-size:12px}#tv .mtj span{display:block;font-size:12.5px;margin-top:3px}
+#tv .mtj em{display:block;font-style:normal;color:var(--red);font-size:12px;border-top:1px solid #f1c7c7;margin-top:6px;padding-top:5px}
+@media (max-width:900px){#tv .mtj-cols{grid-template-columns:1fr 1fr}}
 #tv .kpi{padding:16px 18px 18px 0;border-right:1px solid var(--rule)}
 #tv .kpi+.kpi{padding-left:18px}
 #tv .kpi:last-child{border-right:0}
@@ -1357,7 +1370,9 @@ async function trasCobro(so, p, primero) {
   let msg = '';
     if (primero && !D.proyectos.some(x => x.sales_order === so.name && x.compras.some(po => po.docstatus === 1))) {
       const plan = await crearPlan(await leer('Sales Order', so.name)); await recargar(); await completarPresupuestos().catch(() => 0);
-      const r = await confirmarCompras(plan.compras);
+      const prR = (await lista('Project', ['name', 'reserva'], [['name', '=', plan.proyecto]], null, 1))[0];
+      const r = prR?.reserva ? { ok: 0, mal: [], reserva: true } : await confirmarCompras(plan.compras);
+      if (r.reserva) msg += ' · reserva: los pedidos al proveedor quedan en borrador hasta «Pedir al proveedor»';
       msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.fabrica ? ` · ON LEVEL: pedido ${r.fabrica.so}${r.fabrica.wo ? ' y orden de fabricación ' + r.fabrica.wo : ''}` : ''}${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
     }
     if (primero) { const pr = (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]; if (pr) { const f1 = (await lista('Task', ['name', 'subject', 'status'], [['project', '=', pr.name]], 'exp_start_date asc', 100)).find(t => /anticipo/i.test(t.subject) && t.status !== 'Completed'); if (f1) await fijar('Task', f1.name, { status: 'Completed', progress: 100, act_end_date: hoy }).catch(() => 0); } }
@@ -2986,6 +3001,7 @@ function hitosCobro(p) {
   const ent = ts.filter(t => t.type === 'Entrega').sort((a, b) => a.exp_start_date.localeCompare(b.exp_start_date))[0];
   const rev = ts.filter(t => t.type === 'Montaje' && /revisi|puesta en marcha|inspecci/i.test(t.subject)).sort((a, b) => (b.exp_end_date || '').localeCompare(a.exp_end_date || ''))[0];
   const f = t => t && (t.exp_end_date || t.exp_start_date).slice(0, 10);
+  const x = estadoMontaje(p); if (x.ini) return { entrega: x.ini, revision: x.fin ? sigLaborable(x.fin) : f(rev) };
   return { entrega: f(ent), revision: f(rev) };
 }
 function cambiosCobro(p) {
@@ -3057,6 +3073,185 @@ function vEntregas() {
   <div class="bar"><button data-mes="-1" aria-label="Mes anterior">←</button><b style="min-width:10em;text-align:center;text-transform:capitalize">${first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</b><button data-mes="1" aria-label="Mes siguiente">→</button></div>
   <div class="cal">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="h">${d}</div>`).join('')}${cells.map(d => { const ds = iso(d), ev = E.filter(e => e.fecha === ds); return `<div class="${d.getMonth() !== m - 1 ? 'out' : ''} ${ds === hoy ? 'hoy' : ''}">${d.getDate()}${ev.map(e => `<button class="ev ${e.estado === 'Completed' ? 'done' : ''}" data-tarea="${esc(e.id)}" title="${esc(e.producto)} · ${esc(e.transporte)}">${esc(sinDemo(e.cliente))}</button>`).join('')}</div>`; }).join('')}</div>
   <h2>Todas las entregas</h2>${E.length ? `<div class="scroll"><table><tr><th>Prevista</th><th>Real</th><th>Cliente</th><th>Producto</th><th>Transporte</th><th>Estado</th><th></th></tr>${E.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td style="white-space:nowrap">${e.real ? `${fmt(e.real, { day: 'numeric', month: 'short' })}${e.desvio ? `<br><small style="color:${e.desvio > 0 ? 'var(--red)' : 'var(--ok)'}">${e.desvio > 0 ? '+' : ''}${e.desvio} d</small>` : '<br><small>en fecha</small>'}` : e.fecha < hoy ? '<small style="color:var(--red)">pendiente, ya debería</small>' : '—'}</td><td>${esc(sinDemo(e.cliente))}</td><td>${esc(e.producto)}</td><td>${esc(e.transporte)}</td><td>${estadoTxt(e.estado)}</td><td>${e.estado !== 'Completed' ? `<button data-hecha="${esc(e.id)}">Entregada</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay entregas planificadas.</p>'}`;
+}
+
+// ---------------------------------------------------------------- TABLERO DE MONTAJES (particulares)
+// Mandan las fechas: la columna de cada pedido se calcula con las fechas del proveedor y del montaje; nadie la mueve a mano.
+const PARAM = () => ({ aviso: +(D.ajustes?.aviso_proveedor_dias ?? 7), parado: +(D.ajustes?.parado_dias ?? 30), reclamar: +(D.ajustes?.reclamar_40_dias ?? 2), margen: +(D.ajustes?.margen_puntos ?? 2), mantenedora: D.ajustes?.mantenedora_defecto || 'ASPRAT' });
+const laborable = d => { const x = pd(d), w = x.getDay(); return w !== 0 && w !== 6 && !(D.festivos || new Set()).has(d); };
+const finLaborable = (ini, n) => { let d = ini, k = laborable(d) ? 1 : 0; while (k < Math.max(1, n)) { d = masDias(d, 1); if (laborable(d)) k++; } return d; };
+const sigLaborable = d => { let x = masDias(d, 1); while (!laborable(x)) x = masDias(x, 1); return x; };
+const f10 = x => (x || '').slice(0, 10);
+const FASE1 = /^Montaje · (fase 1|de una vez)/i, FASE2 = /^Montaje · fase 2/i;
+function fasesDe(pr) {
+  const ts = pr.tareas || [];
+  const f1 = ts.find(t => FASE1.test(t.subject)) || ts.find(t => t.type === 'Montaje' && /montaje (mec|del|e inst)/i.test(t.subject));
+  const f2 = ts.find(t => FASE2.test(t.subject));
+  return { f1, f2 };
+}
+const esServicio = c => /^TV-(SRV|OPC|ADIC)/.test(c || '');
+const equipoPO = pr => (pr.compras || []).find(po => po.docstatus < 2 && (po.lineas || []).some(l => !esServicio(l.item_code)));
+const fechaProv = po => po && f10(po.fecha_prevista || po.schedule_date);
+const modeloDe = pr => { const so = D.pedidos.find(s => s.name === pr.sales_order); const l = (so?.lineas || []).find(x => !esServicio(x.item_code)); return l && D.productos.find(p => p.item_code === l.item_code); };
+const pideMantenedora = pr => !!modeloDe(pr)?.requiere_mantenedora;
+const poblacionDe = pr => { const e = expedientes().find(x => x.so?.name === pr.sales_order); return e?.v?.poblacion || ''; };
+const comercialDe = pr => (D.pedidos.find(s => s.name === pr.sales_order) || {}).owner || '';
+function ocupaciones(excepto) {
+  return D.proyectos.filter(p => p.name !== excepto && !p.sin_montaje && p.status !== 'Cancelled').flatMap(p => { const { f1, f2 } = fasesDe(p); return [f1, f2].filter(t => t && t.tecnico && t.exp_start_date && t.exp_end_date).map(t => ({ p, t, quien: t.tecnico, ini: f10(t.exp_start_date), fin: f10(t.exp_end_date) })); });
+}
+const choques = (quien, ini, fin, excepto) => !quien || !ini ? [] : ocupaciones(excepto).filter(o => o.quien === quien && o.ini <= (fin || ini) && o.fin >= ini);
+// % facturado del pedido (base): suma de las bases de sus facturas confirmadas ÷ base del pedido. Un hito se da por facturado al llegar a 50 / 90 / 100 % con el margen de los parámetros.
+function facturadoPct(so) { const fs = (D.facturas || []).filter(f => f.docstatus === 1 && (f.pedido === so.name || so.plazos.some(p => p.name === f.tv_hito))); return so.net_total ? fs.reduce((t, f) => t + (f.net_total || 0), 0) / so.net_total * 100 : 0; }
+function estadoMontaje(pr) {
+  const P = PARAM(), so = D.pedidos.find(s => s.name === pr.sales_order), { f1, f2 } = fasesDe(pr), dos = pr.fases_montaje === 'En 2 fases';
+  const po = equipoPO(pr), fp = fechaProv(po), disp = f10(po?.disponible_fecha) || ((po?.recepciones || []).length ? fp || hoy : ''), rojos = [], tv = pideMantenedora(pr);
+  const r = { pr, so, f1, f2, dos, po, fp, disp, tv, rojos, col: 'proveedor' };
+  if (pr.sin_montaje) return { ...r, col: 'sin' };
+  if (['Completed', 'Cancelled'].includes(pr.status)) return { ...r, col: 'fuera' };
+  const prog = !!(f1 && f1.tecnico && f1.exp_start_date);
+  if (prog) {
+    const ini = f10(f1.exp_start_date), fin = f10(dos ? (f2?.exp_end_date || f1.exp_end_date) : f1.exp_end_date) || ini;
+    Object.assign(r, { ini, fin });
+    if (!f1.exp_end_date) rojos.push('Falta el día de fin');
+    if (dos && !(f2 && f2.exp_start_date)) rojos.push('Falta fecha de la fase 2'); else if (dos && !f2.tecnico) rojos.push('Falta el montador de la fase 2');
+    if (tv && !pr.entrega_mantenedora) rojos.push(`Falta día de entrega a ${pr.mantenedora || P.mantenedora}`);
+    [f1, dos && f2].filter(t => t && t.tecnico && t.exp_start_date).forEach(t => choques(t.tecnico, f10(t.exp_start_date), f10(t.exp_end_date), pr.name).slice(0, 1).forEach(c => rojos.push(`${t.tecnico} ocupado ${fmt(c.ini)}–${fmt(c.fin)} en ${sinDemo(c.p.customer || c.p.name)}`)));
+    if (hoy < ini) r.col = 'programado';
+    else if (hoy <= fin) r.col = 'montando';
+    else if (tv && !(pr.entrega_mantenedora && f10(pr.entrega_mantenedora) <= hoy)) r.col = 'acabado';
+    else r.col = 'fuera';
+    return r;
+  }
+  if (pr.reserva) return { ...r, col: 'proveedor', reserva: true };
+  if (po && po.docstatus === 1 && !fp) r.sinFecha = true;
+  if (disp || (fp && dias(hoy, fp) <= P.aviso)) {
+    r.col = 'programar';
+    if (disp && diasDesde(disp) >= P.parado) rojos.push(`Parado ${diasDesde(disp)} días · mirar de facturar el 40 %`);
+    if (!disp && fp && fp < hoy) rojos.push(`Proveedor retrasado ${diasDesde(fp)} días`);
+  }
+  return r;
+}
+const montajesActivos = () => D.proyectos.filter(p => p.sales_order).map(estadoMontaje);
+function avisosMontaje(xs) {
+  const P = PARAM(), out = [], add = (tipo, quien, txt, pr, nivel = 2) => out.push({ tipo, quien, txt, pr, nivel });
+  xs.forEach(x => { const n = sinDemo(x.pr.customer || x.pr.name), so = x.so;
+    if (x.col === 'programar') add('Programar el montaje', 'Comercial', `${n}: equipo ${x.disp ? 'disponible desde ' + fmt(x.disp) : 'del proveedor el ' + fmt(x.fp)} y sin fecha de montaje`, x.pr);
+    if (!x.ini && x.fp && x.fp < hoy && !x.disp) add('Proveedor retrasado', 'Compras', `${n}: el proveedor tenía que tenerlo el ${fmt(x.fp)} (${diasDesde(x.fp)} días)`, x.pr, 3);
+    if (x.sinFecha) add('Sin fecha del proveedor', 'Compras', `${n}: pedido ${x.po.name} sin fecha prevista de entrega`, x.pr);
+    if (x.col === 'programar' && x.disp && diasDesde(x.disp) >= P.parado) add('Equipo parado', 'Administración', `${n}: disponible hace ${diasDesde(x.disp)} días sin fecha de montaje · mirar de facturar el 40 %`, x.pr, 3);
+    if (['programado', 'montando'].includes(x.col) && x.rojos.some(t => /^Falta (el día|fecha de la fase|el montador)/.test(t))) add('Programación incompleta', 'Comercial', `${n}: ${x.rojos.filter(t => /^Falta (el día|fecha de la fase|el montador)/.test(t)).join(', ').toLowerCase()}`, x.pr);
+    if (x.ini && x.tv && !x.pr.entrega_mantenedora) add('Falta la entrega a la mantenedora', 'Comercial', `${n}: modelo con mantenedora sin día de entrega`, x.pr);
+    x.rojos.filter(t => / ocupado /.test(t)).forEach(t => add('Montador ocupado', 'Comercial', `${n}: ${t}`, x.pr, 3));
+    if (so && x.ini && x.ini <= hoy && facturadoPct(so) < 90 - P.margen) { const d = diasDesde(x.ini); add('Facturar el 40 %', 'Administración', `${n}: el montaje empezó el ${fmt(x.ini)}${d >= P.reclamar ? ` · hace ${d} días: reclamarla` : ''}`, x.pr, d >= P.reclamar ? 3 : 2); }
+    if (so && x.fin && x.fin < hoy && facturadoPct(so) < 100 - P.margen) add('Facturar el 10 %', 'Administración', `${n}: el montaje acabó el ${fmt(x.fin)}`, x.pr, 3);
+    if (so) { const venc = (D.facturas || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.pedido === so.name || so.plazos.some(p => p.name === f.tv_hito)) && f.due_date && f.due_date < hoy); if (venc.length) add('Cobro vencido', 'Administración', `${n}: ${eur(venc.reduce((t, f) => t + f.outstanding_amount, 0))} vencidos`, x.pr, 3); }
+    if (x.col === 'acabado') add('Acabado sin cerrar', 'Comercial', `${n}: montaje acabado el ${fmt(x.fin)}${x.tv ? ' · falta la entrega a la mantenedora' : ''}`, x.pr);
+  });
+  return out.sort((a, b) => b.nivel - a.nivel);
+}
+const COLS = [['programar', 'Por programar'], ['programado', 'Programado'], ['montando', 'Montando'], ['acabado', 'Acabado']];
+function tarjetaMontaje(x) {
+  const m = modeloDe(x.pr), pob = poblacionDe(x.pr), lin = x.col === 'programar' ? (x.disp ? `Disponible desde ${fmt(x.disp)}` : (x.fp ? `Proveedor: ${fmt(x.fp)} (${dias(hoy, x.fp) >= 0 ? 'en ' + dias(hoy, x.fp) + ' días' : 'hace ' + diasDesde(x.fp) + ' días'})` : 'Proveedor: sin fecha'))
+    : x.col === 'acabado' ? `Acabado ${fmt(x.fin)}` : `${x.f1.tecnico} · ${fmt(x.ini)} → ${fmt(x.f1.exp_end_date)}${x.dos ? ` · F2 ${x.f2?.exp_start_date ? fmt(x.f2.exp_start_date) + ' → ' + fmt(x.f2.exp_end_date) : '—'}` : ''}`;
+  return `<button class="mtj" data-programar="${esc(x.pr.name)}"><b>${esc(x.so?.name || x.pr.name)} · ${esc(sinDemo(x.pr.customer || ''))}</b><small>${esc([pob, m?.item_code, x.dos ? '2 fases' : ''].filter(Boolean).join(' · '))}</small><span>${esc(lin)}</span>${x.rojos.length ? `<em>${x.rojos.map(esc).join('<br>')}</em>` : ''}</button>`;
+}
+function vMontajes() {
+  const todos = montajesActivos(), com = st.mcom || '', xs = todos.filter(x => !com || comercialDe(x.pr) === com);
+  const coms = [...new Set(todos.map(x => comercialDe(x.pr)).filter(Boolean))];
+  const prov = xs.filter(x => x.col === 'proveedor'), av = avisosMontaje(xs), mios = st.mmios ? av.filter(a => (USUARIO.perfiles.includes('comercial') && a.quien === 'Comercial') || (puede('finanzas') && ['Administración', 'Compras'].includes(a.quien))) : av;
+  return `<h1>Montajes</h1><p class="lead">Cada pedido es una tarjeta y su columna la deciden las fechas. Pulsa una tarjeta para programar el montaje o marcar el equipo disponible. La línea roja dice qué falta.</p>
+  <div class="bar"><label>Comercial <select data-mcom><option value="">Todos</option>${coms.map(c => `<option value="${esc(c)}" ${c === com ? 'selected' : ''}>${esc(c.split('@')[0])}</option>`).join('')}</select></label><small style="color:var(--mut);margin-left:auto">Hoy: ${fmt(hoy)}</small></div>
+  <div class="mtj-cols">${COLS.map(([k, t]) => { const cs = xs.filter(x => x.col === k); return `<div class="mtj-col"><h3>${t} <span class="tag">${cs.length}</span></h3>${cs.map(tarjetaMontaje).join('') || '<p class="vacio" style="font-size:12px">—</p>'}</div>`; }).join('')}</div>
+  <p class="lead" style="font-size:13px;margin-top:8px">Con el proveedor: ${prov.filter(x => !x.reserva).length} en curso · ${prov.filter(x => x.reserva).length} reserva(s) · ${prov.filter(x => x.sinFecha).length} sin fecha${xs.some(x => x.col === 'sin') ? ` · sin montaje: ${xs.filter(x => x.col === 'sin').length}` : ''} ${prov.length ? `<button class="lnk" data-mverprov="1">${st.mverprov ? 'ocultar' : 'ver'}</button>` : ''}</p>
+  ${st.mverprov ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${prov.map(x => tarjetaMontaje({ ...x, col: 'programar' })).join('')}</div>` : ''}
+  <h2 style="margin-top:18px">Avisos <span class="tag ${av.some(a => a.nivel === 3) ? 'red' : ''}">${av.length}</span> <label class="chk" style="display:inline-flex;font-size:13px;font-weight:400;margin-left:10px"><input type="checkbox" data-mmios ${st.mmios ? 'checked' : ''}> solo lo mío</label></h2>
+  ${mios.length ? `<table style="font-size:13px"><tr><th>Aviso</th><th>Qué pasa</th><th>Para</th></tr>${mios.slice(0, 40).map(a => `<tr><td>${a.nivel === 3 ? '<span class="tag red">' + esc(a.tipo) + '</span>' : esc(a.tipo)}</td><td><button class="lnk" data-programar="${esc(a.pr.name)}">${esc(a.txt)}</button></td><td><small>${esc(a.quien)}</small></td></tr>`).join('')}</table>` : '<p class="vacio">Nada pendiente.</p>'}`;
+}
+function formProgramar(nombre) {
+  const pr = D.proyectos.find(p => p.name === nombre), x = estadoMontaje(pr), m = modeloDe(pr), P = PARAM(), ms = (D.montadores || []).filter(a => a.activo);
+  const selM = (n, v) => `<select name="${n}"><option value="">Montador…</option>${ms.map(a => `<option ${a.nombre === v ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('')}${v && !ms.some(a => a.nombre === v) ? `<option selected>${esc(v)}</option>` : ''}</select>`;
+  const po = x.po;
+  abrirCajon(`Programar · ${sinDemo(pr.customer || pr.name)}`, `
+   <p class="lead" style="margin:0">${esc(x.so?.name || '')} · ${esc(m?.item_name || '')} · ${esc(poblacionDe(pr))}</p>
+   ${po ? `<fieldset class="bomset"><legend>Equipo · ${esc(sinDemo(po.supplier))} · ${erpDoc('Purchase Order', po.name)}</legend>
+    <div class="dos"><label>Fecha prevista del proveedor${po.fecha_prevista_original && po.fecha_prevista_original !== fechaProv(po) ? ` <small>original ${fmt(po.fecha_prevista_original)}</small>` : ''}<input name="fp" type="date" value="${esc(fechaProv(po) || '')}"></label>
+    <label>Disponible${po.disponible_fecha ? ` <small>marcado por ${esc((po.disponible_por || '').split('@')[0])}</small>` : ''}<input name="disp" type="date" value="${esc(f10(po.disponible_fecha))}"></label></div></fieldset>` : ''}
+   <div class="bar" style="margin:0"><label class="chk"><input type="radio" name="modo" value="De una vez" ${x.dos ? '' : 'checked'}> De una vez</label><label class="chk"><input type="radio" name="modo" value="En 2 fases" ${x.dos ? 'checked' : ''}> En 2 fases</label></div>
+   <fieldset class="bomset"><legend data-f1leg>${x.dos ? 'Fase 1 · mecánica + puertas' : 'Montaje'}</legend><div class="dos">${selM('m1', x.f1?.tecnico)}<span></span></div>
+    <div class="dos"><label>Inicio<input name="i1" type="date" value="${esc(x.f1?.tecnico ? f10(x.f1.exp_start_date) : '')}"></label><label>Fin <small>${m?.dias_montaje_f1 ? 'orientativo ' + m.dias_montaje_f1 + ' días laborables' : ''}</small><input name="e1" type="date" value="${esc(x.f1?.tecnico ? f10(x.f1.exp_end_date) : '')}"></label></div></fieldset>
+   <fieldset class="bomset" data-f2 ${x.dos ? '' : 'hidden'}><legend>Fase 2 · cabina + eléctrica + puesta en marcha</legend><p class="lead" style="margin:0;font-size:12px">Entre fases, el paleta de la obra remata puertas y acabados.</p><div class="dos">${selM('m2', x.f2?.tecnico)}<span></span></div>
+    <div class="dos"><label>Inicio<input name="i2" type="date" value="${esc(f10(x.f2?.exp_start_date))}"></label><label>Fin <small>${m?.dias_montaje_f2 ? 'orientativo ' + m.dias_montaje_f2 + ' días' : ''}</small><input name="e2" type="date" value="${esc(f10(x.f2?.exp_end_date))}"></label></div></fieldset>
+   ${x.tv ? `<fieldset class="bomset"><legend>Entrega a la mantenedora</legend><div class="dos"><label>Empresa<select name="mant">${(D.mantenedoras || []).map(s => `<option ${s.name === (pr.mantenedora || P.mantenedora) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><label>Día<input name="dman" type="date" value="${esc(f10(pr.entrega_mantenedora))}"></label></div>${selM('mman', pr.montador_entrega)}</fieldset>` : ''}
+   <label>Nota<input name="nota" value="${esc(pr.nota_montaje || '')}"></label>
+   ${!x.ini ? `<label class="chk"><input type="checkbox" name="reserva" ${pr.reserva ? 'checked' : ''}> Reserva: el cliente reserva y aún no se pide al proveedor</label>` : ''}
+   ${pr.reserva && (pr.compras || []).some(po => po.docstatus === 0) && puede('finanzas') ? `<button type="button" class="pri" data-pedirprov="${esc(pr.name)}">Pedir al proveedor ahora</button>` : ''}
+   <label class="chk"><input type="checkbox" name="sinm" ${pr.sin_montaje ? 'checked' : ''}> Sin montaje</label><label data-motivo ${pr.sin_montaje ? '' : 'hidden'}>Motivo<input name="motivo" value="${esc(pr.motivo_sin_montaje || '')}"></label>
+   <p class="lead" style="margin:0;font-size:12px">Días laborables, sin festivos. Al guardar, la tarjeta cambia de columna sola y los vencimientos del 40 % y del 10 % pasan al inicio y al día siguiente del fin del montaje.</p>`,
+  `<button type="button" data-cerrar>Cerrar</button><button class="pri" type="submit">Guardar</button>`,
+  async f => guardarProgramacion(pr, x, f),
+  cajon => { const f = $('form', cajon), dl = m || {};
+    cajon.addEventListener('change', e => { const n = e.target.name;
+      if (n === 'modo') { const dos = f.modo.value === 'En 2 fases'; $('[data-f2]', cajon).hidden = !dos; $('[data-f1leg]', cajon).textContent = dos ? 'Fase 1 · mecánica + puertas' : 'Montaje'; }
+      if (n === 'sinm') $('[data-motivo]', cajon).hidden = !f.sinm.checked;
+      if (n === 'i1' && f.i1.value && !f.e1.value) f.e1.value = finLaborable(f.i1.value, (f.modo.value === 'En 2 fases' ? dl.dias_montaje_f1 : (dl.dias_montaje_f1 || 0) + (dl.dias_montaje_f2 || 0)) || 1);
+      if (n === 'i2' && f.i2.value && !f.e2.value) f.e2.value = finLaborable(f.i2.value, dl.dias_montaje_f2 || 1); });
+    f.dataset.forzar = ''; });
+}
+async function guardarProgramacion(pr, x, f) {
+  const P = PARAM(), dos = f.modo.value === 'En 2 fases';
+  if (f.sinm.checked) { if (!f.motivo.value.trim()) throw new Error('Indica el motivo de «sin montaje»'); await fijar('Project', pr.name, { sin_montaje: 1, motivo_sin_montaje: f.motivo.value.trim() }); await recargar(); return toast('Marcado sin montaje'); }
+  // Equipo: fecha prevista (guardando la original) y disponible
+  if (x.po) { const cambios = {}; const fp = f.fp.value || null;
+    if (fp !== (fechaProv(x.po) || null)) { cambios.fecha_prevista = fp; if (!x.po.fecha_prevista_original && fechaProv(x.po)) cambios.fecha_prevista_original = fechaProv(x.po); else if (!x.po.fecha_prevista_original && fp) cambios.fecha_prevista_original = fp; }
+    if ((f.disp.value || '') !== f10(x.po.disponible_fecha)) { cambios.disponible_fecha = f.disp.value || null; cambios.disponible_por = f.disp.value ? USUARIO.id : null; }
+    if (Object.keys(cambios).length) await call('frappe.client.set_value', { doctype: 'Purchase Order', name: x.po.name, fieldname: cambios }); }
+  const fs = [{ m: f.m1.value, i: f.i1.value, e: f.e1.value }, dos ? { m: f.m2.value, i: f.i2.value, e: f.e2.value } : null];
+  const prog = fs[0].m || fs[0].i;
+  if (prog) {
+    if (!fs[0].m || !fs[0].i) throw new Error('Para programar: montador y día de inicio');
+    fs.filter(Boolean).forEach((z, k) => { if (z.i && !laborable(z.i)) throw new Error(`El inicio de la ${dos ? 'fase ' + (k + 1) : 'montaje'} (${fmt(z.i)}) no es laborable`); if (z.e && z.e < z.i) throw new Error('El fin no puede ser antes del inicio'); });
+    if (dos && fs[1].i && fs[1].i < (fs[0].e || fs[0].i)) throw new Error('La fase 2 empieza antes de acabar la fase 1');
+    const cs = fs.filter(z => z && z.m && z.i).flatMap(z => choques(z.m, z.i, z.e || z.i, pr.name).map(c => `${z.m} ya está en ${sinDemo(c.p.customer || c.p.name)} del ${fmt(c.ini)} al ${fmt(c.fin)}`));
+    if (cs.length && f.dataset.forzar !== '1') { f.dataset.forzar = '1'; throw new Error(cs.join(' · ') + '. Pulsa «Guardar» otra vez para guardarlo igualmente.'); }
+    const minIni = fs.filter(z => z && z.i).map(z => z.i).sort()[0];
+    if (minIni && pr.expected_start_date && minIni < f10(pr.expected_start_date)) await fijar('Project', pr.name, { expected_start_date: minIni });
+    const { f1, f2 } = fasesDe(pr);
+    const datos1 = { subject: dos ? 'Montaje · fase 1 · mecánica + puertas' : 'Montaje · de una vez', type: 'Montaje', tecnico: fs[0].m, exp_start_date: fs[0].i, exp_end_date: fs[0].e || fs[0].i };
+    if (f1) await fijar('Task', f1.name, datos1); else await crear({ doctype: 'Task', project: pr.name, status: 'Open', ...datos1 });
+    if (dos && (fs[1].i || fs[1].m)) { const d2 = { subject: 'Montaje · fase 2 · cabina + eléctrica + puesta en marcha', type: 'Montaje', tecnico: fs[1].m || null, exp_start_date: fs[1].i || null, exp_end_date: fs[1].e || fs[1].i || null };
+      if (f2) await fijar('Task', f2.name, d2); else await crear({ doctype: 'Task', project: pr.name, status: 'Open', ...d2 }); }
+    if (!dos && f2 && !(D.partes || []).some(p => p.tarea === f2.name)) await call('frappe.client.delete', { doctype: 'Task', name: f2.name }).catch(() => 0);
+  }
+  const campos = { fases_montaje: dos ? 'En 2 fases' : 'De una vez', sin_montaje: 0, nota_montaje: f.nota.value || null };
+  if (f.reserva) campos.reserva = f.reserva.checked ? 1 : 0;
+  if (f.mant) Object.assign(campos, { mantenedora: f.mant.value || null, entrega_mantenedora: f.dman.value || null, montador_entrega: f.mman.value || null });
+  await fijar('Project', pr.name, campos);
+  await tras(pr.name);
+  toast(prog ? 'Montaje programado' : 'Guardado');
+}
+
+function vCatalogos() {
+  const P = PARAM(), dir = puede('ajustes'), mods = D.productos.filter(p => CFG.familiasProducto.slice(0, 5).includes(p.item_group) && p.is_sales_item);
+  const num = (k, v, w = 70) => `<input type="number" data-param="${k}" value="${v}" style="width:${w}px" ${dir ? '' : 'disabled'}>`;
+  return `<h1>Montadores y parámetros</h1><p class="lead">Catálogos del tablero de montajes, editables sin programador. Los cambios se guardan al salir de cada casilla y quedan en el historial de ERPNext.</p>
+  <h2>Montadores <button class="lnk" data-addmontador>+ añadir</button></h2>
+  <table><tr><th>Nombre</th><th>Tipo</th><th>Activo</th><th>Montajes programados</th></tr>${(D.montadores || []).map(a => `<tr><td>${esc(a.nombre)}</td><td><select data-mont="${esc(a.name)}|tipo"><option ${a.tipo === 'Propio' ? 'selected' : ''}>Propio</option><option ${a.tipo === 'Externo' ? 'selected' : ''}>Externo</option></select></td><td><input type="checkbox" data-mont="${esc(a.name)}|activo" ${a.activo ? 'checked' : ''} style="width:auto"></td><td><small>${ocupaciones(null).filter(o => o.quien === a.nombre && o.fin >= hoy).map(o => `${fmt(o.ini)}–${fmt(o.fin)} ${esc(sinDemo(o.p.customer || ''))}`).join(' · ') || '—'}</small></td></tr>`).join('')}</table>
+  <h2>Empresas mantenedoras <button class="lnk" data-addmant>+ añadir</button></h2><p>${(D.mantenedoras || []).map(m => `<span class="tag">${esc(m.name)}</span>`).join(' ') || '—'} <small style="color:var(--mut)">por defecto: ${esc(P.mantenedora)}</small></p>
+  <h2>Modelos</h2><table style="font-size:13px"><tr><th>Modelo</th><th>Familia</th><th>Entrega a mantenedora</th><th class="n">Días fase 1</th><th class="n">Días fase 2</th></tr>${mods.map(p => `<tr><td>${esc(p.item_code)} · ${esc(p.item_name)}</td><td><small>${esc(p.item_group)}</small></td><td><input type="checkbox" data-modelo="${esc(p.item_code)}|requiere_mantenedora" ${p.requiere_mantenedora ? 'checked' : ''} style="width:auto" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f1" value="${p.dias_montaje_f1 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f2" value="${p.dias_montaje_f2 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td></tr>`).join('')}</table>
+  <p class="lead" style="font-size:12px">Días orientativos: proponen la fecha de fin al programar. Valores iniciales provisionales: revísalos.</p>
+  <h2>Parámetros de avisos ${dir ? '' : '<small style="font-weight:400">(los cambia dirección)</small>'}</h2>
+  <table><tr><td>Pasar a «Por programar» antes de la fecha del proveedor</td><td>${num('aviso_proveedor_dias', P.aviso)} días</td></tr><tr><td>Equipo parado: disponible sin fecha de montaje</td><td>${num('parado_dias', P.parado)} días</td></tr><tr><td>Reclamar la factura del 40 % tras empezar el montaje</td><td>${num('reclamar_40_dias', P.reclamar)} días</td></tr><tr><td>Margen para dar un hito por facturado</td><td>${num('margen_puntos', P.margen)} puntos</td></tr></table>
+  <p class="lead" style="font-size:13px">Festivos: ${D.ajustes?.festivos ? `${enlaceErp('holiday-list/' + encodeURIComponent(D.ajustes.festivos), esc(D.ajustes.festivos))} · ${D.festivos.size} días no laborables (fines de semana y festivos de Cataluña y nacionales; añade los locales de cada municipio)` : 'sin calendario'}</p>`;
+}
+function formMontador() {
+  abrirCajon('Nuevo montador', `<label>Nombre<input name="nombre" required></label><label>Tipo<select name="tipo"><option>Propio</option><option>Externo</option></select></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear</button>`,
+  async f => { await crear({ doctype: 'TV Montador', nombre: f.nombre.value.trim(), tipo: f.tipo.value, activo: 1 }); await recargar(); toast('Montador creado'); });
+}
+function formMantenedora() {
+  abrirCajon('Nueva empresa mantenedora', `<label>Nombre<input name="nombre" required></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear</button>`,
+  async f => { await crear({ doctype: 'Supplier', supplier_name: f.nombre.value.trim(), supplier_group: 'Mantenedoras', supplier_type: 'Company', country: 'Spain' }); await recargar(); toast('Mantenedora creada'); });
 }
 
 // ---------------------------------------------------------------- MONTAJE
@@ -3247,7 +3442,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -3272,7 +3467,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3312,6 +3507,11 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.confirmarfac) formConfirmarFactura(ds.confirmarfac);
+    else if (ds.programar) formProgramar(ds.programar);
+    else if (ds.mverprov) { st.mverprov = !st.mverprov; pintar(); }
+    else if (ds.addmontador !== undefined) formMontador();
+    else if (ds.addmant !== undefined) formMantenedora();
+    else if (ds.pedirprov) accion(async () => { const pr = D.proyectos.find(p => p.name === ds.pedirprov); await fijar('Project', pr.name, { reserva: 0 }); const r = await confirmarCompras(pr.compras.filter(po => po.docstatus === 0).map(po => po.name)); await recargar(); toast(`${r.ok} pedido(s) enviados al proveedor`); });
     else if (ds.nota) formNota(ds.nota);
     else if (ds.confirmarvarias) formConfirmarVarias(ds.confirmarvarias.split(','));
     else if (ds.act === 'confirmar-sel') formConfirmarVarias(st.selFac || []);
@@ -3406,6 +3606,11 @@ function eventos() {
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
     if (e.target.matches('[data-costehora]')) { const n = e.target.dataset.costehora, v = +e.target.value; accion(async () => { await fijar('Employee', n, { coste_hora: v }); const x = D.empleados.find(y => y.name === n); if (x) x.coste_hora = v; toast('Coste por hora guardado'); }); return; }
+    if (e.target.matches('[data-mcom]')) { st.mcom = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-mmios]')) { st.mmios = e.target.checked; pintar(); return; }
+    if (e.target.matches('[data-mont]')) { const [n, k] = e.target.dataset.mont.split('|'); accion(async () => { await fijar('TV Montador', n, { [k]: e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : e.target.value }); await recargar(); toast('Guardado'); }); return; }
+    if (e.target.matches('[data-param]')) { const k = e.target.dataset.param, v = e.target.type === 'number' ? +e.target.value : e.target.value; accion(async () => { const a = await leer('TV Ajustes', 'TV Ajustes'); a[k] = v; await call('frappe.client.save', { doc: a }); D.ajustes = a; toast('Parámetro guardado'); }); return; }
+    if (e.target.matches('[data-modelo]')) { const [n, k] = e.target.dataset.modelo.split('|'); accion(async () => { await fijar('Item', n, { [k]: e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value }); const pp = D.productos.find(x => x.item_code === n); if (pp) pp[k] = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value; toast('Modelo actualizado'); }); return; }
     if (e.target.matches('[data-asignarobra]')) { const [dt, n] = e.target.dataset.asignarobra.split('|'); if (e.target.value) accion(() => asignarObra(dt, n, e.target.value)); return; }
     if (e.target.matches('[data-estfac]')) { const n = e.target.dataset.estfac; if (e.target.value === '1') { e.target.value = '0'; formConfirmarFactura(n); } return; }
     if (e.target.matches('[data-selfac]')) { const n = e.target.dataset.selfac, a = new Set(st.selFac || []); e.target.checked ? a.add(n) : a.delete(n); st.selFac = [...a]; const b = document.querySelector('[data-act="confirmar-sel"]'); if (b) { b.disabled = !a.size; b.textContent = `Confirmar seleccionadas (${a.size})`; } return; }
