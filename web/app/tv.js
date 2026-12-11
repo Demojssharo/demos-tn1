@@ -1902,13 +1902,15 @@ async function cargarPyG(a, proy) {
 // Lee ERPNext por su cuenta (libro mayor, pedidos, facturas, cobros) y lo compara con lo que calcula la app. No crea ni cambia nada.
 async function comprobar() {
   const E = CFG.empresa, r = [], T = 1;
-  const [cuentas, gl, posAb, sis, pis, pes] = await Promise.all([
+  const [cuentas, gl, posAb, sis, pis, pes, refsSI, advSI] = await Promise.all([
     lista('Account', ['name', 'root_type', 'account_type'], [['company', '=', E], ['is_group', '=', 0]], null, 3000),
     lista('GL Entry', ['account', 'debit', 'credit', 'project', 'voucher_type', 'voucher_no'], [['company', '=', E], ['is_cancelled', '=', 0]], 'posting_date asc', 200000),
     lista('Purchase Order', ['name', 'project', 'net_total', 'per_received', 'per_billed', 'status'], [['company', '=', E], ['docstatus', '=', 1], ['status', 'not in', ['Closed', 'Completed']]], null, 5000),
     lista('Sales Invoice', ['name', 'docstatus', 'net_total', 'outstanding_amount', 'project'], [['company', '=', E], ['docstatus', '<', 2]], null, 5000),
     lista('Purchase Invoice', ['name', 'docstatus', 'outstanding_amount'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000),
-    lista('Payment Entry', ['name', 'payment_type', 'unallocated_amount', 'paid_amount', 'docstatus'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000)]);
+    lista('Payment Entry', ['name', 'payment_type', 'unallocated_amount', 'paid_amount', 'docstatus', 'paid_from'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000),
+    lista('Payment Entry Reference', ['parent', 'reference_doctype', 'allocated_amount'], [['docstatus', '=', 1], ['reference_doctype', '=', 'Sales Invoice']], null, 20000, 'Payment Entry'),
+    lista('Sales Invoice Advance', ['parent', 'reference_name', 'allocated_amount'], [['docstatus', '=', 1]], null, 20000, 'Sales Invoice')]);
   const tipo = Object.fromEntries(cuentas.map(c => [c.name, c])), saldo = f => gl.filter(e => f(e.account, tipo[e.account] || {})).reduce((t, e) => t + e.debit - e.credit, 0);
   const esAnt = n => /^2130\b|anticipo/i.test(n), esProv4009 = n => /^2115\b|4009|pendientes de recibir/i.test(n), esSueldo = n => n === CFG.cuentaSueldos;
   const add = (id, titulo, app, erp, detalle, link, nivel) => r.push({ id, titulo, app, erp, ok: app == null ? !nivel : Math.abs((app || 0) - (erp || 0)) < T, nivel: nivel || 'error', detalle, link });
@@ -1933,7 +1935,10 @@ async function comprobar() {
   // 5 · cartera de clientes
   add('cartera', 'Pendiente de cobro de las facturas = saldo de clientes en el mayor', sis.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.outstanding_amount || 0), 0), saldo((n, t) => t.account_type === 'Receivable' && !esAnt(n)), '', linkRep('Accounts Receivable', `&report_date=${hoy}`, 'antigüedad ↗'));
   // 6 · anticipos
-  add('anticipos', 'Anticipos cobrados sin aplicar = saldo de la cuenta de anticipos (2130)', pes.filter(x => x.payment_type === 'Receive').reduce((t, x) => t + (x.unallocated_amount || 0), 0), -saldo(n => esAnt(n)), 'Lo cobrado por adelantado está en el balance, no en la PyG', '');
+  // Anticipo vivo = cobros a cuenta de anticipos − lo ya aplicado a facturas (como cobro de la factura o como anticipo dentro de la factura)
+  const antPE = pes.filter(x => x.payment_type === 'Receive' && esAnt(x.paid_from || '')), ids = new Set(antPE.map(x => x.name));
+  const aplicado = refsSI.filter(x => ids.has(x.parent)).reduce((t, x) => t + (x.allocated_amount || 0), 0) + advSI.filter(x => ids.has(x.reference_name)).reduce((t, x) => t + (x.allocated_amount || 0), 0);
+  add('anticipos', 'Anticipos cobrados aún sin facturar = saldo de la cuenta de anticipos (2130)', antPE.reduce((t, x) => t + (x.paid_amount || 0), 0) - aplicado, -saldo(n => esAnt(n)), 'Lo cobrado por adelantado está en el balance, no en la PyG', '');
   // 7 · proveedores
   add('proveedores', 'Pendiente de pago a proveedores = saldo de proveedores en el mayor', pis.reduce((t, f) => t + (f.outstanding_amount || 0), 0), -saldo((n, t) => t.account_type === 'Payable' && !esProv4009(n)), '', linkRep('Accounts Payable', `&report_date=${hoy}`, 'proveedores ↗'));
   // 8 · caja: lo que calcula la app = saldo de bancos y caja del mayor
