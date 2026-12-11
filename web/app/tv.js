@@ -1316,12 +1316,13 @@ function formValidarCobro(name) {
 // Lo que pasa al validar un cobro (desde la app o desde ERPNext): factura del hito en borrador y, si es el anticipo, se lanza la producción.
 async function trasCobro(so, p, primero) {
   let msg = '';
-    if (!p.factura) { const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
     if (primero && !D.proyectos.some(x => x.sales_order === so.name)) {
       const plan = await crearPlan(await leer('Sales Order', so.name)); await recargar(); await completarPresupuestos().catch(() => 0);
       const r = await confirmarCompras(plan.compras);
       msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.fabrica ? ` · ON LEVEL: pedido ${r.fabrica.so}${r.fabrica.wo ? ' y orden de fabricación ' + r.fabrica.wo : ''}` : ''}${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
     }
+    // La factura va después del plan, para que lleve ya el proyecto de la obra.
+    if (!p.factura) { await recargar(); const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
   return msg;
 }
 async function lanzarCobrosValidados() {
