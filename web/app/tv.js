@@ -35,7 +35,9 @@ const IVA = 0.21;
 // ---------------------------------------------------------------- utilidades
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const eur = n => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: (n || 0) % 1 ? 2 : 0 }).format(n || 0);
+const eur = n => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', useGrouping: 'always', maximumFractionDigits: (n || 0) % 1 ? 2 : 0 }).format(n || 0).replace(/^(-?\d{1,3})(\d{3})(?=[,\s])/, '$1.$2');
+const pc = v => (Math.round(v * 10) / 10).toLocaleString('es-ES') + ' %';
+const eurS = v => (v > 0.5 ? '+' : '') + eur(v);
 const pd = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -1572,7 +1574,7 @@ function rentabilidad(pr) {
   const extras = pr.compras.flatMap(po => (po.facturas || []).filter(f => f.extra_importe > 0).map(f => ({ ...f, po })));
   return { so, filas, T, extras };
 }
-const pctM = (a, b) => b ? Math.round(a / b * 1000) / 10 + ' %' : '—';
+const pctM = (a, b) => b ? pc(a / b * 100) : '—';
 // --- Cuadro de mando: 1) KPIs  2) puente resultado→caja y mapa margen/horas  3) obras con drill-down  4) ventas, facturación y cobros
 const TIPO_PGC = { 'Mano de obra propia': 'Sueldos imputados a la obra (640/642)', 'Equipo y fabricación': 'Materiales y equipos (600)', 'Montaje e instalación': 'Subcontratas (607)', 'Proyecto y licencias': 'Subcontratas / servicios profesionales (607/623)', 'Albañilería': 'Subcontratas (607)', 'Pintura': 'Subcontratas (607)', 'Instalación eléctrica': 'Subcontratas (607)', 'Desmontaje': 'Subcontratas (607)', 'Otros': 'Otros gastos directos' };
 function periodoRent() {
@@ -1587,19 +1589,30 @@ async function cargarCuadro(a) {
   const caja = cuentas.filter(c => ['Bank', 'Cash'].includes(c.account_type)).map(c => c.name);
   const saldoCaja = caja.length ? (await lista('GL Entry', ['debit', 'credit'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['account', 'in', caja], ['posting_date', '<=', hoy]], null, 50000)).reduce((t, e) => t + e.debit - e.credit, 0) : 0;
   const cierres = await lista('Period Closing Voucher', ['name', 'period_end_date'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'period_end_date desc', 20).catch(() => []);
-  return { tipo: Object.fromEntries(cuentas.map(c => [c.name, c])), gl, saldoCaja, cierres };
+  return { tipo: Object.fromEntries(cuentas.map(c => [c.name, c])), gl, saldoCaja, cierres, caja };
 }
+// Regla única de estado de obra (KPI, tabla, burbujas y alertas): crítica si margen < objetivo, horas > umbral o retraso > umbral; vigilar si se acerca.
+function estadoObra({ status, sinPres, pctProy, hPct, retraso }) {
+  const m = !sinPres && pctProy < CFG.margenObjetivo, h = hPct > CFG.umbralHoras, r = retraso > CFG.umbralRetraso;
+  const critica = status === 'Open' && (m || h || r);
+  const vigilar = !critica && (sinPres || (!sinPres && pctProy < CFG.margenObjetivo + 5) || hPct > CFG.umbralHoras / 2 || retraso > 0);
+  return { critica, sem: critica ? 'red' : vigilar ? 'amb' : 'ok', motivo: [m ? 'margen' : '', h ? 'horas' : '', r ? 'plazo' : '', sinPres ? 'sin presupuesto de coste' : ''].filter(Boolean).join(', ') };
+}
+// Enlace a la PyG de ERPNext filtrada por proyectos (el filtro admite una lista en JSON).
+const pygProyectos = (names, ini, fin, txt = 'ERPNext ↗') => linkRep('Profit and Loss Statement', `&filter_based_on=Date%20Range&period_start_date=${ini}&period_end_date=${fin}&from_date=${ini}&to_date=${fin}&periodicity=Yearly&project=${encodeURIComponent(JSON.stringify(names))}`, txt);
 function cuadro() {
   const per = periodoRent(), a = HOY.getFullYear();
   if (!st.cuadro || st.cuadro.a !== a) { st.cuadro = { a, cargando: true }; cargarCuadro(a).then(r => { st.cuadro = { a, ...r }; if (st.vista === 'rentabilidad') pintar(); }).catch(e => { st.cuadro = { a, error: e.message }; if (st.vista === 'rentabilidad') pintar(); }); }
   const C = st.cuadro; if (C.cargando || C.error) return { per, C };
   const enP = e => e.posting_date >= per.ini && e.posting_date <= per.fin, T = n => C.tipo[n] || {};
-  const res = { ing: 0, gas: 0, ingP: 0, gasP: 0, cajaD: 0, cli: 0, prov: 0, iva: 0, exist: 0, otros: 0 }, porProy = {};
+  const res = { ing: 0, gas: 0, ingP: 0, gasP: 0, cajaD: 0, cli: 0, ant: 0, prov: 0, iva: 0, exist: 0, otros: 0 }, porProy = {};
+  const esAnt = n => /^2130\b|anticipo/i.test(n);
+  const saldoAnt = C.gl.filter(e => esAnt(e.account) && e.posting_date <= hoy).reduce((t, e) => t + e.credit - e.debit, 0);
   C.gl.forEach(e => { const t = T(e.account), d = e.debit - e.credit;
     if (t.root_type === 'Income' || t.root_type === 'Expense') { const pp = porProy[e.project || ''] = porProy[e.project || ''] || { ing: 0, gas: 0 }; if (t.root_type === 'Income') pp.ing -= d; else pp.gas += d; }
     if (!enP(e)) return;
     if (t.root_type === 'Income') { res.ing -= d; if (e.project) res.ingP -= d; } else if (t.root_type === 'Expense') { res.gas += d; if (e.project) res.gasP += d; }
-    else if (['Bank', 'Cash'].includes(t.account_type)) res.cajaD += d; else if (t.account_type === 'Receivable') res.cli += d; else if (t.account_type === 'Payable') res.prov += d;
+    else if (['Bank', 'Cash'].includes(t.account_type)) res.cajaD += d; else if (esAnt(e.account)) res.ant += d; else if (t.account_type === 'Receivable') res.cli += d; else if (t.account_type === 'Payable') res.prov += d;
     else if (t.account_type === 'Tax') res.iva += d; else if (['Stock', 'Stock Received But Not Billed', 'Asset Received But Not Billed'].includes(t.account_type) || /existencia|inventario/i.test(e.account)) res.exist += d; else res.otros += d; });
   const cerrado = (C.cierres || []).some(c => c.period_end_date >= per.fin);
   // obras
@@ -1608,19 +1621,22 @@ function cuadro() {
     const conH = p.tareas.filter(t => (t.horas_reales || 0) > 0), hP = conH.reduce((t, x) => t + (x.expected_time || 0), 0), hR = conH.reduce((t, x) => t + (x.horas_reales || 0), 0);
     const retraso = Math.max(0, ...p.tareas.filter(t => t.status !== 'Completed' && t.exp_end_date && t.exp_end_date.slice(0, 10) < hoy).map(t => diasDesde(t.exp_end_date)));
     const mPres = r.T.venta - r.T.previsto, mProy = r.T.venta - r.T.cierre, pctProy = r.T.venta ? mProy / r.T.venta * 100 : 0, hPct = hP ? (hR - hP) / hP * 100 : 0;
-    const critica = p.status === 'Open' && (pctProy < CFG.margenObjetivo || hPct > CFG.umbralHoras || retraso > CFG.umbralRetraso);
-    return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, desv: mProy - mPres, critica, sem: pctProy < CFG.margenObjetivo - 5 ? 'red' : (pctProy < CFG.margenObjetivo || critica) ? 'amb' : 'ok', motivo: [pctProy < CFG.margenObjetivo ? 'margen' : '', hPct > CFG.umbralHoras ? 'horas' : '', retraso > CFG.umbralRetraso ? 'plazo' : ''].filter(Boolean).join(', ') };
+    const sinPres = r.T.previsto < 0.5, pctPres = r.T.venta ? mPres / r.T.venta * 100 : 0;
+    return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, pctPres, sinPres, desv: sinPres ? 0 : mProy - mPres, ...estadoObra({ status: p.status, sinPres, pctProy, hPct, retraso }) };
   });
-  return { per, C, res, cerrado, obras, porProy };
+  return { per, C, res, cerrado, obras, porProy, saldoAnt };
 }
 const badge = c => `<span class="tag ${c ? 'ok' : ''}" title="${c ? 'Hay un cierre contable (Period Closing Voucher) para este periodo' : 'Sin cierre contable: las cifras aún pueden cambiar'}">${c ? 'CERRADO' : 'ABIERTO'}</span>`;
 const linkRep = (rep, extra = '', txt = 'ERPNext ↗') => `<a href="/desk/query-report/${encodeURIComponent(rep)}?company=${encodeURIComponent(CFG.empresa)}${extra}" target="_blank" rel="noopener">${txt}</a>`;
 function prevision(dias) {
-  const lim = masDias(hoy, dias);
-  const cob = D.pedidos.flatMap(so => plazosCobro(so)).filter(p => p.estado !== 'Cobrado' && p.due_date && p.due_date <= lim).reduce((t, p) => t + p.payment_amount, 0);
-  const pag = (D.facturasProv || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.due_date || f.posting_date) <= lim).reduce((t, f) => t + f.outstanding_amount, 0)
-    + D.proyectos.flatMap(p => p.compras).filter(po => po.docstatus === 1 && !(po.facturas || []).some(f => f.docstatus === 1) && (po.schedule_date || '') <= lim).reduce((t, po) => t + (po.grand_total || 0), 0);
-  return { cob, pag };
+  const lim = masDias(hoy, dias), S = xs => xs.reduce((t, p) => t + (p.payment_amount || 0), 0);
+  const hs = D.pedidos.flatMap(so => plazosCobro(so)).filter(p => p.estado !== 'Cobrado' && p.due_date && p.due_date <= lim);
+  const porValidar = hs.filter(p => p.estado === 'Por validar'), resto = hs.filter(p => p.estado !== 'Por validar');
+  const vencSinFac = resto.filter(p => p.due_date < hoy && !(p.factura && p.factura.docstatus === 1)), vencFac = resto.filter(p => p.due_date < hoy && p.factura && p.factura.docstatus === 1), proximos = resto.filter(p => p.due_date >= hoy);
+  const facProv = (D.facturasProv || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.due_date || f.posting_date) <= lim).reduce((t, f) => t + f.outstanding_amount, 0);
+  const pedidos = D.proyectos.flatMap(p => p.compras).filter(po => po.docstatus === 1 && !(po.facturas || []).some(f => f.docstatus === 1) && (po.schedule_date || '') <= lim).reduce((t, po) => t + (po.grand_total || 0), 0);
+  const c = { vencSinFac: S(vencSinFac), vencFac: S(vencFac), porValidar: S(porValidar), proximos: S(proximos) };
+  return { cob: c.vencSinFac + c.vencFac + c.porValidar + c.proximos, pag: facProv + pedidos, c, p: { facProv, pedidos } };
 }
 const TRAMOS = [['al dia', 'Al día', -1e9, 0], ['1-15', '1–15 días', 1, 15], ['16-30', '16–30 días', 16, 30], ['31-60', '31–60 días', 31, 60], ['60+', 'Más de 60 días', 61, 1e9]];
 const tramoDe = dv => TRAMOS.find(t => dv >= t[2] && dv <= t[3]);
@@ -1628,7 +1644,7 @@ const tagTramo = dv => { const t = tramoDe(dv); const st2 = dv <= 0 ? 'backgroun
 function vRentabilidad() {
   const sel = st.rentP && D.proyectos.find(x => x.name === st.rentP);
   if (sel) return detalleRentabilidad(sel, rentabilidad(sel));
-  const K = cuadro(), per = K.per, perQ = `&from_date=${per.ini}&to_date=${per.fin}&period_start_date=${per.ini}&period_end_date=${per.fin}`;
+  const K = cuadro(), per = K.per, perQ = `&filter_based_on=Date%20Range&from_date=${per.ini}&to_date=${per.fin}&period_start_date=${per.ini}&period_end_date=${per.fin}`;
   const head = `<h1>Rentabilidad</h1><p class="lead">Cuadro de mando de obras y compañía: de la decisión inmediata a la auditoría en ERPNext. Coste comprometido aparte del real; todo importe enlaza a su documento o informe.</p>
   <div class="bar">${[['mes', 'Mes'], ['trimestre', 'Trimestre'], ['año', 'Año']].map(([k, t]) => `<button data-rper="${k}" class="${per.k === k ? 'on' : ''}">${t}</button>`).join('')}<span class="lead" style="margin:0">${esc(per.txt)} · ${fmt(per.ini)} → ${fmt(per.fin)}</span>${K.C.cargando ? '' : badge(K.cerrado)}
    <input data-rq placeholder="Buscar obra, cliente o factura" value="${esc(st.rq || '')}" style="max-width:260px;margin-left:auto"><small style="color:var(--mut)">datos de ERPNext · ${D.actualizado ? D.actualizado.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : ''} · se actualizan solos</small></div>`;
@@ -1637,7 +1653,7 @@ function vRentabilidad() {
   const { res } = K, Q = norm(st.rq || ''), casa = (...xs) => !Q || norm(xs.filter(Boolean).join(' ')).includes(Q);
   const obras = K.obras.filter(o => casa(o.p.name, o.p.customer, o.p.project_name, o.p.sales_order)), activas = K.obras.filter(o => o.p.status === 'Open');
   // KPI 1
-  const mbReal = res.ingP - res.gasP, presA = activas.reduce((t, o) => t + o.mPres, 0), proyA = activas.reduce((t, o) => t + o.mProy, 0), ventaA = activas.reduce((t, o) => t + o.r.T.venta, 0);
+  const conPres = activas.filter(o => !o.sinPres), mbReal = res.ingP - res.gasP, presA = conPres.reduce((t, o) => t + o.mPres, 0), proyA = conPres.reduce((t, o) => t + o.mProy, 0), ventaA = conPres.reduce((t, o) => t + o.r.T.venta, 0), nSinPres = activas.length - conPres.length;
   // KPI 2
   const resultado = res.ing - res.gas, estructura = (res.gas - res.gasP) - (res.ing - res.ingP);
   // KPI 3
@@ -1653,43 +1669,43 @@ function vRentabilidad() {
   const crit = activas.filter(o => o.critica);
   const kpi = (tit, val, sec, link, extra = '') => `<div class="kpi"><small>${tit}</small><b>${val}</b><span>${sec}</span><span style="display:block;margin-top:4px">${extra}${link}</span></div>`;
   const zona1 = `<div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-   ${kpi('Margen bruto obras · contabilizado · sin IVA', eur(mbReal), `${pctM(mbReal, res.ingP)} sobre ingresos de obra · proyectado obras activas ${eur(proyA)} (${pctM(proyA, ventaA)}) frente a presupuesto ${eur(presA)}: <b style="color:${proyA - presA < 0 ? 'var(--red)' : 'inherit'}">${proyA - presA >= 0 ? '+' : ''}${eur(proyA - presA)}</b>`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly&project=' + encodeURIComponent(activas.map(o => o.p.name).join(','))), badge(K.cerrado) + ' ')}
+   ${kpi('Margen bruto obras · contabilizado · sin IVA', eur(mbReal), `${res.ingP ? pctM(mbReal, res.ingP) + ' sobre ingresos de obra · ' : 'aún sin ingresos de obra contabilizados · '}proyectado ${conPres.length} obra(s) activas ${eur(proyA)} (${pctM(proyA, ventaA)}), <b style="color:${proyA - presA < -0.5 ? 'var(--red)' : 'inherit'}">${eurS(proyA - presA)}</b> vs presupuesto${nSinPres ? ` · ${nSinPres} sin presupuesto de coste` : ''}`, pygProyectos(K.obras.map(o => o.p.name), per.ini, per.fin), badge(K.cerrado) + ' ')}
    ${kpi('Resultado del periodo · compañía · sin IVA', `<span style="color:${resultado < 0 ? 'var(--red)' : 'inherit'}">${eur(resultado)}</span>`, `obras ${eur(mbReal)} − estructura y gastos sin obra ${eur(estructura)}`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly'), badge(K.cerrado) + ' ')}
-   ${kpi('Caja hoy y previsión · con IVA', `${eur(cajaHoy)} → ${eur(caja30)}`, `a 30 días: + cobros ${eur(cob30)} − pagos ${eur(pag30)} · a 60 días ${eur(caja60)} · a 90 días ${eur(caja90)}<br>en el periodo el resultado fue ${eur(resultado)} y la caja varió ${eur(res.cajaD)}`, linkRep('Cash Flow', perQ + '&periodicity=Monthly'))}
+   ${kpi('Caja hoy y previsión a 30 días · con IVA', `${eur(cajaHoy)} → ${eur(caja30)}`, `<b>+ cobros ${eur(cob30)}</b>: hitos vencidos sin factura confirmada ${eur(P30.c.vencSinFac)} · facturas vencidas ${eur(P30.c.vencFac)} · cobros por validar ${eur(P30.c.porValidar)} · próximos vencimientos ${eur(P30.c.proximos)}<br><b>− pagos ${eur(pag30)}</b>: facturas de proveedor ${eur(P30.p.facProv)} · pedidos confirmados sin facturar ${eur(P30.p.pedidos)}<br>a 60 días ${eur(caja60)} · a 90 días ${eur(caja90)}`, linkRep('General Ledger', `&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}&account=${encodeURIComponent(JSON.stringify(K.C.caja || []))}&group_by=Group%20by%20Account`, 'saldo en bancos ↗'))}
    ${kpi('Ventas contratadas frente a facturado · sin IVA', `${eur(contratado)} / ${eur(facturado)}`, `pendiente de facturar ${eur(contratado - facturado)} · en borrador ${eur(borr)}`, `<a href="/desk/sales-order?company=${encodeURIComponent(CFG.empresa)}&docstatus=1" target="_blank" rel="noopener">Pedidos ↗</a> · <a href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas ↗</a>`)}
-   ${kpi('Cartera por cobrar · vencida · con IVA', `${eur(porCobrar)} · <span style="color:${vencido ? 'var(--red)' : 'inherit'}">${eur(vencido)}</span>`, `${pend.length} factura(s) confirmadas pendientes · ${pctM(mas30, porCobrar)} con más de 30 días vencida`, linkRep('Accounts Receivable', `&report_date=${hoy}`))}
+   ${kpi('Cartera por cobrar · vencida · con IVA', `${eur(porCobrar)} <small>total</small> · <span style="color:${vencido ? 'var(--red)' : 'inherit'}">${eur(vencido)}</span> <small>vencida</small>`, `${pend.length} factura(s) confirmadas pendientes${porCobrar ? ' · ' + pctM(mas30, porCobrar) + ' con más de 30 días vencida' : ''}<br>anticipos cobrados aún sin facturar (cta 2130): <b>${eur(K.saldoAnt)}</b> · ${eur(borr)} sin IVA en facturas en borrador`, linkRep('Accounts Receivable', `&report_date=${hoy}`))}
    ${kpi('Obras en desviación crítica', `<span style="color:${crit.length ? 'var(--red)' : 'inherit'}">${crit.length}</span> · ${eur(crit.reduce((t, o) => t + Math.min(0, o.desv), 0))}`, `margen proyectado &lt; ${CFG.margenObjetivo} %, horas &gt; +${CFG.umbralHoras} % o retraso &gt; ${CFG.umbralRetraso} días`, `<a href="/desk/project?company=${encodeURIComponent(CFG.empresa)}&status=Open" target="_blank" rel="noopener">Proyectos ↗</a>`)}
   </div>`;
   // Zona 2 · A: puente resultado → caja
-  const pasos = [['Resultado', resultado], ['Clientes (por cobrar y anticipos)', -res.cli], ['Proveedores (por pagar)', -res.prov], ['IVA', -res.iva], ['Existencias y recepciones', -res.exist], ['Otros', -res.otros]];
+  const pasos = [['Resultado', resultado], ['Clientes por cobrar', -res.cli], ['Anticipos de clientes (2130)', -res.ant], ['Proveedores por pagar', -res.prov], ['IVA', -res.iva], ['Existencias y recepciones', -res.exist], ['Otros', -res.otros]].filter(([n, v], i) => i === 0 || Math.abs(v) >= 0.5);
   const svgA = (() => { const W = 640, H = 250, top = 20, bot = 200, vals = []; let acc = 0; pasos.forEach(([n, v]) => { vals.push([n, acc, acc + v, v]); acc += v; }); vals.push(['Variación de caja', 0, acc, acc]);
     const mx = Math.max(1, ...vals.flatMap(v => [Math.abs(v[1]), Math.abs(v[2])])), mn = Math.min(0, ...vals.flatMap(v => [v[1], v[2]])), mxv = Math.max(0, ...vals.flatMap(v => [v[1], v[2]]));
     const y = v => top + (mxv - v) / ((mxv - mn) || 1) * (bot - top), bw = W / vals.length - 14;
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="Puente del resultado a la variación de caja"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#bbb"/>
      ${vals.map(([n, a0, a1, v], i) => { const x = i * (W / vals.length) + 7, last = i === vals.length - 1, col = last ? '#1b1b1b' : i === 0 ? '#555' : v >= 0 ? '#2e7d4f' : '#c62828';
-       return `<rect x="${x}" y="${Math.min(y(a0), y(a1))}" width="${bw}" height="${Math.max(1, Math.abs(y(a1) - y(a0)))}" fill="${col}" rx="2"/><text x="${x + bw / 2}" y="${Math.min(y(a0), y(a1)) - 4}" text-anchor="middle" font-size="11" fill="#333">${eur(v)}</text><text x="${x + bw / 2}" y="${H - 30}" text-anchor="middle" font-size="10" fill="#555">${esc(n.split(' (')[0])}</text>`; }).join('')}</svg>`; })();
+       return `<rect x="${x}" y="${Math.min(y(a0), y(a1))}" width="${bw}" height="${Math.max(1, Math.abs(y(a1) - y(a0)))}" fill="${col}" rx="2"/><text x="${x + bw / 2}" y="${Math.min(y(a0), y(a1)) - 4}" text-anchor="middle" font-size="11" fill="#333">${i === 0 || last ? eur(v) : eurS(v)}</text><text x="${x + bw / 2}" y="${H - 30}" text-anchor="middle" font-size="10" fill="#555">${esc(n.replace(' de clientes', ''))}</text>`; }).join('')}</svg>`; })();
   // B: mapa margen / horas
-  const svgB = (() => { const W = 640, H = 260, os = obras.filter(o => o.r.T.venta), xs = os.map(o => o.hPct), ys = os.map(o => o.desv);
+  const svgB = (() => { const W = 640, H = 270, os = obras.filter(o => o.r.T.venta), xs = os.map(o => o.hPct), ys = os.map(o => o.desv), sinDesv = os.filter(o => Math.abs(o.desv) < 0.5 && Math.abs(o.hPct) < 1);
     const xm = Math.max(20, ...xs.map(Math.abs)), ym = Math.max(500, ...ys.map(Math.abs)), vm = Math.max(1, ...os.map(o => o.r.T.venta));
-    const X = v => 40 + (v + xm) / (2 * xm) * (W - 60), Y = v => 20 + (ym - v) / (2 * ym) * (H - 50);
+    const X = v => 70 + (v + xm) / (2 * xm) * (W - 140), Y = v => 40 + (ym - v) / (2 * ym) * (H - 90);
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px" role="img" aria-label="Obras por desviación de horas y de margen"><line x1="${X(0)}" x2="${X(0)}" y1="10" y2="${H - 30}" stroke="#bbb"/><line x1="30" x2="${W - 10}" y1="${Y(0)}" y2="${Y(0)}" stroke="#bbb"/>
-     <text x="${W - 12}" y="${Y(0) - 6}" text-anchor="end" font-size="10" fill="#777">más horas →</text><text x="${X(0) + 6}" y="16" font-size="10" fill="#777">↑ margen mejor que presupuesto</text><text x="${X(0) + 6}" y="${H - 34}" font-size="10" fill="#777">↓ margen peor (precio o compras)</text>
-     ${os.map(o => `<g data-rentp="${esc(o.p.name)}" style="cursor:pointer"><circle cx="${X(o.hPct)}" cy="${Y(o.desv)}" r="${6 + 18 * Math.sqrt(o.r.T.venta / vm)}" fill="${o.sem === 'red' ? '#c62828' : o.sem === 'amb' ? '#e0a100' : '#2e7d4f'}" fill-opacity=".55" stroke="#222" stroke-width=".5"><title>${esc(sinDemo(o.p.customer || o.p.project_name))}: margen ${eur(o.desv)} frente a presupuesto, horas ${Math.round(o.hPct)} %</title></circle><text x="${X(o.hPct)}" y="${Y(o.desv) + 3}" text-anchor="middle" font-size="9">${esc(sinDemo(o.p.customer || '').slice(0, 14))}</text></g>`).join('')}</svg>`; })();
+     <text x="${W - 12}" y="${Y(0) + 14}" text-anchor="end" font-size="10" fill="#777">más horas →</text><text x="${X(0) + 6}" y="14" font-size="10" fill="#777">↑ margen mejor que presupuesto</text><text x="${X(0) + 6}" y="${H - 18}" font-size="10" fill="#777">↓ margen peor (precio o compras)</text>${sinDesv.length ? `<text x="8" y="${H - 4}" font-size="10" fill="#777">${sinDesv.length} obra(s) sin desviación en el centro (pasa el ratón para verlas)</text>` : ''}
+     ${os.map(o => `<g data-rentp="${esc(o.p.name)}" style="cursor:pointer"><circle cx="${X(o.hPct)}" cy="${Y(o.desv)}" r="${6 + 18 * Math.sqrt(o.r.T.venta / vm)}" fill="${o.sem === 'red' ? '#c62828' : o.sem === 'amb' ? '#e0a100' : '#2e7d4f'}" fill-opacity=".55" stroke="#222" stroke-width=".5"><title>${esc(sinDemo(o.p.customer || o.p.project_name))}: margen ${eurS(o.desv)} frente a presupuesto, horas ${Math.round(o.hPct)} %</title></circle>${sinDesv.includes(o) ? '' : `<text x="${X(o.hPct)}" y="${Y(o.desv) - 9 - 18 * Math.sqrt(o.r.T.venta / vm)}" text-anchor="middle" font-size="10" font-weight="600">${esc(sinDemo(o.p.customer || '').slice(0, 18))}</text>`}</g>`).join('')}</svg>`; })();
   const zona2 = `<div class="cols" style="margin-top:18px"><div><h2>Del resultado a la caja <small style="font-weight:400;color:var(--mut)">${esc(per.txt)} · fecha contable</small></h2>${svgA}<p class="lead" style="font-size:12px">Por qué un periodo con beneficio puede no dejar caja: lo que queda pendiente de cobro, lo que aún no se ha pagado, el IVA y el material en almacén. ${linkRep('Cash Flow', perQ + '&periodicity=Monthly', 'Flujo de caja en ERPNext ↗')}</p></div>
    <div><h2>Margen y horas por obra <small style="font-weight:400;color:var(--mut)">toda la vida de la obra</small></h2>${svgB}<p class="lead" style="font-size:12px">Eje vertical: desviación del margen proyectado frente al presupuesto (precio y compras). Eje horizontal: desviación de horas en las fases con horas reales (ejecución). Tamaño: venta. Pulsa una burbuja para ver la obra.</p></div></div>`;
   // Zona 3: tabla maestra
   const sem = s2 => `<span class="tag ${s2 === 'red' ? 'red' : s2 === 'ok' ? 'ok' : ''}" style="${s2 === 'amb' ? 'background:#fff3cd;color:#7a5b00' : ''}">${s2 === 'red' ? 'crítica' : s2 === 'amb' ? 'vigilar' : 'en objetivo'}</span>`;
   const zona3 = `<h2 style="margin-top:22px">Obras <small style="font-weight:400;color:var(--mut)">sin IVA · presupuesto, comprometido y real · vida de la obra · «real contabilizado» es el libro mayor: el equipo de fábrica cuenta como coste al entregarlo en obra, no al recibirlo · pulsa una obra para ver su PyG por partida</small></h2>
   <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Proyecto</th><th>Plazo</th><th class="n">Horas</th><th class="n">Presupuesto</th><th class="n">Comprometido</th><th class="n">Real contabilizado</th><th class="n">Margen proyectado</th><th class="n">Desviación</th></tr>
-  ${obras.sort((a, b) => a.desv - b.desv).map(o => `<tr><td><button class="lnk" data-rentp="${esc(o.p.name)}"><b>${esc(sinDemo(o.p.customer || o.p.project_name))}</b></button><br><small>${erpDoc('Project', o.p.name)} ${tagDoc(ESTADO_PRJ[o.p.status] || o.p.status, 1)}</small></td>
-   <td><small>fin ${fmt(o.p.expected_end_date || o.p.tareas.slice(-1)[0]?.exp_end_date)}</small><br>${o.retraso ? `<b style="color:var(--red)">+${o.retraso} d</b>` : '<small>en plazo</small>'}</td>
+  ${obras.sort((a, b) => a.desv - b.desv).map(o => `<tr><td><button class="lnk" data-rentp="${esc(o.p.name)}"><b>${esc(sinDemo(o.p.customer || o.p.project_name))}</b></button><br><small>${erpDoc('Project', o.p.name)} ${o.p.status === 'Open' ? '' : tagDoc(ESTADO_PRJ[o.p.status] || o.p.status, 1)}</small></td>
+   <td><small>fin ${fmt(o.p.expected_end_date || o.p.tareas.slice(-1)[0]?.exp_end_date)}</small><br>${o.retraso ? `<b style="color:${o.retraso > CFG.umbralRetraso ? 'var(--red)' : '#7a5b00'}">+${o.retraso} d retraso</b>` : '<small>en plazo</small>'}</td>
    <td class="n">${o.hP ? `${o.hR} / ${o.hP} h<br><small style="color:${o.hPct > CFG.umbralHoras ? 'var(--red)' : 'inherit'}">${o.hPct >= 0 ? '+' : ''}${Math.round(o.hPct)} %</small>` : '—'}<br><small>${enlaceErp('task?project=' + encodeURIComponent(o.p.name), 'tareas')}</small></td>
-   <td class="n">venta ${eur(o.r.T.venta)}<br><small>coste ${eur(o.r.T.previsto)} · margen ${eur(o.mPres)} (${pctM(o.mPres, o.r.T.venta)})</small></td>
-   <td class="n">${eur(o.r.T.comprometido)}<br><small><a href="/desk/purchase-order?project=${encodeURIComponent(o.p.name)}&docstatus=1" target="_blank" rel="noopener">pedidos ↗</a></small></td>
-   <td class="n">ingresos ${eur(o.g.ing)}<br><small>gastos ${eur(o.g.gas)} · margen ${eur(o.g.ing - o.g.gas)}</small><br><small>${linkRep('General Ledger', `&project=${encodeURIComponent(o.p.name)}&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}`, 'mayor ↗')}</small></td>
-   <td class="n"><b>${eur(o.mProy)}</b><br><small>${Math.round(o.pctProy * 10) / 10} %</small></td><td class="n" style="color:${o.desv < -0.5 ? 'var(--red)' : 'inherit'}">${o.desv >= 0 ? '+' : ''}${eur(o.desv)}<br>${sem(o.sem)}${o.motivo ? `<br><small>${esc(o.motivo)}</small>` : ''}</td></tr>`).join('')}
-  ${(() => { const t = obras.reduce((a, o) => ({ v: a.v + o.r.T.venta, c: a.c + o.r.T.previsto, cm: a.cm + o.r.T.comprometido, gi: a.gi + o.g.ing, gg: a.gg + o.g.gas, mp: a.mp + o.mProy, d: a.d + o.desv }), { v: 0, c: 0, cm: 0, gi: 0, gg: 0, mp: 0, d: 0 });
-    return `<tr class="tot"><td colspan="3"><b>Total ${obras.length} obra(s)</b></td><td class="n"><b>venta ${eur(t.v)}</b><br><small>coste ${eur(t.c)}</small></td><td class="n"><b>${eur(t.cm)}</b></td><td class="n"><b>${eur(t.gi - t.gg)}</b><br><small>ingresos ${eur(t.gi)} · gastos ${eur(t.gg)}</small></td><td class="n"><b>${eur(t.mp)}</b><br><small>${pctM(t.mp, t.v)}</small></td><td class="n"><b>${t.d >= 0 ? '+' : ''}${eur(t.d)}</b></td></tr>`; })()}</table></div>`;
+   <td class="n">venta ${eur(o.r.T.venta)}<br><small>${o.sinPres ? '<span class="tag mut">sin presupuesto de coste</span>' : `coste ${eur(o.r.T.previsto)} · margen ${eur(o.mPres)} (${pctM(o.mPres, o.r.T.venta)})`}</small></td>
+   <td class="n">${eur(o.r.T.comprometido)}<br><small><a href="/desk/purchase-order?project=${encodeURIComponent(o.p.name)}&docstatus=1&per_received=${encodeURIComponent(JSON.stringify(['<', 100]))}" target="_blank" rel="noopener">pendientes de recibir ↗</a></small></td>
+   <td class="n">ingresos ${eur(o.g.ing)}<br><small>gastos ${eur(o.g.gas)} · margen ${eur(o.g.ing - o.g.gas)}</small><br><small>${pygProyectos([o.p.name], (o.p.creation || hoy).slice(0, 10) < `${HOY.getFullYear()}-01-01` ? (o.p.creation || '').slice(0, 10) : `${HOY.getFullYear()}-01-01`, hoy, 'PyG ↗')} · ${linkRep('General Ledger', `&project=${encodeURIComponent(JSON.stringify([o.p.name]))}&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}`, 'mayor ↗')}</small></td>
+   <td class="n">${o.sinPres ? '—<br><small>sin presupuesto</small>' : `<b>${eur(o.mProy)}</b><br><small>${pc(o.pctProy)}</small>`}</td><td class="n" style="color:${o.desv < -0.5 ? 'var(--red)' : 'inherit'}">${o.sinPres ? '—' : eurS(o.desv)}<br>${sem(o.sem)}${o.motivo ? `<br><small>${esc(o.motivo)}</small>` : ''}</td></tr>`).join('')}
+  ${(() => { const t = obras.reduce((a, o) => ({ v: a.v + o.r.T.venta, vp: a.vp + (o.sinPres ? 0 : o.r.T.venta), c: a.c + o.r.T.previsto, cm: a.cm + o.r.T.comprometido, gi: a.gi + o.g.ing, gg: a.gg + o.g.gas, mp: a.mp + (o.sinPres ? 0 : o.mProy), d: a.d + o.desv }), { v: 0, vp: 0, c: 0, cm: 0, gi: 0, gg: 0, mp: 0, d: 0 }), nsp = obras.filter(o => o.sinPres).length;
+    return `<tr class="tot"><td colspan="3"><b>Total ${obras.length} obra(s)</b></td><td class="n"><b>venta ${eur(t.v)}</b><br><small>coste ${eur(t.c)}</small></td><td class="n"><b>${eur(t.cm)}</b></td><td class="n"><b>${eur(t.gi - t.gg)}</b><br><small>ingresos ${eur(t.gi)} · gastos ${eur(t.gg)}</small></td><td class="n"><b>${eur(t.mp)}</b><br><small>${pctM(t.mp, t.vp)}${nsp ? ` · sin contar ${nsp} sin presupuesto` : ''}</small></td><td class="n"><b>${eurS(t.d)}</b></td></tr>`; })()}</table></div>`;
   // Zona 4: ventas y facturación + cobros
   const VF = st.vfil || 'todas', TV = { c: 0, f: 0, b: 0, p: 0 };
   const filasV = sos.filter(so => casa(so.name, so.customer, D.proyectos.find(p => p.sales_order === so.name)?.name)).map(so => { const pr = D.proyectos.find(p => p.sales_order === so.name), fs = (D.facturas || []).filter(f => f.pedido === so.name || (pr && f.project === pr.name)), conf = fs.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.net_total || 0), 0), bo = fs.filter(f => f.docstatus === 0).reduce((t, f) => t + (f.net_total || 0), 0), cont = so.net_total || 0;
@@ -1717,8 +1733,9 @@ function vRentabilidad() {
   // Alertas por severidad: lo rojo primero, cada una con su documento en ERPNext
   const al = [];
   K.obras.filter(o => o.p.status === 'Open').forEach(o => {
-    if (o.pctProy < CFG.margenObjetivo - 5) al.push([3, 'Margen', `${sinDemo(o.p.customer || o.p.project_name)}: margen proyectado ${Math.round(o.pctProy * 10) / 10} % (objetivo ${CFG.margenObjetivo} %), ${eur(o.desv)} frente a presupuesto`, erpDoc('Project', o.p.name), o.p.name]);
-    else if (o.pctProy < CFG.margenObjetivo) al.push([2, 'Margen', `${sinDemo(o.p.customer || o.p.project_name)}: margen proyectado ${Math.round(o.pctProy * 10) / 10} %, por debajo del ${CFG.margenObjetivo} %`, erpDoc('Project', o.p.name), o.p.name]);
+    const nom = sinDemo(o.p.customer || o.p.project_name);
+    if (o.sinPres) al.push([1, 'Sin presupuesto', `${nom}: la obra no tiene presupuesto de coste (pedidos de compra del plan), el margen no se puede medir`, erpDoc('Project', o.p.name), o.p.name]);
+    else if (o.pctProy < CFG.margenObjetivo) al.push([o.pctProy < CFG.margenObjetivo - 5 ? 3 : 2, 'Margen', Math.abs(o.desv) < 0.5 ? `${nom}: margen presupuestado ${pc(o.pctPres)} (objetivo ${CFG.margenObjetivo} %): el presupuesto ya nació por debajo` : `${nom}: margen proyectado ${pc(o.pctProy)} (objetivo ${CFG.margenObjetivo} %), ${eurS(o.desv)} frente a presupuesto`, erpDoc('Project', o.p.name), o.p.name]);
     if (o.hPct > CFG.umbralHoras) al.push([o.hPct > 2 * CFG.umbralHoras ? 3 : 2, 'Horas', `${sinDemo(o.p.customer || o.p.project_name)}: ${o.hR} h reales frente a ${o.hP} h previstas (+${Math.round(o.hPct)} %)`, enlaceErp('task?project=' + encodeURIComponent(o.p.name), 'tareas'), o.p.name]);
     if (o.retraso > CFG.umbralRetraso) al.push([o.retraso > 2 * CFG.umbralRetraso ? 3 : 2, 'Plazo', `${sinDemo(o.p.customer || o.p.project_name)}: fases con ${o.retraso} días de retraso`, enlaceErp('task?project=' + encodeURIComponent(o.p.name) + '&status=Overdue', 'tareas'), o.p.name]); });
   pend.forEach(f => { const dv = f.due_date && f.due_date < hoy ? diasDesde(f.due_date) : 0; if (dv > 0) al.push([dv > 15 ? 3 : 2, 'Impago', `${sinDemo(f.customer)}: ${eur(f.outstanding_amount)} vencidos hace ${dv} días`, erpDoc('Sales Invoice', f.name), f.project]); });
