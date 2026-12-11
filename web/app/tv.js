@@ -20,6 +20,9 @@ const CFG = {
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
   preciosDemo: true,
+  olq: { empresa: 'On Level Quality SL', tarifa: 'Tarifa On Level 2026', impuestos: 'IVA 21% repercutido - OLQ', fg: 'Finished Goods - OLQ', wip: 'Work In Progress - OLQ', src: 'Stores - OLQ', cliente: 'TECNI-VALLÈS SL' },
+  compraFamilia: { 'Ascensores domésticos': 'OLQ-ASC-FAB', 'Elevadores verticales': 'OLQ-PLAT-VERT', 'Sillas salvaescaleras': 'OLQ-SILLA-REC', 'Plataformas salvaescaleras': 'OLQ-PLAT-VERT', 'Montacargas': 'OLQ-ASC-FAB' },
+  cuentasCobro: { 'Transferencia bancaria': '1210 - Banco Demo - TV', 'Bizum': '1210 - Banco Demo - TV', 'Credit Card': '1210 - Banco Demo - TV', 'Cash': '1110 - Efectivo - TV' },
   cuentaBanco: 'Cuenta principal TECNI-VALLÈS - Banco principal (pendiente)', cuentaBancoContable: '1210 - Banco Demo - TV',
   familiasProducto: ['Ascensores domésticos', 'Elevadores verticales', 'Sillas salvaescaleras', 'Plataformas salvaescaleras', 'Montacargas', 'Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras'],
   posthogKey: '', // clave pública del proyecto de PostHog (empieza por phc_); vacía = sin PostHog
@@ -82,11 +85,11 @@ async function cargar() {
     seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'tv_hito', 'movimiento_banco', 'payment_type'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito', 'project'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
     seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
-    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
   const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
@@ -95,13 +98,13 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
-  D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden'], [], 'orden asc', 1000);
+  D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['name', 'parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty', 'rate'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresSO.length ? seguro('Payment Schedule', ['name', 'parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
-    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
+    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task', 'orden_fabricacion'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
   const fNoCat = CFG.familiasProducto.concat(['Mantenimiento y servicios']);
@@ -137,19 +140,23 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
-    seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'outstanding_amount', 'docstatus', 'factura_pdf', 'posting_date'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    seguro('Purchase Invoice Item', ['parent', 'purchase_order'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Invoice'),
+    seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'net_total', 'outstanding_amount', 'docstatus', 'factura_pdf', 'posting_date', 'extra_concepto', 'extra_horas', 'extra_importe', 'extra_repercutido'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Purchase Invoice Item', ['parent', 'purchase_order', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Invoice'),
     seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500),
-    seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt')]);
-  D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; });
+    seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus', 'item_code', 'item_name', 'project'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt'),
+    seguro('Purchase Order Item', ['parent', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Order'),
+    seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto'], [], 'fecha desc', 2000),
+    seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500)]);
+  D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
-  D.pagos = pagos; D.movimientos = movs;
-  D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; }));
+  D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes;
+  D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
+    po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
   D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
   D.cargado = true;
 }
@@ -202,6 +209,8 @@ const VISTAS = [
   ['expediente', 'Expediente', '', true],
   ['facturacion', 'Cobros y facturas', ''],
   ['compras', 'Compras y pagos', ''],
+  ['pyg', 'Cuenta de resultados', ''],
+  ['rentabilidad', 'Rentabilidad', ''],
   ['banco', 'Banco', ''],
   ['captacion', 'Captación y CAC', ''],
   ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
@@ -222,8 +231,8 @@ const VISTAS = [
 const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
   ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
-  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['gantt', 'entregas', 'montaje', 'control']],
-  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco']],
+  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
+  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
@@ -1171,13 +1180,15 @@ function formCobro(clave) {
   abrirCajon(`Registrar cobro · ${nombreHito(p)}`, `
    <p class="lead" style="margin:0">${esc(sinDemo(so.customer))} · pedido ${esc(so.name)}</p>
    <div class="dos"><label>Importe recibido €<input name="importe" type="number" step="0.01" min="0.01" required value="${p.payment_amount}"></label><label>Fecha del cobro<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label></div>
-   <label>Nº de operación de la transferencia<input name="ref" required placeholder="Referencia del banco o concepto"></label>
-   <label>Justificante (PDF o foto) <small>se guarda privado, adjunto al cobro</small><input name="pdf" type="file" accept="application/pdf,image/*" required></label>
+   <div class="dos"><label>Forma de pago<select name="modo"><option value="Transferencia bancaria">Transferencia bancaria</option><option value="Bizum">Bizum</option><option value="Credit Card">Tarjeta (TPV)</option><option value="Cash">Efectivo</option></select></label>
+   <label>Nº de operación / referencia<input name="ref" required placeholder="Referencia del banco, Bizum o TPV"></label></div>
+   <label>Justificante (PDF, foto o captura) <small>se guarda privado, adjunto al cobro</small><input name="pdf" type="file" accept="application/pdf,image/*" required></label>
    <p class="lead" style="margin:0;font-size:12px">El cobro queda pendiente de validar. Administración lo valida al comprobarlo en el banco (mejor si ya está casado con el extracto) y entonces se crea la factura del hito${p === plazosCobro(so)[0] ? ' y se lanza la producción' : ''}.</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar cobro</button>`,
   async f => {
-    const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Sales Order', dn: so.name, party_amount: +f.importe.value, bank_account: CFG.cuentaBancoContable });
-    Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: 'Transferencia bancaria', bank_account: CFG.cuentaBanco, tv_hito: p.name, paid_amount: +f.importe.value, received_amount: +f.importe.value });
+    const modo = f.modo.value, cuenta = CFG.cuentasCobro[modo] || CFG.cuentaBancoContable;
+    const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Sales Order', dn: so.name, party_amount: +f.importe.value, bank_account: cuenta });
+    Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: modo, paid_to: cuenta, bank_account: modo === 'Cash' ? null : CFG.cuentaBanco, tv_hito: p.name, paid_amount: +f.importe.value, received_amount: +f.importe.value });
     (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; if (p.payment_term) r.payment_term = p.payment_term; });
     const g = await crear(pe);
     const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true);
@@ -1205,9 +1216,9 @@ function formValidarCobro(name) {
     let msg = `Cobro validado`;
     if (!p.factura) { const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
     if (primero) {
-      const plan = await crearPlan(await leer('Sales Order', so.name)); await completarPresupuestos().catch(() => 0);
+      const plan = await crearPlan(await leer('Sales Order', so.name)); await recargar(); await completarPresupuestos().catch(() => 0);
       const r = await confirmarCompras(plan.compras);
-      msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
+      msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.fabrica ? ` · ON LEVEL: pedido ${r.fabrica.so}${r.fabrica.wo ? ' y orden de fabricación ' + r.fabrica.wo : ''}` : ''}${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
     }
     await recargar(); toast(msg);
   });
@@ -1217,14 +1228,15 @@ async function confirmarCompras(nombres) {
   const r = { ok: 0, mal: [] };
   for (const n of nombres) { const po = await leer('Purchase Order', n).catch(() => null); if (!po || po.docstatus !== 0) continue;
     if (!(po.grand_total > 0)) { r.mal.push(`${n} sin precio`); continue; }
-    try { await validar(po); r.ok++; } catch (e) { r.mal.push(n); } }
+    try { const v = await validar(po); r.ok++; const of = await crearOrdenFabrica(v).catch(e => { console.warn('Fábrica', e); return null; }); if (of) r.fabrica = of; } catch (e) { r.mal.push(n); } }
   return r;
 }
 async function facturarHito(so, p) {
   const si = await call('erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice', { source_name: so.name });
   const parte = (p.invoice_portion || (p.payment_amount / so.grand_total * 100)) / 100;
   si.items.forEach(i => { const full = (so.lineas.find(l => l.name === i.so_detail) || {}).rate ?? i.rate; i.qty = (so.lineas.find(l => l.name === i.so_detail) || {}).qty ?? i.qty; i.rate = Math.round(full * parte * 100) / 100; i.price_list_rate = i.rate; i.discount_percentage = 0; i.margin_type = ''; });
-  Object.assign(si, { posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
+  const prj = D.proyectos.find(x => x.sales_order === so.name)?.name || so.project || null; if (prj) si.items.forEach(i => { i.project = prj; });
+  Object.assign(si, { project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
   return crear(si);
 }
 function bloqueCompras(pr) {
@@ -1257,7 +1269,12 @@ function formFacturaProv(poName) {
    <p class="lead" style="margin:0">Pedido ${esc(po.name)} · ${eur(po.grand_total)} sin IVA</p>
    <div class="dos"><label>Nº de factura del proveedor<input name="bill_no" required></label><label>Fecha de la factura<input name="bill_date" type="date" required value="${hoy}" max="${hoy}"></label></div>
    <label>PDF de la factura<input name="pdf" type="file" accept="application/pdf,image/*" required></label>
-   <p class="lead" style="margin:0;font-size:12px">Se crea la factura de compra en borrador con las líneas del pedido y el IVA soportado. Revisa que el importe coincida con el PDF y valídala.</p>`,
+   <fieldset class="bomset"><legend>¿Factura más de lo pedido?</legend>
+    <label>Concepto del adicional <small>p. ej. 30 h de fabricación por encima del presupuesto</small><input name="extra_concepto"></label>
+    <div class="dos"><label>Horas adicionales<input name="extra_horas" type="number" step="0.5" min="0" value="0"></label><label>Importe adicional € (sin IVA)<input name="extra_importe" type="number" step="0.01" min="0" value="0"></label></div>
+    <label class="chk"><input type="checkbox" name="extra_repercutido"> Se repercute al cliente</label>
+    <label>Importe a facturar al cliente € (sin IVA) <small>solo si se repercute</small><input name="extra_cliente" type="number" step="0.01" min="0" value="0"></label></fieldset>
+   <p class="lead" style="margin:0;font-size:12px">Se crea la factura de compra en borrador con las líneas del pedido, el adicional (si lo hay) y el IVA soportado. El adicional sube el coste real de la fase y de la obra; si no se repercute, baja el margen. Revisa que el total coincida con el PDF y valídala.</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar factura</button>`,
   async f => {
     if (po.docstatus === 0) await validar(await leer('Purchase Order', po.name));
@@ -1266,11 +1283,28 @@ function formFacturaProv(poName) {
       : await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_invoice', { source_name: po.name });
     const tax = await leer('Purchase Taxes and Charges Template', CFG.impuestos).catch(() => null);
     Object.assign(pi, { bill_no: f.bill_no.value.trim(), bill_date: f.bill_date.value, posting_date: hoy, set_posting_time: 1 });
+    const exI = +f.extra_importe.value || 0, exH = +f.extra_horas.value || 0, exC = f.extra_concepto.value.trim();
+    if (exI > 0) { const base = pi.items[0]; pi.items.push({ item_code: base.item_code, item_name: base.item_name, qty: 1, rate: exI, price_list_rate: exI, uom: base.uom, stock_uom: base.stock_uom, conversion_factor: 1, project: po.project, expense_account: base.expense_account, cost_center: base.cost_center,
+      description: `Adicional: ${exC || 'trabajos adicionales'}${exH ? ` (${exH} h)` : ''}${f.extra_repercutido.checked ? '' : ' · no repercutido al cliente'}` });
+      Object.assign(pi, { extra_concepto: exC || 'Trabajos adicionales', extra_horas: exH, extra_importe: exI, extra_repercutido: f.extra_repercutido.checked ? 1 : 0 }); }
     if (tax && !(pi.taxes || []).length) { pi.taxes_and_charges = tax.name; pi.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, category: t.category || 'Total', add_deduct_tax: t.add_deduct_tax || 'Add' })); }
     const g = await crear(pi);
     const url = await subirArchivo(f.pdf.files[0], 'Purchase Invoice', g.name, 'factura_pdf', true);
     await fijar('Purchase Invoice', g.name, { factura_pdf: url });
-    await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA. Revísala y valídala`);
+    let extraMsg = '';
+    if (exI > 0) {
+      const pt = partidaDe(pi.items[0].item_code, pi.items[0].item_name), fase = D.tareas.find(t => t.project === po.project && FASE_PARTIDA[pt]?.[0].test(t.subject));
+      if (fase && exH) await fijar('Task', fase.name, { horas_reales: (fase.horas_reales || 0) + exH });
+      if (f.extra_repercutido.checked && +f.extra_cliente.value > 0) {
+        const so = D.pedidos.find(s => s.name === D.proyectos.find(x => x.name === po.project)?.sales_order), artV = { 'Albañilería': 'TV-SRV-ALB', 'Pintura': 'TV-SRV-PINT', 'Instalación eléctrica': 'TV-SRV-ELEC', 'Proyecto y licencias': 'TV-SRV-PROY', 'Montaje e instalación': 'TV-SRV-MONT-A', 'Desmontaje': 'TV-SRV-DESM' }[pt] || 'TV-OPC';
+        const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null);
+        const si = await crear({ doctype: 'Sales Invoice', company: CFG.empresa, customer: so?.customer, project: po.project, posting_date: hoy, set_posting_time: 1, currency: 'EUR', selling_price_list: CFG.tarifa, remarks: `Trabajos adicionales: ${exC}`,
+          items: [{ item_code: artV, qty: 1, rate: +f.extra_cliente.value, price_list_rate: +f.extra_cliente.value, description: `Trabajos adicionales: ${exC}${exH ? ` (${exH} h)` : ''}`, project: po.project }],
+          ...(tax ? { taxes_and_charges: tax.name, taxes: tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center })) } : {}) });
+        extraMsg = ` · adicional repercutido: factura ${si.name} al cliente en borrador`;
+      } else extraMsg = ' · adicional no repercutido: baja el margen de la obra';
+    }
+    await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA${extraMsg}. Revísala y valídala`);
   });
 }
 function formRecibir(poName) {
@@ -1392,6 +1426,65 @@ function vBanco() {
      <td>${p ? `${tagEstado('Casado')} ${esc(p.tipo)} ${esc(p.quien)} · ${enlaceErp('payment-entry/' + encodeURIComponent(p.name), p.name)}` : opts.length ? `<select data-casar="${esc(m.name)}"><option value="">Casar con…</option>${opts.map(o => `<option value="${esc(o.name)}">${esc(o.tipo)} ${esc(o.quien)} · ${fmt(o.posting_date)}</option>`).join('')}</select>` : tagEstado('Sin casar')}</td></tr>`; }).join('')}</table>` : '<p class="vacio">Todavía no hay movimientos importados.</p>'}`;
 }
 
+// ---------------------------------------------------------------- RENTABILIDAD POR OBRA Y CUENTA DE RESULTADOS
+function rentabilidad(pr) {
+  const so = D.pedidos.find(s => s.name === pr.sales_order), cs = costesProyecto(pr), v = {};
+  (so?.lineas || []).forEach(l => { const pt = /^TV-SRV|^TV-OPC/.test(l.item_code) && l.item_code !== 'TV-OPC' ? partidaDe(l.item_code, l.item_name) : 'Equipo y fabricación'; v[pt] = (v[pt] || 0) + (l.rate || 0) * (l.qty || 1); });
+  const extrasV = (D.facturas || []).filter(f => f.docstatus < 2 && !f.tv_hito && f.proyecto === pr.name); extrasV.forEach(f => { v['Otros'] = (v['Otros'] || 0) + (f.net_total || 0); });
+  const pts = PARTIDAS.filter(p => v[p] || cs[p]);
+  const filas = pts.map(p => { const c = cs[p] || { previsto: 0, real: 0, cierre: 0 }, venta = v[p] || 0; return { p, venta, ...c, mPrev: venta - c.previsto, mCierre: venta - c.cierre }; });
+  const T = filas.reduce((a, f) => ({ venta: a.venta + f.venta, previsto: a.previsto + f.previsto, real: a.real + f.real, cierre: a.cierre + f.cierre }), { venta: 0, previsto: 0, real: 0, cierre: 0 });
+  const extras = pr.compras.flatMap(po => (po.facturas || []).filter(f => f.extra_importe > 0).map(f => ({ ...f, po })));
+  return { so, filas, T, extras };
+}
+const pctM = (a, b) => b ? Math.round(a / b * 1000) / 10 + ' %' : '—';
+function vRentabilidad() {
+  const ps = D.proyectos.filter(p => p.sales_order).map(p => ({ p, r: rentabilidad(p) })).filter(x => x.r.T.venta);
+  const sel = st.rentP && ps.find(x => x.p.name === st.rentP);
+  if (sel) return detalleRentabilidad(sel.p, sel.r);
+  return `<h1>Rentabilidad por obra</h1><p class="lead">Venta firmada frente a coste previsto (pedidos de compra al lanzar la obra) y coste real (recepciones y facturas de proveedor, con sus adicionales). «Al cierre» completa lo que aún no se ha facturado con lo previsto.</p>
+  <table><tr><th>Obra</th><th class="n">Venta</th><th class="n">Coste previsto</th><th class="n">Coste real</th><th class="n">Coste al cierre</th><th class="n">Margen previsto</th><th class="n">Margen al cierre</th><th class="n">Desviación</th></tr>
+  ${ps.map(({ p, r }) => { const d = r.T.cierre - r.T.previsto; return `<tr><td><button class="lnk" data-rentp="${esc(p.name)}">${esc(sinDemo(p.customer || p.project_name))}</button><br><small>${esc(p.name)}</small></td><td class="n">${eur(r.T.venta)}</td><td class="n">${eur(r.T.previsto)}</td><td class="n">${eur(r.T.real)}</td><td class="n">${eur(r.T.cierre)}</td>
+   <td class="n">${eur(r.T.venta - r.T.previsto)}<br><small>${pctM(r.T.venta - r.T.previsto, r.T.venta)}</small></td><td class="n"><b>${eur(r.T.venta - r.T.cierre)}</b><br><small>${pctM(r.T.venta - r.T.cierre, r.T.venta)}</small></td><td class="n" style="color:${d > 0.5 ? 'var(--red)' : 'inherit'}">${d > 0.5 ? '+' : ''}${eur(d)}</td></tr>`; }).join('')}</table>`;
+}
+function detalleRentabilidad(p, r) {
+  const hs = p.tareas.filter(t => t.expected_time || t.horas_reales);
+  return `<p style="margin:0 0 6px"><button class="lnk" data-rentp="">← Todas las obras</button></p><h1>${esc(sinDemo(p.customer || p.project_name))}</h1>
+  <p class="lead">${esc(p.name)} · pedido ${esc(r.so?.name || '')} · ${enlaceErp('project/' + encodeURIComponent(p.name), 'Proyecto en ERPNext (costes y margen)')} · <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(p.name)}&period_start_date=${HOY.getFullYear()}-01-01&period_end_date=${HOY.getFullYear()}-12-31&periodicity=Monthly" target="_blank" rel="noopener">Cuenta de resultados de la obra ↗</a> · <a href="/desk/query-report/General Ledger?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(p.name)}" target="_blank" rel="noopener">Asientos de la obra ↗</a></p>
+  <div class="kpis"><div class="kpi"><small>Venta</small><b>${eur(r.T.venta)}</b><span>sin IVA</span></div><div class="kpi"><small>Margen previsto</small><b>${eur(r.T.venta - r.T.previsto)}</b><span>${pctM(r.T.venta - r.T.previsto, r.T.venta)}</span></div>
+   <div class="kpi"><small>Margen al cierre</small><b>${eur(r.T.venta - r.T.cierre)}</b><span>${pctM(r.T.venta - r.T.cierre, r.T.venta)}</span></div><div class="kpi"><small>Desviación de coste</small><b style="color:${r.T.cierre - r.T.previsto > 0.5 ? 'var(--red)' : 'inherit'}">${eur(r.T.cierre - r.T.previsto)}</b><span>coste real ${eur(r.T.real)}</span></div></div>
+  <h2>Partida a partida</h2><table><tr><th>Partida</th><th class="n">Venta</th><th class="n">Coste previsto</th><th class="n">Coste real</th><th class="n">Desviación</th><th class="n">Margen previsto</th><th class="n">Margen al cierre</th></tr>
+  ${r.filas.map(f => { const d = f.cierre - f.previsto; return `<tr><td>${esc(f.p)}${f.real ? '' : '<br><small>sin facturar aún</small>'}</td><td class="n">${eur(f.venta)}</td><td class="n">${eur(f.previsto)}</td><td class="n">${eur(f.real)}</td><td class="n" style="color:${d > 0.5 ? 'var(--red)' : 'inherit'}">${d > 0.5 ? '+' : ''}${eur(d)}</td><td class="n">${eur(f.mPrev)}<br><small>${pctM(f.mPrev, f.venta)}</small></td><td class="n"><b>${eur(f.mCierre)}</b><br><small>${pctM(f.mCierre, f.venta)}</small></td></tr>`; }).join('')}
+  <tr><td><b>Total</b></td><td class="n"><b>${eur(r.T.venta)}</b></td><td class="n"><b>${eur(r.T.previsto)}</b></td><td class="n"><b>${eur(r.T.real)}</b></td><td class="n"><b>${eur(r.T.cierre - r.T.previsto)}</b></td><td class="n"><b>${eur(r.T.venta - r.T.previsto)}</b></td><td class="n"><b>${eur(r.T.venta - r.T.cierre)}</b></td></tr></table>
+  ${r.extras.length ? `<h2>Adicionales facturados por proveedores</h2><table><tr><th>Proveedor</th><th>Concepto</th><th class="n">Horas</th><th class="n">Importe</th><th>Al cliente</th></tr>${r.extras.map(x => `<tr><td>${esc(sinDemo(x.supplier))}</td><td>${esc(x.extra_concepto || '')}</td><td class="n">${x.extra_horas || 0}</td><td class="n">${eur(x.extra_importe)}</td><td>${x.extra_repercutido ? tagEstado('Repercutido') : '<span class="tag red">No repercutido</span>'}</td></tr>`).join('')}</table>` : ''}
+  <h2>Horas por fase</h2><table><tr><th>Fase</th><th class="n">Previstas</th><th class="n">Reales</th><th class="n">Desviación</th><th class="n">Coste previsto</th><th class="n">Coste real</th></tr>${hs.map(t => { const d = (t.horas_reales || 0) - (t.expected_time || 0); return `<tr><td>${esc(t.subject)}</td><td class="n">${t.expected_time || 0} h</td><td class="n">${t.horas_reales || 0} h</td><td class="n" style="color:${d > 0 ? 'var(--red)' : 'inherit'}">${d > 0 ? '+' : ''}${d} h</td><td class="n">${eur(t.coste_previsto || 0)}</td><td class="n">${eur(t.coste_real || 0)}</td></tr>`; }).join('')}</table>`;
+}
+function vPyG() {
+  const a = HOY.getFullYear(), P = st.pygProy || '';
+  if (!st.pyg || st.pyg.clave !== a + '|' + P) { st.pyg = { clave: a + '|' + P, cargando: true }; cargarPyG(a, P).then(r => { st.pyg = { clave: a + '|' + P, ...r }; if (st.vista === 'pyg') pintar(); }).catch(e => { st.pyg = { clave: a + '|' + P, error: e.message }; if (st.vista === 'pyg') pintar(); }); }
+  const g = st.pyg, ms = [...Array(12)].map((_, i) => i);
+  const sel = `<select data-pygproy style="max-width:320px"><option value="">Toda la empresa</option>${D.proyectos.filter(p => p.sales_order).map(p => `<option value="${esc(p.name)}" ${p.name === P ? 'selected' : ''}>${esc(sinDemo(p.customer || ''))} · ${esc(p.name)}</option>`).join('')}</select>`;
+  const head = `<h1>Cuenta de resultados ${a}</h1><p class="lead">Ingresos y gastos contabilizados en ERPNext (facturas validadas, recepciones de compra, cobros no cuentan). Elige una obra para ver solo la suya. <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&period_start_date=${a}-01-01&period_end_date=${a}-12-31&periodicity=Monthly${P ? '&project=' + encodeURIComponent(P) : ''}" target="_blank" rel="noopener">Abrir en ERPNext ↗</a></p><div class="bar">${sel}</div>`;
+  if (g.cargando) return head + '<p class="vacio">Cargando asientos…</p>';
+  if (g.error) return head + `<p class="aviso">${esc(g.error)}</p>`;
+  const fila = (c, cls = '') => `<tr class="${cls}"><td>${esc(c.nombre)}</td>${ms.map(m => `<td class="n">${c.m[m] ? eur(c.m[m]) : ''}</td>`).join('')}<td class="n"><b>${eur(c.total)}</b></td></tr>`;
+  const tot = (xs, nombre) => ({ nombre, m: ms.map(m => xs.reduce((s, c) => s + (c.m[m] || 0), 0)), total: xs.reduce((s, c) => s + c.total, 0) });
+  const I = tot(g.ingresos, 'Total ingresos'), G = tot(g.gastos, 'Total gastos'), R = { nombre: 'Resultado', m: ms.map(m => I.m[m] - G.m[m]), total: I.total - G.total };
+  return head + `<div class="kpis"><div class="kpi"><small>Ingresos</small><b>${eur(I.total)}</b><span>sin IVA</span></div><div class="kpi"><small>Gastos</small><b>${eur(G.total)}</b><span>&nbsp;</span></div><div class="kpi"><small>Resultado</small><b style="color:${R.total < 0 ? 'var(--red)' : 'inherit'}">${eur(R.total)}</b><span>${pctM(R.total, I.total)} sobre ingresos</span></div></div>
+  <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Cuenta</th>${ms.map(m => `<th class="n">${new Date(a, m, 1).toLocaleDateString('es-ES', { month: 'short' })}</th>`).join('')}<th class="n">Total</th></tr>
+  <tr><td colspan="14"><b>Ingresos (grupo 7)</b></td></tr>${g.ingresos.map(c => fila(c)).join('')}${fila(I, 'tot')}
+  <tr><td colspan="14"><b>Gastos (grupo 6)</b></td></tr>${g.gastos.map(c => fila(c)).join('')}${fila(G, 'tot')}${fila(R, 'tot')}</table></div>`;
+}
+async function cargarPyG(a, proy) {
+  const cuentas = await lista('Account', ['name', 'root_type'], [['company', '=', CFG.empresa], ['root_type', 'in', ['Income', 'Expense']], ['is_group', '=', 0]], null, 2000);
+  const tipo = Object.fromEntries(cuentas.map(c => [c.name, c.root_type]));
+  const f = [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['posting_date', 'between', [`${a}-01-01`, `${a}-12-31`]], ['account', 'in', cuentas.map(c => c.name)]]; if (proy) f.push(['project', '=', proy]);
+  const gl = await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date'], f, 'posting_date asc', 20000);
+  const agg = {}; gl.forEach(e => { const t = tipo[e.account], m = +e.posting_date.slice(5, 7) - 1, v = t === 'Income' ? e.credit - e.debit : e.debit - e.credit; const c = agg[e.account] = agg[e.account] || { nombre: e.account.replace(/ - TV$/, ''), tipo: t, m: {}, total: 0 }; c.m[m] = (c.m[m] || 0) + v; c.total += v; });
+  const xs = Object.values(agg).filter(c => Math.abs(c.total) > 0.005).sort((x, y) => x.nombre.localeCompare(y.nombre));
+  return { ingresos: xs.filter(c => c.tipo === 'Income'), gastos: xs.filter(c => c.tipo === 'Expense') };
+}
+
 // ---------------------------------------------------------------- CONFIGURADOR (presupuesto en la visita, como un configurador de coches)
 // Modelo + opciones (TV Opcion en ERPNext: puertas, suelos, techos, colores, medidas, obra). El precio se recalcula al momento
 // y al terminar se crea la oferta en borrador ligada a la visita, con la configuración guardada para poder reconfigurarla.
@@ -1407,7 +1500,7 @@ function gruposCfg(it) {
 }
 function iniciarCfg(item, previo = {}) {
   const it = D.productos.find(p => p.item_code === item); const sel = {}, val = {};
-  if (it) gruposCfg(it).forEach(g => { if (g.eleccion === 'Una') sel[g.nombre] = [(g.ops.find(o => o.defecto) || g.ops[0]).name]; else if (g.eleccion === 'Varias') sel[g.nombre] = [];
+  if (it) gruposCfg(it).forEach(g => { if (g.eleccion === 'Una') sel[g.nombre] = [(g.ops.find(o => o.defecto) || g.ops[0]).name]; else if (g.eleccion === 'Varias') sel[g.nombre] = g.ops.filter(o => o.defecto).map(o => o.name);
     g.ops.forEach(o => { if (o.parametro && val[o.parametro] == null && g.eleccion === 'Automática') val[o.parametro] = o.incluido || 0; }); });
   if (val['Paradas'] == null) val['Paradas'] = 2;
   return { ...previo, item, familia: it?.item_group, sel, val, imp: {}, dto: previo.dto || 0 };
@@ -1814,6 +1907,8 @@ async function crearPlan(so) {
   }
   const ya = await lista('Purchase Order', ['name'], [['project', '=', proyecto], ['docstatus', '<', 2]], 'creation asc', 50);
   if (ya.length) return { proyecto, compras: ya.map(x => x.name) };
+  const qn = (so.items || []).map(i => i.prevdoc_docname).find(Boolean), qd = qn && await leer('Quotation', qn).catch(() => null);
+  if (qd?.configuracion) return planDesdeCfg(so, proyecto, JSON.parse(qd.configuracion));
   // Plan de compra: la lista de materiales de cada producto, agrupada por proveedor (ON LEVEL, albañil, pintor, montaje…).
   // Sin lista de materiales, el equipo completo se pide a ON LEVEL con precio a confirmar.
   const porProv = {};
@@ -1831,6 +1926,133 @@ async function crearPlan(so) {
     compras.push(po.name);
   }
   return { proyecto, compras };
+}
+
+// Plan de compras desde la configuración vendida: el equipo (modelo + opciones de fábrica) a ON LEVEL y cada servicio a su subcontrata,
+// al coste de cada opción. Así el presupuesto de coste de cada partida sale de lo que se vendió.
+const PARTIDAS = ['Equipo y fabricación', 'Montaje e instalación', 'Proyecto y licencias', 'Albañilería', 'Pintura', 'Instalación eléctrica', 'Desmontaje', 'Otros'];
+function partidaDe(code, name = '') {
+  // Por código de artículo (servicios TV-SRV-*, subcontratas OLQ-ALB / OLQ-MONT); el resto es equipo de fábrica.
+  const c = String(code || '').toUpperCase(), n = norm(name);
+  if (/^TV-SRV-(PROY|LIC)/.test(c)) return 'Proyecto y licencias';
+  if (/^TV-SRV-ALB|^OLQ-ALB/.test(c) || /^(obra civil|albañil)/.test(n)) return 'Albañilería';
+  if (/^TV-SRV-PINT/.test(c) || /^pintura/.test(n)) return 'Pintura';
+  if (/^TV-SRV-ELEC/.test(c)) return 'Instalación eléctrica';
+  if (/^TV-SRV-DESM/.test(c)) return 'Desmontaje';
+  if (/^TV-SRV-MONT|^OLQ-MONT/.test(c) || /^(servicio de )?montaje/.test(n)) return 'Montaje e instalación';
+  return 'Equipo y fabricación'; }
+const FASE_PARTIDA = { 'Equipo y fabricación': [/fabricaci/i, '04 · Fabricación', 'Producción', 120], 'Albañilería': [/obra civil|alba/i, '06 · Obra civil y preparación del hueco', 'Montaje', 24], 'Pintura': [/pintur/i, '08b · Pintura y acabados', 'Montaje', 12],
+  'Montaje e instalación': [/montaje (mec|del|e inst)/i, '08 · Montaje mecánico y eléctrico', 'Montaje', 32], 'Instalación eléctrica': [/^\d+\w? · Instalación eléctrica/i, '08c · Instalación eléctrica', 'Montaje', 8],
+  'Proyecto y licencias': [/proyecto de arquitectura|licencia de obra/i, '00 · Proyecto de arquitectura y licencia de obras', 'Gestión', 40], 'Desmontaje': [/desmontaje/i, '05b · Desmontaje del equipo existente', 'Montaje', 8] };
+async function planDesdeCfg(so, proyecto, c) {
+  const it = D.productos.find(p => p.item_code === c.item); if (!it) return { proyecto, compras: [] };
+  const coste = (await lista('Item Price', ['price_list_rate'], [['price_list', '=', CFG.tarifaCostes], ['item_code', '=', it.item_code]], null, 1))[0]?.price_list_rate || 0;
+  let articuloFab = CFG.compraFamilia[it.item_group] || 'OLQ-ASC-FAB'; const fab = [`${it.item_name} (${it.item_code})`], porProv = {}; let costeFab = coste;
+  const add = (prov, l) => (porProv[prov] = porProv[prov] || []).push(l);
+  gruposCfg(it).forEach(g => g.ops.forEach(o => {
+    if (g.eleccion !== 'Automática' && !(c.sel[g.nombre] || []).includes(o.name)) return;
+    const q = o.parametro ? Math.max(0, (c.val[o.parametro] ?? o.incluido ?? 0) - (o.incluido || 0)) : 1;
+    const venta = (c.imp?.[o.name] ?? o.precio ?? 0) * q, cst = o.precio ? Math.round(venta * (o.coste || 0) / o.precio) : (o.coste || 0) * q;
+    if (o.articulo_compra) articuloFab = o.articulo_compra;
+    if (!o.articulo) { if (g.eleccion !== 'Automática') fab.push(`${g.nombre}: ${o.codigo ? o.codigo + ' ' : ''}${o.nombre}`); else if (q) fab.push(`${o.nombre}: ${fmtN(c.val[o.parametro])}`); costeFab += cst; }
+    else if (cst > 0) add(o.proveedor || CFG.proveedorFabrica, { item_code: o.articulo, qty: 1, rate: cst, description: o.nombre });
+  }));
+  add(CFG.proveedorFabrica, { item_code: articuloFab, qty: 1, rate: Math.round(costeFab), description: fab.join('<br>') });
+  const fabTask = D.tareas.find(t => t.project === proyecto && /fabricaci/i.test(t.subject));
+  const compras = [], porPartida = {};
+  for (const [prov, ls] of Object.entries(porProv)) {
+    const f = prov === CFG.proveedorFabrica ? (fabTask?.exp_end_date || iso(addD(HOY, 26))).slice(0, 10) : iso(addD(HOY, 40));
+    const po = await crear({ doctype: 'Purchase Order', supplier: prov, company: so.company, transaction_date: hoy, schedule_date: f, project: proyecto, buying_price_list: CFG.tarifaCostes, currency: 'EUR',
+      items: ls.map(l => ({ item_code: l.item_code, qty: l.qty, rate: l.rate, price_list_rate: l.rate, description: l.description, schedule_date: f, project: proyecto, sales_order: so.name })) });
+    compras.push(po.name);
+    ls.forEach(l => { const pt = partidaDe(l.item_code); porPartida[pt] = (porPartida[pt] || 0) + l.rate * l.qty; });
+  }
+  await presupuestarFases(proyecto, porPartida);
+  return { proyecto, compras };
+}
+async function presupuestarFases(proyecto, porPartida) {
+  const ts = await lista('Task', ['name', 'subject', 'type', 'exp_start_date', 'exp_end_date', 'expected_time'], [['project', '=', proyecto]], 'exp_start_date asc', 100);
+  for (const [pt, importe] of Object.entries(porPartida)) {
+    const [re, nombre, tipo, horas] = FASE_PARTIDA[pt] || []; if (!re) continue;
+    let t = ts.find(x => re.test(x.subject));
+    if (!t) { const ref = pt === 'Proyecto y licencias' ? null : ts.find(x => /montaje (mec|del)/i.test(x.subject)) || ts[ts.length - 1];
+      const ini = ref ? (ref.exp_start_date || '').slice(0, 10) : hoy, fin = pt === 'Proyecto y licencias' ? masDias(hoy, 20) : (ref.exp_end_date || ref.exp_start_date || '').slice(0, 10);
+      t = await crear({ doctype: 'Task', project: proyecto, subject: nombre, type: tipo, exp_start_date: ini, exp_end_date: fin, expected_time: horas, coste_previsto: Math.round(importe), status: 'Open' }); ts.push(t); continue; }
+    await fijar('Task', t.name, { coste_previsto: Math.round(importe), ...(t.expected_time ? {} : { expected_time: horas }) });
+  }
+}
+// Pedido a fábrica confirmado → ON LEVEL lo registra como pedido de venta y orden de fabricación en su empresa (mismo ERPNext).
+async function crearOrdenFabrica(po) {
+  if (po.supplier !== CFG.proveedorFabrica || po.pedido_fabrica) return null;
+  const fecha = (po.schedule_date || iso(addD(HOY, 26))).slice(0, 10);
+  const tax = await leer('Sales Taxes and Charges Template', CFG.olq.impuestos).catch(() => null);
+  const so = { doctype: 'Sales Order', company: CFG.olq.empresa, customer: CFG.olq.cliente, transaction_date: hoy, delivery_date: fecha, po_no: po.name, po_date: hoy, selling_price_list: CFG.olq.tarifa, currency: 'EUR', set_warehouse: CFG.olq.fg, order_type: 'Sales',
+    items: po.items.map(i => ({ item_code: i.item_code, qty: i.qty, rate: i.rate, price_list_rate: i.rate, delivery_date: fecha, warehouse: CFG.olq.fg, description: i.description })) };
+  if (tax) { so.taxes_and_charges = tax.name; so.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center })); }
+  const sov = await validar(await crear(so));
+  let wo = null; const i = po.items[0], proy = po.project;
+  const bom = (await lista('BOM', ['name'], [['item', '=', i.item_code], ['company', '=', CFG.olq.empresa], ['is_default', '=', 1], ['docstatus', '=', 1]], null, 1))[0];
+  const fab = D.tareas.find(t => t.project === proy && /fabricaci/i.test(t.subject));
+  if (bom) { wo = await validar(await crear({ doctype: 'Work Order', company: CFG.olq.empresa, production_item: i.item_code, bom_no: bom.name, qty: i.qty, sales_order: sov.name, planned_start_date: ((fab?.exp_start_date || hoy).slice(0, 10)) + ' 08:00:00', expected_delivery_date: fecha,
+    wip_warehouse: CFG.olq.wip, fg_warehouse: CFG.olq.fg, source_warehouse: CFG.olq.src, description: `${po.name} · ${proy} · ${(i.description || '').replace(/<br>/g, ' · ').slice(0, 300)}` })).catch(e => { console.warn('WO', e); return null; }); }
+  await fijar('Purchase Order', po.name, { pedido_fabrica: sov.name, ...(wo ? { orden_fabricacion: wo.name } : {}) });
+  if (fab && wo) await fijar('Task', fab.name, { orden_fabricacion: wo.name });
+  return { so: sov.name, wo: wo?.name };
+}
+// Partes y órdenes de fábrica → horas reales, avance y estado de cada fase; compras y facturas → coste real de cada fase.
+function costesProyecto(pr) {
+  const r = {};
+  const sum = (pt, k, v) => { r[pt] = r[pt] || { previsto: 0, real: 0, cierre: 0 }; r[pt][k] += v; };
+  pr.compras.forEach(po => {
+    (po.lineas || []).forEach(l => sum(partidaDe(l.item_code, l.item_name), 'previsto', l.amount || 0));
+    const fa = (po.facturas || []).find(f => f.docstatus === 1);
+    const ls = fa ? fa.lineas : (po.lineasRec || []);
+    if (ls.length) ls.forEach(l => { const pt = partidaDe(l.item_code, l.item_name); sum(pt, 'real', l.amount || 0); sum(pt, 'cierre', l.amount || 0); });
+    else (po.lineas || []).forEach(l => sum(partidaDe(l.item_code, l.item_name), 'cierre', l.amount || 0));
+  });
+  return r;
+}
+async function sincronizarObras() {
+  let n = 0;
+  for (const pr of D.proyectos.filter(p => p.status !== 'Completed')) {
+    const cs = costesProyecto(pr);
+    for (const t of pr.tareas) {
+      const c = {}, ps = (D.partes || []).filter(x => x.tarea === t.name), wo = t.orden_fabricacion && (D.ordenes || []).find(o => o.name === t.orden_fabricacion);
+      const ptT = Object.entries(FASE_PARTIDA).find(([, v]) => v[0].test(t.subject))?.[0];
+      const extraH = ptT ? pr.compras.flatMap(po => po.facturas || []).filter(f => f.extra_horas && partidaDe((f.lineas || [])[0]?.item_code, (f.lineas || [])[0]?.item_name) === ptT).reduce((a, f) => a + f.extra_horas, 0) : 0;
+      if (ps.length) { const h = ps.reduce((a, x) => a + (x.horas || 0), 0) + extraH; if (Math.abs(h - (t.horas_reales || 0)) > 0.01) c.horas_reales = h;
+        const av = Math.max(...ps.map(x => x.avance || 0)); if (av && av !== t.progress) c.progress = av; }
+      const fin = ps.some(x => x.hito === 'Fin de producción') || wo?.status === 'Completed', ini = ps.length || ['In Process', 'Completed'].includes(wo?.status);
+      if (fin && t.status !== 'Completed') { c.status = 'Completed'; c.progress = 100; } else if (ini && !fin && t.status === 'Open') c.status = 'Working';
+      const pt = Object.entries(FASE_PARTIDA).find(([, v]) => v[0].test(t.subject))?.[0];
+      if (pt && cs[pt]?.real && Math.abs(cs[pt].real - (t.coste_real || 0)) > 0.5) c.coste_real = Math.round(cs[pt].real);
+      if (Object.keys(c).length) { await fijar('Task', t.name, c).catch(() => null); n++; }
+    }
+  }
+  return n;
+}
+function bloqueFabrica(t) {
+  const wo = t.orden_fabricacion && (D.ordenes || []).find(o => o.name === t.orden_fabricacion), ps = (D.partes || []).filter(x => x.tarea === t.name);
+  const EST = { 'Not Started': 'Sin empezar', 'In Process': 'En producción', 'Completed': 'Terminada', 'Stopped': 'Parada', 'Cancelled': 'Cancelada' };
+  return `<fieldset class="bomset"><legend>${wo ? 'Fabricación en ON LEVEL' : 'Partes de trabajo'}</legend>
+   ${wo ? `<p style="margin:0">Orden ${enlaceErp('work-order/' + encodeURIComponent(wo.name), wo.name)} · <b>${esc(EST[wo.status] || wo.status)}</b>${wo.actual_start_date ? ' · empezó ' + fmt(wo.actual_start_date) : ''} · prevista ${fmt(wo.planned_start_date)} → ${fmt(wo.expected_delivery_date)}</p>` : ''}
+   ${ps.length ? `<table>${ps.map(x => `<tr><td>${fmt(x.fecha)}</td><td>${esc(x.hito || '')} ${esc(x.descripcion || '')}<br><small>${esc(x.operario || x.proveedor || '')}</small></td><td class="n">${x.horas || 0} h</td><td class="n">${x.avance || 0} %</td><td>${verPdf(x.adjunto)}</td></tr>`).join('')}
+    <tr><td colspan="2" class="n">Total partes</td><td class="n"><b>${ps.reduce((a, x) => a + (x.horas || 0), 0)} h</b></td><td></td><td></td></tr></table>` : '<p class="lead" style="margin:0;font-size:12px">Sin partes todavía. ON LEVEL los registra en su ERPNext (TV Parte) o los apuntamos aquí.</p>'}
+   <button type="button" data-parte="${esc(t.name)}">+ Parte de trabajo</button></fieldset>`;
+}
+function formParte(tid) {
+  const t = D.tareas.find(x => x.name === tid), fab = !!t.orden_fabricacion || /fabricaci/i.test(t.subject);
+  abrirCajon(`Parte · ${sinNum(t.subject)}`, `
+   <div class="dos"><label>Fecha<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label><label>Hito<select name="hito"><option value="Avance">Avance</option><option>Inicio de producción</option><option>Fin de producción</option><option>Incidencia</option></select></label></div>
+   <div class="dos"><label>${fab ? 'Proveedor' : 'Quién'}<input name="quien" value="${fab ? esc(CFG.proveedorFabrica) : esc(t.tecnico || '')}"></label><label>Operario<input name="operario"></label></div>
+   <div class="dos"><label>Horas<input name="horas" type="number" step="0.5" min="0" value="8"></label><label>Avance de la fase %<input name="avance" type="number" min="0" max="100" value="${t.progress || 0}"></label></div>
+   <label>Descripción<textarea name="descripcion" rows="3" required></textarea></label>
+   <label>Foto o PDF <small>opcional</small><input name="pdf" type="file" accept="application/pdf,image/*"></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar parte</button>`,
+  async f => { const d = Object.fromEntries(new FormData(f)); const prov = fab ? CFG.proveedorFabrica : null;
+    const g = await crear({ doctype: 'TV Parte', empresa: fab ? CFG.olq.empresa : CFG.empresa, proveedor: prov, orden_fabricacion: t.orden_fabricacion || null, proyecto: t.project, tarea: t.name, fecha: d.fecha, operario: d.operario || d.quien || null, horas: +d.horas || 0, avance: +d.avance || 0, hito: d.hito, descripcion: d.descripcion });
+    if (f.pdf.files[0]) { const url = await subirArchivo(f.pdf.files[0], 'TV Parte', g.name, 'adjunto', true); await fijar('TV Parte', g.name, { adjunto: url }); }
+    await recargar(); await sincronizarObras(); await recargar(); toast('Parte guardado: horas y avance actualizados en el Gantt'); });
 }
 
 // ---------------------------------------------------------------- GANTT
@@ -1868,7 +2090,7 @@ function formTarea(id) {
    <fieldset class="bomset"><legend>Previsto y real</legend>
     <div class="dos"><label>Horas previstas<input name="expected_time" type="number" min="0" step="0.5" value="${t.expected_time || 0}"></label><label>Horas reales<input name="horas_reales" type="number" min="0" step="0.5" value="${t.horas_reales || 0}"></label></div>
     <div class="dos"><label>Coste previsto (€)<input name="coste_previsto" type="number" min="0" step="1" value="${t.coste_previsto || 0}"></label><label>Coste real (€)<input name="coste_real" type="number" min="0" step="1" value="${t.coste_real || 0}"></label></div>
-    <p class="lead" style="margin:0;font-size:12px">${desvTxt(t)}</p></fieldset>`,
+    <p class="lead" style="margin:0;font-size:12px">${desvTxt(t)}</p></fieldset>${bloqueFabrica(t)}`,
   `<button type="button" data-borrarfase="${esc(t.name)}" class="peligro">Eliminar fase</button><button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar en ERPNext</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
@@ -2291,7 +2513,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
   m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
@@ -2305,7 +2527,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2329,6 +2551,8 @@ function eventos() {
     else if (ds.act === 'gasto') formGasto();
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
+    else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (t.hasAttribute('data-rentp')) { st.rentP = ds.rentp || null; pintar(); }
     else if (ds.recibir) formRecibir(ds.recibir);
     else if (ds.cobro) formCobro(ds.cobro);
     else if (ds.validarcobro) formValidarCobro(ds.validarcobro);
@@ -2407,6 +2631,7 @@ function eventos() {
     if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-extracto]')) { const fl = e.target.files[0]; if (fl) accion(async () => { const r = await importarExtracto(fl); toast(`${r.total} movimientos leídos · ${r.nuevos} nuevos · ${r.casados} casados`); }); return; }
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
+    if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
     if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
       accion(async () => { await fijar('TV Opcion', o.name, { [k]: val }); o[k] = val; toast('Guardado en ERPNext'); }); return; }
@@ -2627,6 +2852,7 @@ async function iniciar() {
   pintar();
   sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
   conciliarVisitas().then(async n => { if (n) { await recargar(); toast(`${n} visita(s) técnica(s) creadas para leads y solicitudes que no la tenían`); } }).catch(e => console.warn('Visitas', e));
+  sincronizarObras().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Obras', e));
   procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
   sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
