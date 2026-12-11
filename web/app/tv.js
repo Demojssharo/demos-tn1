@@ -1937,7 +1937,8 @@ async function comprobar() {
   // 6 · anticipos
   // Anticipo vivo = cobros a cuenta de anticipos − lo ya aplicado a facturas (como cobro de la factura o como anticipo dentro de la factura)
   const antPE = pes.filter(x => x.payment_type === 'Receive' && esAnt(x.paid_from || '')), ids = new Set(antPE.map(x => x.name));
-  const aplicado = refsSI.filter(x => ids.has(x.parent)).reduce((t, x) => t + (x.allocated_amount || 0), 0) + advSI.filter(x => ids.has(x.reference_name)).reduce((t, x) => t + (x.allocated_amount || 0), 0);
+  // Según la versión, ERPNext lo anota en el cobro, en la factura o en ambos: por cobro se toma el mayor de los dos para no contarlo dos veces.
+  const aplicado = [...ids].reduce((t, n) => t + Math.max(refsSI.filter(x => x.parent === n).reduce((a, x) => a + (x.allocated_amount || 0), 0), advSI.filter(x => x.reference_name === n).reduce((a, x) => a + (x.allocated_amount || 0), 0)), 0);
   add('anticipos', 'Anticipos cobrados aún sin facturar = saldo de la cuenta de anticipos (2130)', antPE.reduce((t, x) => t + (x.paid_amount || 0), 0) - aplicado, -saldo(n => esAnt(n)), 'Lo cobrado por adelantado está en el balance, no en la PyG', '');
   // 7 · proveedores
   add('proveedores', 'Pendiente de pago a proveedores = saldo de proveedores en el mayor', pis.reduce((t, f) => t + (f.outstanding_amount || 0), 0), -saldo((n, t) => t.account_type === 'Payable' && !esProv4009(n)), '', linkRep('Accounts Payable', `&report_date=${hoy}`, 'proveedores ↗'));
