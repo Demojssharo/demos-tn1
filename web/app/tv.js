@@ -140,21 +140,23 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
     seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'net_total', 'outstanding_amount', 'docstatus', 'factura_pdf', 'posting_date', 'extra_concepto', 'extra_horas', 'extra_importe', 'extra_repercutido'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Purchase Invoice Item', ['parent', 'purchase_order', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Invoice'),
     seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500),
-    seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus', 'item_code', 'item_name', 'project'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt'),
+    seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus', 'item_code', 'item_name', 'project', 'warehouse', 'qty', 'valuation_rate'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt'),
     seguro('Purchase Order Item', ['parent', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Order'),
     seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto'], [], 'fecha desc', 2000),
-    seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500)]);
+    seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500),
+    seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500)]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
   D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes;
+  D.proyectos.forEach(pr => { pr.entrega = salidas.find(x => x.project === pr.name) || null; });
   D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
     po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
   D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
@@ -1241,7 +1243,9 @@ async function facturarHito(so, p) {
 }
 function bloqueCompras(pr) {
   if (!pr.compras.length) return '';
-  return `<h3 style="margin-top:14px">Compras de la obra</h3><table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${pr.compras.map(po => filaCompra(po)).join('')}</table>`;
+  const enAlmacen = pr.compras.some(po => (po.lineasRec || []).some(l => /^OLQ-(ASC|PLAT|SILLA)/.test(l.item_code)));
+  return `${pr.entrega ? `<p class="lead" style="margin:14px 0 0">Equipo entregado en obra el ${fmt(pr.entrega.posting_date)} · ${eur(pr.entrega.total_outgoing_value)} pasan de existencias (grupo 3) a coste de la obra (grupo 6) · ${enlaceErp('stock-entry/' + encodeURIComponent(pr.entrega.name), pr.entrega.name)}</p>` : enAlmacen ? `<div class="sig" style="margin-top:14px"><b>Equipo recibido en almacén</b><span>está en existencias (grupo 3) hasta que se entrega en obra</span><button class="pri" data-entregar="${esc(pr.name)}">Material entregado en obra</button></div>` : ''}
+  <h3 style="margin-top:14px">Compras de la obra</h3><table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${pr.compras.map(po => filaCompra(po)).join('')}</table>`;
 }
 function estadoCompra(po) {
   const fa = (po.facturas || [])[0];
@@ -1284,7 +1288,8 @@ function formFacturaProv(poName) {
     const tax = await leer('Purchase Taxes and Charges Template', CFG.impuestos).catch(() => null);
     Object.assign(pi, { bill_no: f.bill_no.value.trim(), bill_date: f.bill_date.value, posting_date: hoy, set_posting_time: 1 });
     const exI = +f.extra_importe.value || 0, exH = +f.extra_horas.value || 0, exC = f.extra_concepto.value.trim();
-    if (exI > 0) { const base = pi.items[0]; pi.items.push({ item_code: base.item_code, item_name: base.item_name, qty: 1, rate: exI, price_list_rate: exI, uom: base.uom, stock_uom: base.stock_uom, conversion_factor: 1, project: po.project, expense_account: base.expense_account, cost_center: base.cost_center,
+    if (exI > 0) { const base = pi.items[0], stock = (await call('frappe.client.get_value', { doctype: 'Item', filters: { name: base.item_code }, fieldname: 'is_stock_item' }))?.is_stock_item;
+      pi.items.push({ item_code: stock ? 'TV-ADIC-FAB' : base.item_code, item_name: stock ? 'Adicional facturado por fábrica' : base.item_name, qty: 1, rate: exI, price_list_rate: exI, uom: base.uom, stock_uom: base.stock_uom, conversion_factor: 1, project: po.project, expense_account: stock ? null : base.expense_account, cost_center: base.cost_center,
       description: `Adicional: ${exC || 'trabajos adicionales'}${exH ? ` (${exH} h)` : ''}${f.extra_repercutido.checked ? '' : ' · no repercutido al cliente'}` });
       Object.assign(pi, { extra_concepto: exC || 'Trabajos adicionales', extra_horas: exH, extra_importe: exI, extra_repercutido: f.extra_repercutido.checked ? 1 : 0 }); }
     if (tax && !(pi.taxes || []).length) { pi.taxes_and_charges = tax.name; pi.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, category: t.category || 'Total', add_deduct_tax: t.add_deduct_tax || 'Add' })); }
@@ -1306,6 +1311,18 @@ function formFacturaProv(poName) {
     }
     await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA${extraMsg}. Revísala y valídala`);
   });
+}
+async function entregarEnObra(proyecto) {
+  // El equipo de fábrica entra en existencias (grupo 3) al recibirlo; al entregarlo en obra sale a coste de la obra (grupo 6).
+  const pr = D.proyectos.find(x => x.name === proyecto); if (pr.entrega) throw new Error('Ya está entregado');
+  const ls = pr.compras.flatMap(po => po.lineasRec || []).filter(l => /^OLQ-(ASC|PLAT|SILLA)/.test(l.item_code));
+  if (!ls.length) throw new Error('No hay equipo recibido en almacén para esta obra');
+  const cc = (await call('frappe.client.get_value', { doctype: 'Company', filters: { name: CFG.empresa }, fieldname: 'cost_center' }))?.cost_center;
+  const se = await crear({ doctype: 'Stock Entry', stock_entry_type: 'Material Issue', purpose: 'Material Issue', company: CFG.empresa, project: proyecto, posting_date: hoy, set_posting_time: 1, remarks: `Entrega en obra · ${proyecto}`,
+    items: ls.map(l => ({ item_code: l.item_code, qty: l.qty || 1, s_warehouse: l.warehouse, expense_account: '5111 - Costo sobre ventas - TV', cost_center: cc, project: proyecto, basic_rate: l.valuation_rate || l.amount })) });
+  await validar(se);
+  const t = pr.tareas.find(x => /entrega/i.test(x.subject)); if (t && t.status !== 'Completed') await fijar('Task', t.name, { status: 'Completed', progress: 100 });
+  await recargar(); toast(`Entregado en obra: ${se.name} · el equipo pasa de existencias a coste de la obra`);
 }
 function formRecibir(poName) {
   const po = buscarPO(poName);
@@ -2527,7 +2544,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2552,6 +2569,7 @@ function eventos() {
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (ds.entregar) accion(() => entregarEnObra(ds.entregar));
     else if (t.hasAttribute('data-rentp')) { st.rentP = ds.rentp || null; pintar(); }
     else if (ds.recibir) formRecibir(ds.recibir);
     else if (ds.cobro) formCobro(ds.cobro);
