@@ -1402,7 +1402,7 @@ function formFacturaProv(poName) {
       Object.assign(pi, { extra_concepto: exC || 'Trabajos adicionales', extra_horas: exH, extra_importe: exI, extra_repercutido: f.extra_repercutido.checked ? 1 : 0 }); }
     if (tax && !(pi.taxes || []).length) { pi.taxes_and_charges = tax.name; pi.taxes = tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center, category: t.category || 'Total', add_deduct_tax: t.add_deduct_tax || 'Add' })); }
     const g = await crear(pi);
-    const url = await subirArchivo(f.pdf.files[0], 'Purchase Invoice', g.name, 'factura_pdf', true);
+    const url = await subirArchivo(f.pdf.files[0], 'Purchase Invoice', g.name, 'factura_pdf', true).catch(async e => { await call('frappe.client.delete', { doctype: 'Purchase Invoice', name: g.name }).catch(() => 0); throw new Error('No se pudo subir el PDF de la factura (' + e.message + '). No se ha registrado: prueba con otro PDF o una foto.'); });
     await fijar('Purchase Invoice', g.name, { factura_pdf: url });
     let extraMsg = '';
     if (exI > 0) {
