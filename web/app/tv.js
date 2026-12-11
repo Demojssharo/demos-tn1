@@ -1047,6 +1047,7 @@ function vExpediente() {
     <table><tr><th>Fase</th><th>Fechas</th><th>Estado</th></tr>${pr.tareas.slice().sort((a, b) => (a.exp_start_date || '').localeCompare(b.exp_start_date || '')).map(t => `<tr><td>${esc(t.subject)}</td><td>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</td><td>${esc(t.status)}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin proyecto todavía.</p>'}
    <h3 style="margin-top:14px">Cobros por hito</h3><table><tr><th>Hito</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${e.plazos.map(p => filaHito(p)).join('')}
     <tr><td colspan="2" class="n">Cobrado</td><td class="n">${eur(so.cobrado)}</td><td>pendiente ${eur(e.pendiente)}</td></tr></table>
+   ${pr ? bloqueNotas(pr) : ''}
    ${pr && puede('costes') ? bloqueCompras(pr) : ''}
    ${facturas.length ? `<h3 style="margin-top:14px">Facturas de venta</h3><table><tr><th>Factura</th><th>Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr>${facturas.map(f => filaFactura(f)).join('')}</table>` : ''}
   </details>` : ''}`;
@@ -1295,10 +1296,12 @@ function formCobro(clave) {
    <div class="dos"><label>Forma de pago<select name="modo"><option value="Transferencia bancaria">Transferencia bancaria</option><option value="Bizum">Bizum</option><option value="Credit Card">Tarjeta (TPV)</option><option value="Cash">Efectivo</option></select></label>
    <label>Nº de operación / referencia<input name="ref" required placeholder="Referencia del banco, Bizum o TPV"></label></div>
    <label>Justificante (PDF, foto o captura) <small>se guarda privado, adjunto al cobro</small><input name="pdf" type="file" accept="application/pdf,image/*" required></label>
+   <label class="chk"><input type="checkbox" name="bizumok"> Bizum de más de 1.000 €: confirmo el importe (los bancos suelen limitar Bizum por operación; para importes altos, mejor transferencia o varios cobros)</label>
    <p class="lead" style="margin:0;font-size:12px">El cobro queda pendiente de validar. Administración lo valida al comprobarlo en el banco (mejor si ya está casado con el extracto) y entonces se crea la factura del hito${p === plazosCobro(so)[0] ? ' y se lanza la producción' : ''}.</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Registrar cobro</button>`,
   async f => {
     const modo = f.modo.value, cuenta = CFG.cuentasCobro[modo] || CFG.cuentaBancoContable;
+    if (modo === 'Bizum' && +f.importe.value > 1000 && !f.bizumok.checked) throw new Error('Un Bizum de más de 1.000 € es raro: los bancos suelen limitarlo por operación. Registra varios cobros o una transferencia, o marca la casilla si el importe es correcto.');
     const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Sales Order', dn: so.name, party_amount: +f.importe.value, bank_account: cuenta });
     Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: modo, paid_to: cuenta, bank_account: modo === 'Cash' ? null : CFG.cuentaBanco, tv_hito: p.name, paid_amount: +f.importe.value, received_amount: +f.importe.value });
     (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; if (p.payment_term) r.payment_term = p.payment_term; });
@@ -1338,6 +1341,7 @@ async function trasCobro(so, p, primero) {
       const r = await confirmarCompras(plan.compras);
       msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.fabrica ? ` · ON LEVEL: pedido ${r.fabrica.so}${r.fabrica.wo ? ' y orden de fabricación ' + r.fabrica.wo : ''}` : ''}${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
     }
+    if (primero) { const pr = (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]; if (pr) { const f1 = (await lista('Task', ['name', 'subject', 'status'], [['project', '=', pr.name]], 'exp_start_date asc', 100)).find(t => /anticipo/i.test(t.subject) && t.status !== 'Completed'); if (f1) await fijar('Task', f1.name, { status: 'Completed', progress: 100, act_end_date: hoy }).catch(() => 0); } }
     // La factura va después del plan, para que lleve ya el proyecto de la obra.
     if (!p.factura) { await recargar(); const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
   return msg;
@@ -1365,6 +1369,24 @@ async function facturarHito(so, p) {
   const prj = D.proyectos.find(x => x.sales_order === so.name)?.name || (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]?.name || so.project || null; if (prj) si.items.forEach(i => { i.project = prj; });
   Object.assign(si, { due_date: p.due_date && p.due_date > hoy ? p.due_date : hoy, project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
   return crear(si);
+}
+// Notas, incidencias y control de calidad de la obra: comentarios del proyecto en ERPNext (se ven también en el ERP).
+const TIPOS_NOTA = { nota: ['Nota', ''], incidencia: ['Incidencia', 'red'], 'calidad-ok': ['Control de calidad OK', 'ok'], 'calidad-ko': ['Control de calidad con defectos', 'red'], acuerdo: ['Acuerdo con el cliente', ''] };
+function bloqueNotas(pr) {
+  st.notas = st.notas || {};
+  if (!st.notas[pr.name]) { st.notas[pr.name] = { cargando: true }; lista('Comment', ['name', 'content', 'owner', 'creation', 'comment_email'], [['reference_doctype', '=', 'Project'], ['reference_name', '=', pr.name], ['comment_type', '=', 'Comment']], 'creation desc', 100)
+    .then(xs => { st.notas[pr.name] = { xs }; pintar(); }).catch(e => { st.notas[pr.name] = { xs: [], error: e.message }; }); }
+  const N = st.notas[pr.name], tipoDe = c => (String(c.content).match(/^\[([a-z-]+)\]/) || [])[1] || 'nota', txt = c => String(c.content).replace(/^\[[a-z-]+\]\s*/, '').replace(/<[^>]+>/g, ' ');
+  return `<h3 style="margin-top:14px">Notas, incidencias y control de calidad <small style="font-weight:400;color:var(--mut)">se guardan como comentarios de ${enlaceErp('project/' + encodeURIComponent(pr.name), pr.name)}</small></h3>
+   <div class="bar"><button data-nota="${esc(pr.name)}">+ Anotar</button></div>
+   ${N.cargando ? '<p class="vacio">Cargando…</p>' : N.xs.length ? `<table>${N.xs.map(c => { const [t, cl] = TIPOS_NOTA[tipoDe(c)] || TIPOS_NOTA.nota; return `<tr><td style="white-space:nowrap">${fmt(c.creation.slice(0, 10))}<br><small>${esc((c.comment_email || c.owner || '').split('@')[0])}</small></td><td><span class="tag ${cl}">${esc(t)}</span> ${esc(txt(c))}</td></tr>`; }).join('')}</table>` : '<p class="vacio">Sin anotaciones.</p>'}`;
+}
+function formNota(proyecto) {
+  abrirCajon('Anotar en la obra', `<label>Tipo<select name="tipo">${Object.entries(TIPOS_NOTA).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+   <label>Qué ha pasado <small>p. ej. «ON LEVEL: acabados premium y estructura revisados, fotos en el parte» o «el cliente no paga las horas extra de albañilería»</small><textarea name="texto" rows="5" required></textarea></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+  async f => { await call('frappe.desk.form.utils.add_comment', { reference_doctype: 'Project', reference_name: proyecto, content: `[${f.tipo.value}] ${esc(f.texto.value.trim())}`, comment_email: USUARIO.id || '', comment_by: USUARIO.nombre || '' });
+    st.notas[proyecto] = null; pintar(); toast('Anotación guardada en la obra'); });
 }
 function bloqueCompras(pr) {
   if (!pr.compras.length) return '';
@@ -1446,6 +1468,7 @@ async function entregarEnObra(proyecto) {
   const se = await crear({ doctype: 'Stock Entry', stock_entry_type: 'Material Issue', purpose: 'Material Issue', company: CFG.empresa, project: proyecto, posting_date: hoy, set_posting_time: 1, remarks: `Entrega en obra · ${proyecto}`,
     items: ls.map(l => ({ item_code: l.item_code, qty: l.qty || 1, s_warehouse: l.warehouse, expense_account: '5111 - Costo sobre ventas - TV', cost_center: cc, project: proyecto, basic_rate: l.valuation_rate || l.amount })) });
   await validar(se);
+  const tE = pr.tareas.find(t => t.type === 'Entrega' && t.status !== 'Completed'); if (tE) await fijar('Task', tE.name, { status: 'Completed', progress: 100, act_end_date: hoy }).catch(() => 0);
   const t = pr.tareas.find(x => /entrega/i.test(x.subject)); if (t && t.status !== 'Completed') await fijar('Task', t.name, { status: 'Completed', progress: 100 });
   await recargar(); toast(`Entregado en obra: ${se.name} · el equipo pasa de existencias a coste de la obra`);
 }
@@ -2074,7 +2097,7 @@ function vConfigurador() {
   <div class="cfg"><div>
    <div class="box" style="margin-bottom:14px">${v ? `<b>${esc(sinDemo(v.nombre))}</b> · visita ${esc(v.name)}${v.poblacion ? ' · ' + esc(v.poblacion) : ''}${v.fecha ? ' · ' + fmtHora(v.fecha) : ''} <button class="lnk" data-exp="${esc(v.name)}">ver expediente</button>`
      : c.oferta ? `Reconfigurando la oferta <b>${esc(c.oferta)}</b>` : `<label>Cliente <small>nombre del cliente; si es nuevo se crea, con su visita marcada como realizada</small><input data-cfgcli value="${esc(c.cliente || '')}" placeholder="Nombre y apellidos o empresa"></label>`}</div>
-   <div class="cfg-g" style="border-top:0"><h3><span>${n++} · Modelo</span></h3>
+   <div class="cfg-g" style="border-top:0"><h3><span>${n++} · Modelo</span>${it ? `<span style="font-weight:400;font-size:13px">Gama: <button class="lnk" data-cfgpreset="0">básica</button> · <button class="lnk" data-cfgpreset="1">media</button> · <button class="lnk" data-cfgpreset="2">alta</button></span>` : ''}</h3>
     <div class="tabs" style="margin-bottom:12px">${fams.map(f => `<button data-cfgfam="${esc(f)}" class="${f === fam ? 'on' : ''}">${esc(f)}</button>`).join('')}</div>
     <div class="mods">${D.productos.filter(p => p.item_group === fam && p.is_sales_item).map(p => `<button class="mod ${p.item_code === c.item ? 'on' : ''}" data-cfgitem="${esc(p.item_code)}">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : ''}<b>${esc(p.item_name)}</b><small>${p.precio ? 'desde ' + eur(p.precio) : 'sin precio en tarifa'}</small></button>`).join('')}</div></div>
    ${grupos.map(g => {
@@ -2865,7 +2888,8 @@ function arrastreGantt(root) {
 
 // ---------------------------------------------------------------- ENTREGAS
 function entregas() {
-  return D.proyectos.flatMap(p => p.tareas.filter(t => t.type === 'Entrega').map(t => ({ id: t.name, fecha: t.exp_start_date.slice(0, 10), cliente: p.customer, producto: p.project_name.split(' · ')[0], proyecto: p.name, transporte: t.tecnico || 'Sin asignar', estado: t.status }))).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return D.proyectos.flatMap(p => p.tareas.filter(t => t.type === 'Entrega').map(t => { const real = p.entrega?.posting_date || (t.status === 'Completed' ? (t.act_end_date || '').slice(0, 10) : '');
+    return { id: t.name, fecha: t.exp_start_date.slice(0, 10), real, desvio: real ? Math.round((pd(real) - pd(t.exp_start_date.slice(0, 10))) / 864e5) : null, cliente: p.customer, producto: p.project_name.split(' · ')[0], proyecto: p.name, transporte: t.tecnico || 'Sin asignar', estado: t.status }; })).sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 function vEntregas() {
   const E = entregas();
@@ -2875,7 +2899,7 @@ function vEntregas() {
   return `<h1>Entregas</h1><p class="lead">Entregas de material en obra (hito del 40 %). Salen de las tareas «Entrega» de cada proyecto; pulsa una para cambiar fecha, transporte o marcarla entregada.</p>
   <div class="bar"><button data-mes="-1" aria-label="Mes anterior">←</button><b style="min-width:10em;text-align:center;text-transform:capitalize">${first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</b><button data-mes="1" aria-label="Mes siguiente">→</button></div>
   <div class="cal">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="h">${d}</div>`).join('')}${cells.map(d => { const ds = iso(d), ev = E.filter(e => e.fecha === ds); return `<div class="${d.getMonth() !== m - 1 ? 'out' : ''} ${ds === hoy ? 'hoy' : ''}">${d.getDate()}${ev.map(e => `<button class="ev ${e.estado === 'Completed' ? 'done' : ''}" data-tarea="${esc(e.id)}" title="${esc(e.producto)} · ${esc(e.transporte)}">${esc(sinDemo(e.cliente))}</button>`).join('')}</div>`; }).join('')}</div>
-  <h2>Todas las entregas</h2>${E.length ? `<div class="scroll"><table><tr><th>Fecha</th><th>Cliente</th><th>Producto</th><th>Transporte</th><th>Estado</th><th></th></tr>${E.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td>${esc(sinDemo(e.cliente))}</td><td>${esc(e.producto)}</td><td>${esc(e.transporte)}</td><td>${estadoTxt(e.estado)}</td><td>${e.estado !== 'Completed' ? `<button data-hecha="${esc(e.id)}">Entregada</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay entregas planificadas.</p>'}`;
+  <h2>Todas las entregas</h2>${E.length ? `<div class="scroll"><table><tr><th>Prevista</th><th>Real</th><th>Cliente</th><th>Producto</th><th>Transporte</th><th>Estado</th><th></th></tr>${E.map(e => `<tr><td style="white-space:nowrap">${fmt(e.fecha, { weekday: 'short', day: 'numeric', month: 'short' })}</td><td style="white-space:nowrap">${e.real ? `${fmt(e.real, { day: 'numeric', month: 'short' })}${e.desvio ? `<br><small style="color:${e.desvio > 0 ? 'var(--red)' : 'var(--ok)'}">${e.desvio > 0 ? '+' : ''}${e.desvio} d</small>` : '<br><small>en fecha</small>'}` : e.fecha < hoy ? '<small style="color:var(--red)">pendiente, ya debería</small>' : '—'}</td><td>${esc(sinDemo(e.cliente))}</td><td>${esc(e.producto)}</td><td>${esc(e.transporte)}</td><td>${estadoTxt(e.estado)}</td><td>${e.estado !== 'Completed' ? `<button data-hecha="${esc(e.id)}">Entregada</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">No hay entregas planificadas.</p>'}`;
 }
 
 // ---------------------------------------------------------------- MONTAJE
@@ -3091,7 +3115,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3130,6 +3154,7 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.confirmarfac) formConfirmarFactura(ds.confirmarfac);
+    else if (ds.nota) formNota(ds.nota);
     else if (ds.confirmarvarias) formConfirmarVarias(ds.confirmarvarias.split(','));
     else if (ds.act === 'confirmar-sel') formConfirmarVarias(st.selFac || []);
     else if (ds.act === 'selfac-todas') { st.selFac = (D.facturas || []).filter(f => f.docstatus === 0).map(f => f.name); pintar(); }
@@ -3150,6 +3175,12 @@ function eventos() {
     else if (ds.act === 'casar') accion(async () => { const n = await casarAutomatico(); await recargar(); toast(`${n} movimiento(s) casados`); });
     else if (ds.cfgfam) { st.cfg = { ...(st.cfg || {}), familia: ds.cfgfam }; pintar(); }
     else if (ds.cfgitem) { const c = st.cfg || {}; st.cfg = iniciarCfg(ds.cfgitem, { visita: c.visita, cliente: c.cliente, oferta: c.oferta, dto: c.dto }); pintar(); }
+    else if (ds.cfgpreset !== undefined) { const c = st.cfg, it = D.productos.find(p => p.item_code === c.item), k = +ds.cfgpreset;
+      // Gama: en cada elección única, la opción más barata, la del medio o la más cara (máxima capacidad y acabados premium); en la gama alta, todo el equipamiento.
+      gruposCfg(it).forEach(g => { if (g.nombre === 'Ubicación') return; const os = g.ops.filter(o => o.activo !== 0).slice().sort((a, b) => (a.precio || 0) - (b.precio || 0)); if (!os.length) return;
+        if (g.eleccion === 'Una') c.sel[g.nombre] = [os[k === 0 ? 0 : k === 2 ? os.length - 1 : Math.floor((os.length - 1) / 2)].name];
+        else if (g.eleccion === 'Varias' && !/obra|servicio/i.test(g.nombre)) c.sel[g.nombre] = k === 2 ? os.map(o => o.name) : k === 1 ? os.slice(0, Math.ceil(os.length / 2)).map(o => o.name) : []; });
+      pintar(); toast(`Gama ${['básica', 'media', 'alta'][k]} aplicada: revisa ubicación, medidas y obra`); }
     else if (ds.cfgop) { const c = st.cfg, g = ds.g, cur = c.sel[g] || []; c.sel[g] = ds.el === 'Una' ? [ds.cfgop] : cur.includes(ds.cfgop) ? cur.filter(x => x !== ds.cfgop) : [...cur, ds.cfgop]; pintar(); }
     else if (ds.configurar) abrirConfigurador(ds.configurar);
     else if (ds.reconf) reconfigurar(ds.reconf);
