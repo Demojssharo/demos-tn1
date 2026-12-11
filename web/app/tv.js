@@ -2096,6 +2096,18 @@ function costesProyecto(pr) {
   });
   return r;
 }
+async function sincronizarLeads() {
+  // El estado del lead en ERPNext sigue al expediente: visita → Interesado, oferta → Presupuesto, pedido → Convertido (lead enlazado al cliente).
+  let n = 0;
+  for (const e of expedientes()) {
+    const l = e.v.lead && D.leads.find(x => x.name === e.v.lead); if (!l || ['Do Not Contact', 'Converted'].includes(l.status)) continue;
+    const quiere = e.so ? 'Converted' : e.etapa === 'Perdido' ? (e.q ? 'Lost Quotation' : null) : e.q ? 'Quotation' : ['Agendada', 'Realizada'].includes(e.v.estado) ? 'Interested' : null;
+    if (!quiere || quiere === l.status) continue;
+    if (quiere === 'Converted' && e.so.customer) await fijar('Customer', e.so.customer, { lead_name: l.name }).catch(() => null);
+    await fijar('Lead', l.name, { status: quiere }).catch(() => null); n++;
+  }
+  return n;
+}
 async function sincronizarObras() {
   let n = 0;
   for (const pr of D.proyectos.filter(p => p.status !== 'Completed')) {
@@ -2943,7 +2955,7 @@ async function iniciar() {
   pintar();
   sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
   conciliarVisitas().then(async n => { if (n) { await recargar(); toast(`${n} visita(s) técnica(s) creadas para leads y solicitudes que no la tenían`); } }).catch(e => console.warn('Visitas', e));
-  sincronizarObras().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Obras', e));
+  sincronizarObras().then(async n => { const m = await sincronizarLeads().catch(() => 0); if (n || m) await recargar(); }).catch(e => console.warn('Obras', e));
   procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
   sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
