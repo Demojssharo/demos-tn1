@@ -9,7 +9,7 @@ if (window.__TV_APP__) return; window.__TV_APP__ = true;
 
 // ---------------------------------------------------------------- configuración
 const CFG = {
-  empresa: 'TECNI-VALLÈS SL',
+  empresa: 'TECNI-VALLES ASCENSORES, SL',
   grupoCatalogo: 'Catálogo TECNI-VALLÈS',
   tarifa: 'Tarifa TECNI-VALLÈS 2026',
   tarifaCostes: 'Costes TECNI-VALLÈS 2026',
@@ -22,10 +22,10 @@ const CFG = {
   preciosDemo: true,
   cuentaSueldos: '5213 - Salario. - TV', costeHoraDefecto: 30,
   margenObjetivo: 25, umbralHoras: 15, umbralRetraso: 7,
-  olq: { empresa: 'On Level Quality SL', tarifa: 'Tarifa On Level 2026', impuestos: 'IVA 21% repercutido - OLQ', fg: 'Finished Goods - OLQ', wip: 'Work In Progress - OLQ', src: 'Stores - OLQ', cliente: 'TECNI-VALLÈS SL' },
+  olq: { empresa: 'On Level Quality SL', tarifa: 'Tarifa On Level 2026', impuestos: 'IVA 21% repercutido - OLQ', fg: 'Finished Goods - OLQ', wip: 'Work In Progress - OLQ', src: 'Stores - OLQ', cliente: 'TECNI-VALLES ASCENSORES, SL' },
   compraFamilia: { 'Ascensores domésticos': 'OLQ-ASC-FAB', 'Elevadores verticales': 'OLQ-PLAT-VERT', 'Sillas salvaescaleras': 'OLQ-SILLA-REC', 'Plataformas salvaescaleras': 'OLQ-PLAT-VERT', 'Montacargas': 'OLQ-ASC-FAB' },
-  cuentasCobro: { 'Transferencia bancaria': '1210 - Banco Demo - TV', 'Bizum': '1210 - Banco Demo - TV', 'Credit Card': '1210 - Banco Demo - TV', 'Cash': '1110 - Efectivo - TV' },
-  cuentaBanco: 'Cuenta principal TECNI-VALLÈS - Banco principal (pendiente)', cuentaBancoContable: '1210 - Banco Demo - TV',
+  cuentasCobro: { 'Transferencia bancaria': '1210 - Banco - TV', 'Bizum': '1210 - Banco - TV', 'Credit Card': '1210 - Banco - TV', 'Cash': '1110 - Efectivo - TV' },
+  cuentaBanco: 'Cuenta principal TECNI-VALLÈS - Banco principal (pendiente)', cuentaBancoContable: '1210 - Banco - TV',
   familiasProducto: ['Ascensores domésticos', 'Elevadores verticales', 'Sillas salvaescaleras', 'Plataformas salvaescaleras', 'Montacargas', 'Ascensores unifamiliares', 'Plataformas elevadoras', 'Salvaescaleras'],
   posthogKey: '', // clave pública del proyecto de PostHog (empieza por phc_); vacía = sin PostHog
   prefijos: { 'Ascensores unifamiliares': 'ASC', 'Plataformas elevadoras': 'PLA', 'Salvaescaleras': 'SAL', 'Montacargas': 'MON', 'Mantenimiento y servicios': 'SER' },
@@ -218,11 +218,13 @@ const PAGINA_HOME = 'tecni-vallès-·-home';
 // ---------------------------------------------------------------- versiones: producción fija en el ERP, pruebas desde GitHub
 const SRC_PRUEBAS = 'https://demojssharo.github.io/demos-tn1/app/tv.js';
 const SRC_ACTUAL = (document.currentScript && document.currentScript.src) || [...document.scripts].map(x => x.src).find(x => /\/tv(-v[^/]*)?\.js/.test(x)) || '';
-const CANAL = /github\.io/.test(SRC_ACTUAL) ? 'pruebas' : 'produccion';
-const VERSION = (SRC_ACTUAL.match(/tv-(v[\w.-]+)\.js/) || [])[1] || (CANAL === 'pruebas' ? 'última de GitHub' : '—');
+const CANAL = (window.__tvCanal === 'pruebas' || /github\.io/.test(SRC_ACTUAL)) ? 'pruebas' : 'produccion';
+const VERSION = (SRC_ACTUAL.match(/tv-(v[\w.-]+)\.js/) || [])[1] || (/github\.io/.test(SRC_ACTUAL) ? 'última de GitHub' : '—');
 // El cargador de cada página: producción usa el archivo fijado; quien activa ?canal=pruebas usa la última de GitHub hasta que vuelve con ?canal=produccion.
-const cargador = url => `(function(){var p='${url}',c='';try{c=localStorage.getItem('tv-canal')||''}catch(e){}var q=location.search;if(/[?&]canal=pruebas/.test(q)){c='pruebas';try{localStorage.setItem('tv-canal',c)}catch(e){}}if(/[?&]canal=produccion/.test(q)){c='';try{localStorage.removeItem('tv-canal')}catch(e){}}var s=document.createElement('script');s.src=c==='pruebas'||!p?'${SRC_PRUEBAS}?v='+Date.now():p;s.onerror=function(){document.body.insertAdjacentHTML('beforeend','<p style="padding:40px;font:16px sans-serif">No se pudo cargar la aplicación. Recarga la página.</p>')};document.body.appendChild(s);})();`;
+// p = versión de producción, t = versión de pruebas (ambas guardadas en ERPNext; si no hay t, pruebas usa GitHub mientras el repositorio sea público).
+const cargador = (url, tst = '') => `(function(){var p='${url}',t='${tst}',c='';try{c=localStorage.getItem('tv-canal')||''}catch(e){}var q=location.search;if(/[?&]canal=pruebas/.test(q)){c='pruebas';try{localStorage.setItem('tv-canal',c)}catch(e){}}if(/[?&]canal=produccion/.test(q)){c='';try{localStorage.removeItem('tv-canal')}catch(e){}}window.__tvCanal=c;var s=document.createElement('script');s.src=c==='pruebas'?(t||'${SRC_PRUEBAS}?v='+Date.now()):(p||t||'${SRC_PRUEBAS}?v='+Date.now());s.onerror=function(){document.body.insertAdjacentHTML('beforeend','<p style="padding:40px;font:16px sans-serif">No se pudo cargar la aplicación. Recarga la página.</p>')};document.body.appendChild(s);})();`;
 const fijadaDe = js => ((js || '').match(/var p='([^']*)'/) || [])[1] || '';
+const pruebasDe = js => ((js || '').match(/var t='([^']*)'/) || [])[1] || '';
 async function publicarHome() {
   // Incrusta en la página web /home los productos publicados (solo datos de escaparate) para visitantes sin cuenta.
   const datos = D.home.filter(h => h.publicado).map(h => Object.fromEntries(CAMPOS_HOME.map(k => [k, h[k]])));
@@ -1823,7 +1825,7 @@ async function paginasApp() {
 }
 async function cargarVersiones() {
   const [fs, ps] = await Promise.all([lista('File', ['name', 'file_name', 'file_url', 'creation', 'owner', 'file_size'], [['file_name', 'like', 'tv-v%.js'], ['is_private', '=', 0]], 'creation desc', 100), paginasApp()]);
-  const vistos = new Set(); st.versiones = { archivos: fs.filter(a => !vistos.has(a.file_url) && vistos.add(a.file_url)), paginas: ps, fijada: fijadaDe(ps.find(p => p.route === 'tv')?.js) };
+  const vistos = new Set(); st.versiones = { archivos: fs.filter(a => !vistos.has(a.file_url) && vistos.add(a.file_url)), paginas: ps, fijada: fijadaDe(ps.find(p => p.route === 'tv')?.js), pruebas: pruebasDe(ps.find(p => p.route === 'tv')?.js) };
   pintar();
 }
 function vVersiones() {
@@ -1833,28 +1835,44 @@ function vVersiones() {
   return `<h1>Versiones de la aplicación</h1>
   <p class="lead">Producción usa una versión fija guardada en vuestro ERPNext: lo que se cambie en GitHub no llega al equipo hasta que la publiquéis aquí. Si algo falla, volvéis a la anterior con un clic.</p>
   <div class="kpis"><div class="kpi"><small>Estás usando</small><b>${esc(VERSION)}</b><span>${CANAL === 'pruebas' ? 'canal de pruebas' : 'producción'}</span></div>
-   <div class="kpi"><small>Versión de producción</small><b>${esc((V.fijada.match(/tv-(v[^/]+)\.js/) || [])[1] || 'sin fijar (última de GitHub)')}</b><span>${V.paginas.length} página(s) de la app</span></div></div>
-  <div class="bar"><button class="pri" data-act="publicar-version">Publicar la versión de pruebas en producción</button>
+   <div class="kpi"><small>Versión de producción</small><b>${esc((V.fijada.match(/tv-(v[^/]+)\.js/) || [])[1] || 'sin fijar (última de GitHub)')}</b><span>${V.paginas.length} página(s) de la app</span></div>
+   <div class="kpi"><small>Versión de pruebas</small><b>${esc((V.pruebas.match(/tv-(v[^/]+)\.js/) || [])[1] || 'última de GitHub')}</b><span>${V.pruebas && V.pruebas === V.fijada ? 'igual que producción' : V.pruebas ? 'pendiente de publicar' : 'mientras el repositorio sea público'}</span></div></div>
+  <div class="bar"><label class="btn" style="cursor:pointer">Subir versión para pruebas (.js)<input type="file" data-subirversion accept=".js" style="display:none"></label><button class="pri" data-act="publicar-version">Publicar la versión de pruebas en producción</button>
    ${CANAL === 'pruebas' ? '<a class="btn" href="/tv?canal=produccion">Volver a producción</a>' : '<a class="btn" href="/tv?canal=pruebas">Probar la versión de pruebas</a>'}</div>
-  <p style="font-size:13px;color:var(--suave)">Para probar: «Probar la versión de pruebas» activa en este navegador la última versión de GitHub; el resto del equipo sigue en producción. Cuando esté bien, publícala.</p>
-  <h2>Historial</h2>${V.archivos.length ? `<table><tr><th>Versión</th><th>Publicada</th><th>Por</th><th class="n">Tamaño</th><th></th></tr>${V.archivos.map(a => `<tr><td><a href="${esc(a.file_url)}" target="_blank" rel="noopener">${esc(a.file_name)}</a></td><td>${esc(String(a.creation).slice(0, 16))}</td><td>${esc(a.owner)}</td><td class="n">${Math.round((a.file_size || 0) / 1024)} KB</td><td>${enUso(a.file_url) ? `<span class="chip ok">en producción</span>` : `<button data-usarversion="${esc(a.file_url)}">Volver a esta</button>`}</td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay versiones publicadas: producción carga la última de GitHub.</p>'}`;
+  <p style="font-size:13px;color:var(--suave)">Para probar: «Probar la versión de pruebas» activa en este navegador la versión de pruebas; el resto del equipo sigue en producción. Cuando esté bien, publícala. Todo queda guardado en vuestro ERPNext.</p>
+  <h2>Historial</h2>${V.archivos.length ? `<table><tr><th>Versión</th><th>Publicada</th><th>Por</th><th class="n">Tamaño</th><th></th></tr>${V.archivos.map(a => `<tr><td><a href="${esc(a.file_url)}" target="_blank" rel="noopener">${esc(a.file_name)}</a></td><td>${esc(String(a.creation).slice(0, 16))}</td><td>${esc(a.owner)}</td><td class="n">${Math.round((a.file_size || 0) / 1024)} KB</td><td>${enUso(a.file_url) ? `<span class="chip ok">en producción</span>` : `<button data-usarversion="${esc(a.file_url)}">Usar en producción</button>`}${a.file_url === V.pruebas && !enUso(a.file_url) ? ' <span class="chip">en pruebas</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay versiones publicadas: producción carga la última de GitHub.</p>'}`;
 }
+async function ponerCargadores({ p, t }) {
+  const ps = await paginasApp(); let n = 0;
+  for (const x of ps) { await fijar('Web Page', x.name, { javascript: cargador(p !== undefined ? p : fijadaDe(x.js), t !== undefined ? t : pruebasDe(x.js)) }); n++; }
+  return n;
+}
+async function guardarVersion(txt) {
+  if (!txt.includes('function iniciar') || !txt.includes('function vVersiones')) throw new Error('El archivo no parece una versión completa de la app: no se guarda');
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].slice(0, 4).map(x => x.toString(16).padStart(2, '0')).join('');
+  const prev = (await lista('File', ['file_url'], [['file_name', 'like', `tv-v%-${h}.js`], ['is_private', '=', 0]], 'creation asc', 1))[0]; if (prev) return prev.file_url;
+  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
+  const url = await subirArchivo(new File([txt], `tv-v${hoy.replace(/-/g, '')}-${h}.js`, { type: 'application/javascript' }), 'Web Page', pTV.name, null, false);
+  const prueba = await fetch(url, { cache: 'no-store' }).then(r => r.ok && r.text()).catch(() => '');
+  if (prueba.length !== txt.length) throw new Error('El archivo guardado no coincide con el subido');
+  return url;
+}
+async function subirPruebas(txt) {
+  const url = await guardarVersion(txt), n = await ponerCargadores({ t: url });
+  st.versiones = null; toast(`Versión de pruebas: ${url.split('/').pop()} (${n} páginas). Pruébala con «Probar la versión de pruebas».`); await cargarVersiones(); return url;
+}
+window.tvSubirPruebas = txt => puede('ajustes') ? subirPruebas(txt) : Promise.reject(new Error('Solo dirección'));
 async function fijarVersion(url) {
-  const ps = st.versiones?.paginas || await paginasApp(); let n = 0;
-  for (const p of ps) { await fijar('Web Page', p.name, { javascript: cargador(url) }); n++; }
+  const n = await ponerCargadores({ p: url });
   st.versiones = null; toast(`Producción fijada en ${url.split('/').pop()} (${n} páginas)`);
   await cargarVersiones();
 }
 async function publicarVersion() {
-  const txt = await fetch(SRC_PRUEBAS + '?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer la versión de pruebas'); return r.text(); });
-  if (!txt.includes('function iniciar')) throw new Error('La versión de pruebas no parece completa: no se publica');
-  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].slice(0, 4).map(x => x.toString(16).padStart(2, '0')).join('');
-  const prev = (await lista('File', ['file_url'], [['file_name', 'like', `tv-v%-${h}.js`], ['is_private', '=', 0]], 'creation asc', 1))[0]; if (prev) { await fijarVersion(prev.file_url); return; }
-  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
-  const url = await subirArchivo(new File([txt], `tv-v${hoy.replace(/-/g, '')}-${h}.js`, { type: 'application/javascript' }), 'Web Page', pTV.name, null, false);
-  const prueba = await fetch(url, { cache: 'no-store' }).then(r => r.ok && r.text()).catch(() => '');
-  if (prueba.length !== txt.length) throw new Error('El archivo subido no coincide con la versión de pruebas: no se ha cambiado producción');
-  await fijarVersion(url);
+  const V = st.versiones || {};
+  if (V.pruebas) { await fijarVersion(V.pruebas); return; }
+  // Sin versión de pruebas guardada: se trae la última de GitHub (solo mientras el repositorio sea público).
+  const txt = await fetch(SRC_PRUEBAS + '?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No hay versión de pruebas: súbela con «Subir versión para pruebas»'); return r.text(); });
+  await fijarVersion(await guardarVersion(txt));
 }
 
 // ---------------------------------------------------------------- MANO DE OBRA PROPIA
@@ -2203,7 +2221,8 @@ async function enviarFirmaRemota(nombre) {
   const datos = JSON.stringify({ token, oferta: q.name, resumen: r }).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
   const html = `<div style="padding:40px;font:16px sans-serif">Cargando la oferta…</div><script type="application/json" id="tv-firma-data">${datos}</script>`;
   const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
-  const loader = cargador(pTV ? fijadaDe((await leer('Web Page', pTV.name)).javascript) : '');
+  const jsTV = pTV ? (await leer('Web Page', pTV.name)).javascript : '';
+  const loader = cargador(fijadaDe(jsTV), pruebasDe(jsTV));
   const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(token)]], 'creation asc', 1);
   if (ex.length) await fijar('Web Page', ex[0].name, { main_section_html: html, published: 1 });
   else await crear({ doctype: 'Web Page', title: `Firma oferta ${q.name}`, route: RUTA_FIRMA(token), published: 1, content_type: 'HTML', full_width: 1, show_title: 0, main_section_html: html, javascript: loader, meta_title: 'Firma de oferta · TECNI-VALLÈS' });
@@ -3162,6 +3181,7 @@ function eventos() {
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
     if (e.target.matches('[data-costehora]')) { const n = e.target.dataset.costehora, v = +e.target.value; accion(async () => { await fijar('Employee', n, { coste_hora: v }); const x = D.empleados.find(y => y.name === n); if (x) x.coste_hora = v; toast('Coste por hora guardado'); }); return; }
+    if (e.target.matches('[data-subirversion]')) { const f = e.target.files[0]; if (f) accion(async () => subirPruebas(await f.text())); return; }
     if (e.target.matches('[data-mesreparto]')) { st.mesReparto = e.target.value; pintar(); return; }
     if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
