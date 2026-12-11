@@ -1965,6 +1965,16 @@ async function comprobar() {
   r.push({ id: 'sinobra', titulo: 'No hay compras sin obra', ok: !sinObra, nivel: 'aviso', detalle: sinObra ? `${sinObra} compra(s) sin obra: no cuentan en ningún margen. Asígnalas en Facturación → Compras.` : 'Correcto' });
   const perd = D.proyectos.filter(p => p.sales_order && p.status === 'Open').map(p => { const rr = rentabilidad(p); return { p, m: rr.T.venta - rr.T.cierre, ok: estadoObra({ status: 'Open', sinPres: false, pctProy: rr.T.venta ? (rr.T.venta - rr.T.cierre) / rr.T.venta * 100 : 0, hPct: 0, retraso: 0 }).critica }; }).filter(x => x.m < 0);
   r.push({ id: 'perdidas', titulo: 'Las obras en pérdidas salen en rojo como críticas', ok: perd.every(x => x.ok), nivel: 'error', detalle: perd.length ? perd.map(x => `${x.p.name} ${eur(x.m)}`).join(' | ') : 'Ninguna obra en pérdidas ahora' });
+  // 14 · los enlaces a informes de ERPNext abren sin error (los mismos que usa el cuadro de mando)
+  const caja = cuentas.filter(c => ['Bank', 'Cash'].includes(c.account_type)).map(c => c.name), prjs = D.proyectos.filter(p => p.sales_order).map(p => p.name).slice(0, 20);
+  const enl = [pygProyectos(prjs.length ? prjs : ['-'], `${HOY.getFullYear()}-01-01`, hoy), linkRep('Profit and Loss Statement', `&filter_based_on=Date%20Range&period_start_date=${HOY.getFullYear()}-01-01&period_end_date=${hoy}&periodicity=Monthly`),
+    linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&account=${encodeURIComponent(JSON.stringify(caja))}&group_by=Group%20by%20Voucher%20(Consolidated)`), linkRep('Accounts Receivable', `&report_date=${hoy}`), linkRep('Accounts Payable', `&report_date=${hoy}`),
+    ...prjs.slice(0, 5).map(n => linkRep('General Ledger', `&project=${encodeURIComponent(JSON.stringify([n]))}&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}`))];
+  const fallos = [];
+  for (const a of enl) { const href = (a.match(/href="([^"]+)"/) || [])[1]; if (!href) continue; const u = new URL(href, location.origin), rep = decodeURIComponent(u.pathname.split('/query-report/')[1] || ''), f = {};
+    u.searchParams.forEach((v, k) => { try { f[k] = /^\[/.test(v) ? JSON.parse(v) : v; } catch { f[k] = v; } }); if (f.period_start_date) { f.from_fiscal_year = f.period_start_date.slice(0, 4); f.to_fiscal_year = (f.period_end_date || f.period_start_date).slice(0, 4); }
+    await call('frappe.desk.query_report.run', { report_name: rep, filters: f }).catch(e => fallos.push(`${rep}: ${e.message}`)); }
+  r.push({ id: 'enlaces', titulo: 'Los enlaces a informes de ERPNext abren sin error', ok: !fallos.length, nivel: 'error', detalle: fallos.length ? fallos.join(' | ') : `${enl.length} informes probados (PyG por obra y de compañía, mayor de bancos y de obras, antigüedad de clientes y proveedores)` });
   return { r, hora: new Date() };
 }
 function vComprobaciones() {
