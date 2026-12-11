@@ -2958,6 +2958,7 @@ function eventos() {
     if (ds.llamar !== undefined) { e.stopPropagation(); cerrarCajon(); formLlamada(ds.llamar); return; }
     if (ds.act === 'llamada') { formLlamada(null); return; }
     if (ds.borrarfase) { accion(() => borrarFase(ds.borrarfase, t)); return; }
+    if (t.hasAttribute('data-parte') && ds.parte) { formParte(ds.parte); return; }
     if (t.closest('.cajon')) return;
     if (ds.exp && !ds.v) { e.preventDefault(); ir('expediente', { exp: ds.exp }); return; }
     if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : ds.visita ? { visita: ds.visita, filtroVis: 'todas' } : ds.rentp ? { rentP: ds.rentp } : undefined); }
