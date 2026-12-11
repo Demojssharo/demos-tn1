@@ -1286,7 +1286,8 @@ function formCobro(clave) {
     Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: modo, paid_to: cuenta, bank_account: modo === 'Cash' ? null : CFG.cuentaBanco, tv_hito: p.name, paid_amount: +f.importe.value, received_amount: +f.importe.value });
     (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; if (p.payment_term) r.payment_term = p.payment_term; });
     const g = await crear(pe);
-    const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true);
+    // Si el justificante no se puede subir, el cobro no se queda a medias: se borra y se puede repetir.
+    const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true).catch(async e => { await call('frappe.client.delete', { doctype: 'Payment Entry', name: g.name }).catch(() => 0); throw new Error('No se pudo subir el justificante (' + e.message + '). No se ha registrado el cobro: prueba con otro PDF o una foto.'); });
     await fijar('Payment Entry', g.name, { justificante: url });
     await casarAutomatico().catch(() => 0);
     await recargar(); toast(`Cobro ${g.name} registrado: pendiente de validar`);
@@ -1308,15 +1309,27 @@ function formValidarCobro(name) {
     if (!mov && !f.sinextracto?.checked) throw new Error('Casa el cobro con el extracto o marca que lo has comprobado en el banco');
     await validar(await leer('Payment Entry', pe.name));
     if (mov) await conciliar(mov.name, 'Payment Entry', pe.name, pe.paid_amount).catch(e => console.warn('Conciliar', e));
-    let msg = `Cobro validado`;
+    const msg = 'Cobro validado' + await trasCobro(so, p, primero);
+    await recargar(); toast(msg);
+  });
+}
+// Lo que pasa al validar un cobro (desde la app o desde ERPNext): factura del hito en borrador y, si es el anticipo, se lanza la producción.
+async function trasCobro(so, p, primero) {
+  let msg = '';
     if (!p.factura) { const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
-    if (primero) {
+    if (primero && !D.proyectos.some(x => x.sales_order === so.name)) {
       const plan = await crearPlan(await leer('Sales Order', so.name)); await recargar(); await completarPresupuestos().catch(() => 0);
       const r = await confirmarCompras(plan.compras);
       msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.fabrica ? ` · ON LEVEL: pedido ${r.fabrica.so}${r.fabrica.wo ? ' y orden de fabricación ' + r.fabrica.wo : ''}` : ''}${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
     }
-    await recargar(); toast(msg);
-  });
+  return msg;
+}
+async function lanzarCobrosValidados() {
+  let n = 0;
+  for (const so of D.pedidos.filter(x => x.docstatus === 1)) { const ps = plazosCobro(so);
+    for (const p of ps) { if (!(p.pe && p.pe.docstatus === 1)) continue; const primero = p === ps[0];
+      if (!p.factura || (primero && !D.proyectos.some(x => x.sales_order === so.name))) { await trasCobro(so, p, primero); n++; } } }
+  return n;
 }
 async function confirmarCompras(nombres) {
   // Cobrado el anticipo, los pedidos a fábrica y los trabajos subcontratados pasan de borrador a confirmados.
@@ -1327,6 +1340,7 @@ async function confirmarCompras(nombres) {
   return r;
 }
 async function facturarHito(so, p) {
+  const ya = await lista('Sales Invoice', ['name'], [['tv_hito', '=', p.name], ['docstatus', '<', 2]], null, 1); if (ya.length) return ya[0];
   const si = await call('erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice', { source_name: so.name });
   const parte = (p.invoice_portion || (p.payment_amount / so.grand_total * 100)) / 100;
   si.items.forEach(i => { const full = (so.lineas.find(l => l.name === i.so_detail) || {}).rate ?? i.rate; i.qty = (so.lineas.find(l => l.name === i.so_detail) || {}).qty ?? i.qty; i.rate = Math.round(full * parte * 100) / 100; i.price_list_rate = i.rate; i.discount_percentage = 0; i.margin_type = ''; });
@@ -1471,7 +1485,8 @@ function formPagoProv(piName) {
     Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: 'Transferencia bancaria', bank_account: CFG.cuentaBanco, paid_amount: +f.importe.value, received_amount: +f.importe.value });
     (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; });
     const g = await crear(pe);
-    const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true);
+    // Si el justificante no se puede subir, el cobro no se queda a medias: se borra y se puede repetir.
+    const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true).catch(async e => { await call('frappe.client.delete', { doctype: 'Payment Entry', name: g.name }).catch(() => 0); throw new Error('No se pudo subir el justificante (' + e.message + '). No se ha registrado el cobro: prueba con otro PDF o una foto.'); });
     await fijar('Payment Entry', g.name, { justificante: url });
     await casarAutomatico().catch(() => 0);
     await recargar(); toast(`Pago ${g.name} registrado: pendiente de validar`);
@@ -3422,6 +3437,7 @@ async function iniciar() {
   sincronizarObras().then(async n => { const m = await sincronizarLeads().catch(() => 0); if (n || m) await recargar(); }).catch(e => console.warn('Obras', e));
   if (esGestion) procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
+  if (puede('finanzas')) lanzarCobrosValidados().then(async n => { if (n) { await recargar(); toast(`${n} cobro(s) validados en ERPNext: facturas del hito y producción lanzadas`); } }).catch(e => console.warn('Cobros validados', e));
   if (puede('finanzas')) sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
