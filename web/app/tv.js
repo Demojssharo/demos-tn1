@@ -1907,7 +1907,7 @@ async function cargarPyG(a, proy) {
 // Lee ERPNext por su cuenta (libro mayor, pedidos, facturas, cobros) y lo compara con lo que calcula la app. No crea ni cambia nada.
 async function comprobar() {
   const E = CFG.empresa, r = [], T = 1;
-  const [cuentas, gl, posAb, sis, pis, pes, refsSI, advSI] = await Promise.all([
+  const [cuentas, gl, posAb, sis, pis, pes, refsSI, advSI, siSO, sosErp] = await Promise.all([
     lista('Account', ['name', 'root_type', 'account_type'], [['company', '=', E], ['is_group', '=', 0]], null, 3000),
     lista('GL Entry', ['account', 'debit', 'credit', 'project', 'voucher_type', 'voucher_no'], [['company', '=', E], ['is_cancelled', '=', 0]], 'posting_date asc', 200000),
     lista('Purchase Order', ['name', 'project', 'net_total', 'per_received', 'per_billed', 'status'], [['company', '=', E], ['docstatus', '=', 1], ['status', 'not in', ['Closed', 'Completed']]], null, 5000),
@@ -1915,7 +1915,9 @@ async function comprobar() {
     lista('Purchase Invoice', ['name', 'docstatus', 'outstanding_amount'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000),
     lista('Payment Entry', ['name', 'payment_type', 'unallocated_amount', 'paid_amount', 'docstatus', 'paid_from'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000),
     lista('Payment Entry Reference', ['parent', 'reference_doctype', 'allocated_amount'], [['docstatus', '=', 1], ['reference_doctype', '=', 'Sales Invoice']], null, 20000, 'Payment Entry'),
-    lista('Sales Invoice Advance', ['parent', 'reference_name', 'allocated_amount'], [['docstatus', '=', 1]], null, 20000, 'Sales Invoice')]);
+    lista('Sales Invoice Advance', ['parent', 'reference_name', 'allocated_amount'], [['docstatus', '=', 1]], null, 20000, 'Sales Invoice'),
+    lista('Sales Invoice Item', ['parent', 'sales_order'], [['docstatus', '<', 2], ['sales_order', 'is', 'set']], null, 20000, 'Sales Invoice'),
+    lista('Sales Order', ['name', 'net_total'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000)]);
   const tipo = Object.fromEntries(cuentas.map(c => [c.name, c])), saldo = f => gl.filter(e => f(e.account, tipo[e.account] || {})).reduce((t, e) => t + e.debit - e.credit, 0);
   const esAnt = n => /^2130\b|anticipo/i.test(n), esProv4009 = n => /^2115\b|4009|pendientes de recibir/i.test(n), esSueldo = n => n === CFG.cuentaSueldos;
   const add = (id, titulo, app, erp, detalle, link, nivel) => r.push({ id, titulo, app, erp, ok: app == null ? !nivel : Math.abs((app || 0) - (erp || 0)) < T, nivel: nivel || 'error', detalle, link });
@@ -1927,6 +1929,10 @@ async function comprobar() {
   const mal = filas.filter(x => Math.abs(x.app - x.erp) >= T);
   add('coste', 'Coste real de cada obra = gastos de la obra en el libro mayor', filas.reduce((t, x) => t + x.app, 0), filas.reduce((t, x) => t + x.erp, 0),
     mal.length ? 'No cuadran: ' + mal.map(x => `${x.p.name} app ${eur(x.app)} · mayor ${eur(x.erp)}`).join(' | ') : `${filas.length} obra(s) cuadradas${filas.some(x => x.enAlmacen) ? ' (el equipo recibido y aún no entregado está en existencias, no en gasto)' : ''}`, linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&group_by=Group%20by%20Voucher`, 'mayor ↗'));
+  // 1b · venta de cada obra = su pedido + facturas de la obra que no salen del pedido (sin contar dos veces lo facturado del pedido)
+  const deSO = new Set(siSO.map(x => x.parent)), ventas = D.proyectos.filter(p => p.sales_order).map(p => { const erp = (sosErp.find(x => x.name === p.sales_order)?.net_total || 0) + sis.filter(f => f.project === p.name && !deSO.has(f.name)).reduce((t, f) => t + (f.net_total || 0), 0);
+    return { p, app: rentabilidad(p).T.venta, erp }; }), malV = ventas.filter(x => Math.abs(x.app - x.erp) >= T);
+  add('venta', 'Venta de cada obra = pedido + facturas adicionales fuera del pedido', ventas.reduce((t, x) => t + x.app, 0), ventas.reduce((t, x) => t + x.erp, 0), malV.length ? 'No cuadran: ' + malV.map(x => `${x.p.name} app ${eur(x.app)} · ERPNext ${eur(x.erp)}`).join(' | ') : `${ventas.length} obra(s) cuadradas`, '');
   // 2 · comprometido = pedidos confirmados aún abiertos
   const compApp = D.proyectos.reduce((t, p) => t + rentabilidad(p).T.comprometido, 0), compErp = posAb.filter(po => po.project).reduce((t, po) => t + (po.net_total || 0) * (1 - Math.max(po.per_received || 0, po.per_billed || 0) / 100), 0);
   add('comprometido', 'Comprometido = pedidos de compra confirmados pendientes de recibir o facturar', compApp, compErp, `${posAb.length} pedido(s) abiertos en ERPNext`, `<a href="/desk/purchase-order?company=${encodeURIComponent(E)}&docstatus=1" target="_blank" rel="noopener">pedidos ↗</a>`);
