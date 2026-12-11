@@ -1643,7 +1643,8 @@ const costeHoraMedio = () => { const xs = (D.empleados || []).map(e => e.coste_h
 function rentabilidad(pr) {
   const so = D.pedidos.find(s => s.name === pr.sales_order), cs = costesProyecto(pr), v = {};
   (so?.lineas || []).forEach(l => { const pt = /^TV-SRV|^TV-OPC/.test(l.item_code) && l.item_code !== 'TV-OPC' ? partidaDe(l.item_code, l.item_name) : 'Equipo y fabricación'; v[pt] = (v[pt] || 0) + (l.rate || 0) * (l.qty || 1); });
-  const extrasV = (D.facturas || []).filter(f => f.docstatus < 2 && !f.tv_hito && f.proyecto === pr.name); extrasV.forEach(f => { v['Otros'] = (v['Otros'] || 0) + (f.net_total || 0); });
+  // Venta adicional = facturas de la obra que no salen del pedido (las del pedido ya están en lo contratado, con hito o sin él).
+  const extrasV = (D.facturas || []).filter(f => f.docstatus < 2 && !f.tv_hito && !f.pedido && f.proyecto === pr.name); extrasV.forEach(f => { v['Otros'] = (v['Otros'] || 0) + (f.net_total || 0); });
   // Mano de obra propia: previsto = horas de las fases que hace nuestro equipo × coste/hora medio; real = partes de horas confirmados × coste/hora de cada técnico.
   const internas = pr.tareas.filter(t => !Object.values(FASE_PARTIDA).some(f => f[0].test(t.subject)));
   const cm = costeHoraMedio(), prevMO = internas.reduce((t, x) => t + (x.expected_time || 0), 0) * cm;
@@ -2080,7 +2081,7 @@ function cajaProyecto(pr) {
   const cobrado = cob.reduce((t, c) => t + c.paid_amount, 0), pagado = pag.reduce((t, p) => t + p.paid_amount, 0);
   const ventaIva = so?.grand_total || 0;
   const comprasIva = pr.compras.reduce((t, po) => { const fa = (po.facturas || []).find(f => f.docstatus === 1); return t + (fa ? fa.grand_total : (po.grand_total || 0) * 1.21); }, 0);
-  const extrasV = (D.facturas || []).filter(f => f.docstatus === 1 && !f.tv_hito && f.project === pr.name).reduce((t, f) => t + f.grand_total, 0);
+  const extrasV = (D.facturas || []).filter(f => f.docstatus === 1 && !f.tv_hito && !f.pedido && f.project === pr.name).reduce((t, f) => t + f.grand_total, 0);
   const movs = [...cob.map(c => ({ fecha: c.posting_date, tipo: 'Cobro', quien: so.customer, importe: c.paid_amount, doc: c.name, ds: 1 })), ...cobPend.map(c => ({ fecha: c.posting_date, tipo: 'Cobro por validar', quien: so.customer, importe: c.paid_amount, doc: c.name, ds: 0 })),
     ...pag.map(p => ({ fecha: p.posting_date, tipo: 'Pago', quien: p.f.supplier, importe: -p.paid_amount, doc: p.name, ds: 1 }))].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
   return { ventaIva: ventaIva + extrasV, cobrado, pendCobro: ventaIva + extrasV - cobrado, comprasIva, pagado, pendPago: comprasIva - pagado, neta: cobrado - pagado, cierre: ventaIva + extrasV - comprasIva, movs };
