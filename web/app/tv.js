@@ -146,7 +146,9 @@ async function cargar() {
       bom: b ? { name: b.name, coste: b.total_cost, lineas: lineasBom.filter(l => l.parent === b.name) } : null }; }),
     ofertas: ofertas.map(q => ({ ...q, documentos: docsQ.filter(d => d.parent === q.name), lineas: lineasQ.filter(l => l.parent === q.name), pedido: (lineasSO.find(l => l.prevdoc_docname === q.name) || {}).parent || null })),
     pedidos: pedidos.map(s => {
-      const cob = cobros.filter(c => refsPago.some(r => r.parent === c.name && r.reference_name === s.name));
+      // Un cobro es del pedido si lo referencia o si es de uno de sus hitos: al confirmar la factura, ERPNext pasa la referencia del pedido a la factura.
+      const hitos = new Set(plazos.filter(p => p.parent === s.name).map(p => p.name));
+      const cob = cobros.filter(c => (c.tv_hito && hitos.has(c.tv_hito)) || refsPago.some(r => r.parent === c.name && r.reference_name === s.name));
       return { ...s, lineas: lineasSO.filter(l => l.parent === s.name), plazos: plazos.filter(p => p.parent === s.name),
         cobros: cob, cobrado: cob.filter(c => c.docstatus === 1).reduce((a, c) => a + c.paid_amount, 0),
         cobroBorrador: cob.find(c => c.docstatus === 0) || null };
@@ -1718,7 +1720,9 @@ function prevision(dias) {
   const vencSinFac = resto.filter(p => p.due_date < hoy && !(p.factura && p.factura.docstatus === 1)), vencFac = resto.filter(p => p.due_date < hoy && p.factura && p.factura.docstatus === 1), proximos = resto.filter(p => p.due_date >= hoy);
   const facProv = (D.facturasProv || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.due_date || f.posting_date) <= lim).reduce((t, f) => t + f.outstanding_amount, 0);
   const pedidos = D.proyectos.flatMap(p => p.compras).filter(po => po.docstatus === 1 && !(po.facturas || []).some(f => f.docstatus === 1) && (po.schedule_date || '') <= lim).reduce((t, po) => t + (po.grand_total || 0), 0);
-  const c = { vencSinFac: S(vencSinFac), vencFac: S(vencFac), porValidar: S(porValidar), proximos: S(proximos) };
+  // Facturas confirmadas que no son de un hito (adicionales, manuales): lo pendiente también se cobra.
+  const sueltas = (D.facturas || []).filter(f => f.docstatus === 1 && !f.tv_hito && f.outstanding_amount > 0.5 && (f.due_date || f.posting_date) <= lim), SF = xs => xs.reduce((t, f) => t + f.outstanding_amount, 0);
+  const c = { vencSinFac: S(vencSinFac), vencFac: S(vencFac) + SF(sueltas.filter(f => (f.due_date || f.posting_date) < hoy)), porValidar: S(porValidar), proximos: S(proximos) + SF(sueltas.filter(f => (f.due_date || f.posting_date) >= hoy)) };
   return { cob: c.vencSinFac + c.vencFac + c.porValidar + c.proximos, pag: facProv + pedidos, c, p: { facProv, pedidos } };
 }
 const TRAMOS = [['al dia', 'Al día', -1e9, 0], ['1-15', '1–15 días', 1, 15], ['16-30', '16–30 días', 16, 30], ['31-60', '31–60 días', 31, 60], ['60+', 'Más de 60 días', 61, 1e9]];
