@@ -20,7 +20,7 @@ const CFG = {
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
   preciosDemo: true,
-  cuentaSueldos: '5213 - Salario. - TV', costeHoraDefecto: 30,
+  cuentaSueldos: '5213 - Salario. - TV', costeHoraDefecto: 30, cuentaClientes: '1310 - DEUDORES VARIOS - TV', cuentaAnticipos: '2130 - Anticipos de clientes - TV',
   margenObjetivo: 25, umbralHoras: 15, umbralRetraso: 7,
   olq: { empresa: 'On Level Quality SL', tarifa: 'Tarifa On Level 2026', impuestos: 'IVA 21% repercutido - OLQ', fg: 'Finished Goods - OLQ', wip: 'Work In Progress - OLQ', src: 'Stores - OLQ', cliente: 'TECNI-VALLES ASCENSORES, SL' },
   compraFamilia: { 'Ascensores domésticos': 'OLQ-ASC-FAB', 'Elevadores verticales': 'OLQ-PLAT-VERT', 'Sillas salvaescaleras': 'OLQ-SILLA-REC', 'Plataformas salvaescaleras': 'OLQ-PLAT-VERT', 'Montacargas': 'OLQ-ASC-FAB' },
@@ -63,6 +63,17 @@ async function req(url, opts = {}) {
   return j;
 }
 const call = (method, args = {}) => req('/api/method/' + method, { method: 'POST', body: JSON.stringify(args) }).then(j => j.message);
+const metodoDoc = (method, doc, args) => req('/api/method/run_doc_method', { method: 'POST', body: JSON.stringify({ method, docs: JSON.stringify(doc), args: args ? JSON.stringify(args) : undefined }) }).then(j => j.docs?.[0] || doc);
+// Aplica los anticipos cobrados (cuenta 2130) a las facturas confirmadas pendientes del cliente: lo mismo que «Conciliación de pagos» en ERPNext.
+async function conciliarCliente(cliente) {
+  const base = await leer('Payment Reconciliation', 'Payment Reconciliation');
+  let d = { ...base, company: CFG.empresa, party_type: 'Customer', party: cliente, receivable_payable_account: CFG.cuentaClientes, default_advance_account: CFG.cuentaAnticipos, invoices: [], payments: [], allocation: [] };
+  d = await metodoDoc('get_unreconciled_entries', d);
+  if (!(d.invoices || []).length || !(d.payments || []).length) return 0;
+  d = await metodoDoc('allocate_entries', d, { invoices: d.invoices, payments: d.payments });
+  if (!(d.allocation || []).length) return 0;
+  await metodoDoc('reconcile', d); return d.allocation.length;
+}
 // Listas grandes: se leen por páginas hasta el final (sin tope silencioso). Límites pequeños (búsquedas de 1 registro) van en una sola llamada.
 const PAGINA = 2000;
 async function lista(doctype, fields, filters = [], order_by = 'modified desc', limit = 500, parent) {
@@ -566,6 +577,7 @@ function formConfirmarVarias(names) {
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Confirmar y contabilizar ${fs.length}</button>`,
   async () => { const mal = []; let ok = 0;
     for (const f of fs) { try { await validar(await leer('Sales Invoice', f.name)); ok++; } catch (e) { mal.push(`${f.name}: ${e.message}`); } }
+    for (const c of new Set(fs.map(f => f.customer))) await conciliarCliente(c).catch(e => console.warn('Conciliar', e));
     st.selFac = []; st.pyg = null; st.pygObra = {}; st.cuadro = null; await recargar();
     toast(`${ok} factura(s) confirmadas y contabilizadas${mal.length ? ` · ${mal.length} con error: ${mal.join(' | ')}` : ''}`, !!mal.length); });
 }
@@ -1306,9 +1318,11 @@ function formCobro(clave) {
   async f => {
     const modo = f.modo.value, cuenta = CFG.cuentasCobro[modo] || CFG.cuentaBancoContable;
     if (modo === 'Bizum' && +f.importe.value > 1000 && !f.bizumok.checked) throw new Error('Un Bizum de más de 1.000 € es raro: los bancos suelen limitarlo por operación. Registra varios cobros o una transferencia, o marca la casilla si el importe es correcto.');
-    const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', { dt: 'Sales Order', dn: so.name, party_amount: +f.importe.value, bank_account: cuenta });
+    // Si la factura del hito ya está confirmada, el cobro va contra la factura (baja lo pendiente); si no, es un anticipo del pedido.
+    const contraFactura = p.factura && p.factura.docstatus === 1 && p.factura.outstanding_amount > 0.5;
+    const pe = await call('erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry', contraFactura ? { dt: 'Sales Invoice', dn: p.factura.name, party_amount: +f.importe.value, bank_account: cuenta } : { dt: 'Sales Order', dn: so.name, party_amount: +f.importe.value, bank_account: cuenta });
     Object.assign(pe, { posting_date: f.fecha.value, reference_no: f.ref.value.trim(), reference_date: f.fecha.value, mode_of_payment: modo, paid_to: cuenta, bank_account: modo === 'Cash' ? null : CFG.cuentaBanco, tv_hito: p.name, paid_amount: +f.importe.value, received_amount: +f.importe.value });
-    (pe.references || []).forEach(r => { r.allocated_amount = +f.importe.value; if (p.payment_term) r.payment_term = p.payment_term; });
+    (pe.references || []).forEach(r => { r.allocated_amount = Math.min(+f.importe.value, r.outstanding_amount || +f.importe.value); if (p.payment_term && !contraFactura) r.payment_term = p.payment_term; });
     const g = await crear(pe);
     // Si el justificante no se puede subir, el cobro no se queda a medias: se borra y se puede repetir.
     const url = await subirArchivo(f.pdf.files[0], 'Payment Entry', g.name, 'justificante', true).catch(async e => { await call('frappe.client.delete', { doctype: 'Payment Entry', name: g.name }).catch(() => 0); throw new Error('No se pudo subir el justificante (' + e.message + '). No se ha registrado el cobro: prueba con otro PDF o una foto.'); });
@@ -1333,14 +1347,15 @@ function formValidarCobro(name) {
     if (!mov && !f.sinextracto?.checked) throw new Error('Casa el cobro con el extracto o marca que lo has comprobado en el banco');
     await validar(await leer('Payment Entry', pe.name));
     if (mov) await conciliar(mov.name, 'Payment Entry', pe.name, pe.paid_amount).catch(e => console.warn('Conciliar', e));
-    const msg = 'Cobro validado' + await trasCobro(so, p, primero);
+    let msg = 'Cobro validado' + await trasCobro(so, p, primero);
+    if (await conciliarCliente(so.customer).catch(() => 0)) msg += ' · aplicado a su factura';
     await recargar(); toast(msg);
   });
 }
 // Lo que pasa al validar un cobro (desde la app o desde ERPNext): factura del hito en borrador y, si es el anticipo, se lanza la producción.
 async function trasCobro(so, p, primero) {
   let msg = '';
-    if (primero && !D.proyectos.some(x => x.sales_order === so.name)) {
+    if (primero && !D.proyectos.some(x => x.sales_order === so.name && x.compras.some(po => po.docstatus === 1))) {
       const plan = await crearPlan(await leer('Sales Order', so.name)); await recargar(); await completarPresupuestos().catch(() => 0);
       const r = await confirmarCompras(plan.compras);
       msg += ` · producción lanzada: ${plan.proyecto}, ${r.ok} pedido(s) de compra y trabajos confirmados${r.fabrica ? ` · ON LEVEL: pedido ${r.fabrica.so}${r.fabrica.wo ? ' y orden de fabricación ' + r.fabrica.wo : ''}` : ''}${r.mal.length ? ` (${r.mal.length} sin confirmar: ${r.mal.join(', ')})` : ''}`;
@@ -1352,9 +1367,12 @@ async function trasCobro(so, p, primero) {
 }
 async function lanzarCobrosValidados() {
   let n = 0;
+  // Anticipos validados cuya factura del hito ya está confirmada y sigue pendiente: se aplican (evita tener el mismo dinero en 2130 y en clientes).
+  const clientes = new Set(D.pedidos.filter(so => plazosCobro(so).some(p => p.pe?.docstatus === 1 && p.factura?.docstatus === 1 && p.factura.outstanding_amount > 0.5)).map(so => so.customer));
+  for (const c of clientes) n += await conciliarCliente(c).catch(e => { console.warn('Conciliar', e); return 0; });
   for (const so of D.pedidos.filter(x => x.docstatus === 1)) { const ps = plazosCobro(so);
     for (const p of ps) { if (!(p.pe && p.pe.docstatus === 1)) continue; const primero = p === ps[0];
-      if (!p.factura || (primero && !D.proyectos.some(x => x.sales_order === so.name))) { await trasCobro(so, p, primero); n++; } } }
+      if (!p.factura || (primero && !D.proyectos.some(x => x.sales_order === so.name && x.compras.some(po => po.docstatus === 1)))) { await trasCobro(so, p, primero); n++; } } }
   return n;
 }
 async function confirmarCompras(nombres) {
@@ -1370,7 +1388,10 @@ async function facturarHito(so, p) {
   const si = await call('erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice', { source_name: so.name });
   const parte = (p.invoice_portion || (p.payment_amount / so.grand_total * 100)) / 100;
   si.items.forEach(i => { const full = (so.lineas.find(l => l.name === i.so_detail) || {}).rate ?? i.rate; i.qty = (so.lineas.find(l => l.name === i.so_detail) || {}).qty ?? i.qty; i.rate = Math.round(full * parte * 100) / 100; i.price_list_rate = i.rate; i.discount_percentage = 0; i.margin_type = ''; });
-  const prj = D.proyectos.find(x => x.sales_order === so.name)?.name || (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]?.name || so.project || null; if (prj) si.items.forEach(i => { i.project = prj; });
+  // La factura siempre lleva su obra: si aún no existe (se factura antes de cobrar), se crea el proyecto, sin lanzar compras.
+  let prj = D.proyectos.find(x => x.sales_order === so.name)?.name || (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]?.name || so.project || null;
+  if (!prj) { const sod = await leer('Sales Order', so.name); prj = (await crear({ doctype: 'Project', project_name: `${(sod.items[0] || {}).item_name || 'Instalación'} · ${sod.customer_name || sod.customer} · ${sod.name}`, customer: sod.customer, company: sod.company, sales_order: sod.name, expected_start_date: hoy, project_template: CFG.plantillaProyecto })).name; }
+  si.items.forEach(i => { i.project = prj; });
   Object.assign(si, { due_date: p.due_date && p.due_date > hoy ? p.due_date : hoy, project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
   return crear(si);
 }
@@ -1501,7 +1522,7 @@ function formConfirmarFactura(name) {
    <p class="aviso" style="margin:0">Al confirmarla queda emitida con su número y contabilizada (ingresos en el grupo 7, IVA repercutido y cliente; aplica los anticipos cobrados). Ya no se puede borrar: solo anular con una factura rectificativa. Comprueba antes con la asesoría el tipo de IVA y VeriFactu.</p>
    <label class="chk"><input type="checkbox" name="ok" required> He revisado la factura y quiero emitirla</label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Confirmar y contabilizar</button>`,
-  async () => { await validar(await leer('Sales Invoice', name)); st.pyg = null; st.pygObra = {}; st.cuadro = null; st.selFac = (st.selFac || []).filter(x => x !== name); await recargar(); toast(`Factura ${name} confirmada y contabilizada`); });
+  async () => { await validar(await leer('Sales Invoice', name)); await conciliarCliente(f.customer).catch(e => console.warn('Conciliar', e)); st.pyg = null; st.pygObra = {}; st.cuadro = null; st.selFac = (st.selFac || []).filter(x => x !== name); await recargar(); toast(`Factura ${name} confirmada y contabilizada`); });
 }
 function formRecibir(poName) {
   const po = buscarPO(poName);
@@ -1671,10 +1692,11 @@ function periodoRent() {
 }
 async function cargarCuadro(a) {
   const cuentas = await lista('Account', ['name', 'root_type', 'account_type'], [['company', '=', CFG.empresa], ['is_group', '=', 0]], null, 3000);
-  const gl = await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date', 'project'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['posting_date', 'between', [`${a}-01-01`, `${a}-12-31`]]], 'posting_date asc', 50000);
+  const gl = await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date', 'project', 'voucher_no'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['posting_date', 'between', [`${a}-01-01`, `${a}-12-31`]]], 'posting_date asc', 50000);
   const caja = cuentas.filter(c => ['Bank', 'Cash'].includes(c.account_type)).map(c => c.name);
   const saldoCaja = caja.length ? (await lista('GL Entry', ['debit', 'credit'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['account', 'in', caja], ['posting_date', '<=', hoy]], null, 50000)).reduce((t, e) => t + e.debit - e.credit, 0) : 0;
   const cierres = await lista('Period Closing Voucher', ['name', 'period_end_date'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'period_end_date desc', 20).catch(() => []);
+  gl.forEach(e => { if (!e.project) e.project = obraDeFactura(e.voucher_no); });
   return { tipo: Object.fromEntries(cuentas.map(c => [c.name, c])), gl, saldoCaja, cierres, caja };
 }
 // Regla única de estado de obra (KPI, tabla, burbujas y alertas): crítica si margen < objetivo, horas > umbral o retraso > umbral; vigilar si se acerca.
@@ -1766,7 +1788,7 @@ function vRentabilidad() {
   const kpi = (tit, val, sec, link, extra = '') => `<div class="kpi"><small>${tit}</small><b>${val}</b><span>${sec}</span><span style="display:block;margin-top:4px">${extra}${link}</span></div>`;
   const zona1 = `<div class="kpis" style="grid-template-columns:repeat(3,1fr)">
    ${kpi('Margen bruto obras · contabilizado · sin IVA', `<span style="color:${mbReal < -0.5 ? 'var(--red)' : 'inherit'}">${eur(mbReal)}</span>`, `${res.ingP ? pctM(mbReal, res.ingP) + ' sobre ingresos de obra · ' : 'aún sin ingresos de obra contabilizados · '}proyectado ${conPres.length} obra(s) activas <b style="color:${proyA < -0.5 ? 'var(--red)' : 'inherit'}">${eur(proyA)} (${pctM(proyA, ventaA)})</b> · <b style="color:${proyA - presA < -0.5 ? 'var(--red)' : 'inherit'}">${eurS(proyA - presA)}</b> vs presupuesto${nSinPres ? ` · ${nSinPres} sin presupuesto de coste` : ''}`, pygProyectos(K.obras.map(o => o.p.name), per.ini, per.fin), badge(K.cerrado) + ' ')}
-   ${kpi('Resultado del periodo · compañía · sin IVA', `<span style="color:${resultado < 0 ? 'var(--red)' : 'inherit'}">${eur(resultado)}</span>`, `obras ${eur(mbReal)} − estructura y gastos sin obra ${eur(estructura)}`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly'), badge(K.cerrado) + ' ')}
+   ${kpi('Resultado del periodo · compañía · sin IVA', `<span style="color:${resultado < 0 ? 'var(--red)' : 'inherit'}">${eur(resultado)}</span>`, `obras ${eur(mbReal)} ${-estructura >= 0 ? '+' : '−'} fuera de obra ${eur(Math.abs(estructura))} ${estructura > 0 ? '(gastos de estructura)' : estructura < 0 ? '(ingresos sin obra)' : ''}`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly'), badge(K.cerrado) + ' ')}
    ${kpi('Caja hoy y previsión a 30 días · con IVA', `${eur(cajaHoy)} → ${eur(caja30)}`, `<span style="display:block;font-size:12px;line-height:1.5"><strong>+ cobros ${eur(cob30)}:</strong> hitos vencidos sin factura ${eur(P30.c.vencSinFac)} · facturas vencidas ${eur(P30.c.vencFac)} · por validar ${eur(P30.c.porValidar)} · próximos ${eur(P30.c.proximos)}<br><strong>− pagos ${eur(pag30)}:</strong> facturas de proveedor ${eur(P30.p.facProv)} · pedidos sin facturar ${eur(P30.p.pedidos)}<br>a 60 días ${eur(caja60)} · a 90 días ${eur(caja90)}</span>`, linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&account=${encodeURIComponent(JSON.stringify(K.C.caja || []))}&group_by=Group%20by%20Voucher%20(Consolidated)`, 'saldo en bancos ↗'))}
    ${kpi('Ventas contratadas frente a facturado · sin IVA', `${eur(contratado)} / ${eur(facturado)}`, `pendiente de facturar ${eur(contratado - facturado)} · en borrador ${eur(borr)}`, `<a href="/desk/sales-order?company=${encodeURIComponent(CFG.empresa)}&docstatus=1" target="_blank" rel="noopener">Pedidos ↗</a> · <a href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas ↗</a>`)}
    ${kpi('Cartera por cobrar · vencida · con IVA', `${eur(porCobrar)}<small style="font-size:12px;font-weight:400"> total</small> <span style="color:${vencido ? 'var(--red)' : 'inherit'}">${eur(vencido)}</span><small style="font-size:12px;font-weight:400"> vencida</small>`, `<span style="display:block;font-size:12px;line-height:1.5">${pend.length} factura(s) confirmadas pendientes${porCobrar ? ' · ' + pctM(mas30, porCobrar) + ' con más de 30 días vencida' : ''}<br>anticipos cobrados sin facturar (cta 2130) ${eur(K.saldoAnt)}<br>facturas en borrador ${eur(borr)} sin IVA</span>`, linkRep('Accounts Receivable', `&report_date=${hoy}`))}
@@ -1901,11 +1923,13 @@ function vPyG() {
   ${!P && g.porProy ? `<h2>Por proyecto</h2><table><tr><th>Proyecto</th><th class="n">Ingresos</th><th class="n">Gastos</th><th class="n">Resultado</th><th class="n">En borrador</th><th></th></tr>${Object.entries({ ...Object.fromEntries(D.proyectos.filter(p => p.sales_order).map(p => [p.name, { ing: 0, gas: 0 }])), ...g.porProy }).sort((a, b) => (b[1].ing - b[1].gas) - (a[1].ing - a[1].gas)).map(([k, x]) => { const pr = D.proyectos.find(p => p.name === k), bv2 = k ? facturasDe(pr || { name: k }).filter(f => f.docstatus === 0).reduce((t, f) => t + f.net_total, 0) : 0;
     return `<tr><td>${k ? `<b>${esc(sinDemo(pr?.customer || pr?.project_name || k))}</b><br><small>${erpDoc('Project', k)}</small>` : '<b>Estructura y gastos sin obra</b>'}</td><td class="n">${eur(x.ing)}</td><td class="n">${eur(x.gas)}</td><td class="n" style="color:${x.ing - x.gas < 0 ? 'var(--red)' : 'inherit'}"><b>${eur(x.ing - x.gas)}</b></td><td class="n">${bv2 ? '+' + eur(bv2) : ''}</td><td class="n">${k ? `<button class="lnk" data-pygver="${esc(k)}">ver</button> · <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(JSON.stringify([k]))}&filter_based_on=Date%20Range&period_start_date=${a}-01-01&period_end_date=${a}-12-31&from_date=${a}-01-01&to_date=${a}-12-31&periodicity=Monthly" target="_blank" rel="noopener">ERPNext ↗</a>` : ''}</td></tr>`; }).join('')}</table>` : ''}`;
 }
+// Una factura de venta confirmada sin obra (hecha antes de que existiera el proyecto) se atribuye a la obra de su pedido.
+const obraDeFactura = n => { const f = (D.facturas || []).find(x => x.name === n); return f && !f.project && f.pedido ? (D.proyectos.find(p => p.sales_order === f.pedido) || {}).name || null : null; };
 async function cargarPyG(a, proy) {
   const cuentas = await lista('Account', ['name', 'root_type'], [['company', '=', CFG.empresa], ['root_type', 'in', ['Income', 'Expense']], ['is_group', '=', 0]], null, 2000);
   const tipo = Object.fromEntries(cuentas.map(c => [c.name, c.root_type]));
-  const f = [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['posting_date', 'between', [`${a}-01-01`, `${a}-12-31`]], ['account', 'in', cuentas.map(c => c.name)]]; if (proy) f.push(['project', '=', proy]);
-  const gl = await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date', 'project'], f, 'posting_date asc', 20000);
+  const f = [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['posting_date', 'between', [`${a}-01-01`, `${a}-12-31`]], ['account', 'in', cuentas.map(c => c.name)]];
+  const gl = (await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date', 'project', 'voucher_no'], f, 'posting_date asc', 20000)).map(e => ({ ...e, project: e.project || obraDeFactura(e.voucher_no) })).filter(e => !proy || e.project === proy);
   const porProy = {}; gl.forEach(e => { const t = tipo[e.account], k = e.project || ''; const x = porProy[k] = porProy[k] || { ing: 0, gas: 0 }; if (t === 'Income') x.ing += e.credit - e.debit; else x.gas += e.debit - e.credit; });
   const agg = {}; gl.forEach(e => { const t = tipo[e.account], m = +e.posting_date.slice(5, 7) - 1, v = t === 'Income' ? e.credit - e.debit : e.debit - e.credit; const c = agg[e.account] = agg[e.account] || { nombre: e.account.replace(/ - TV$/, ''), tipo: t, m: {}, total: 0 }; c.m[m] = (c.m[m] || 0) + v; c.total += v; });
   const xs = Object.values(agg).filter(c => Math.abs(c.total) > 0.005).sort((x, y) => x.nombre.localeCompare(y.nombre));
@@ -1970,6 +1994,8 @@ async function comprobar() {
   add('produccion', 'Todo anticipo validado tiene su producción lanzada', null, null, sinProd.length ? `Sin lanzar: ${sinProd.map(x => x.name).join(', ')} (se lanzan solas al abrir la app con perfil de administración)` : 'Correcto', '', sinProd.length ? 'error' : ''); r[r.length - 1].ok = !sinProd.length;
   const sinFac = D.pedidos.flatMap(so => plazosCobro(so).filter(p => p.pe?.docstatus === 1 && !(p.factura && p.factura.docstatus === 1)).map(p => so.name + ' · ' + nombreHito(p)));
   r.push({ id: 'factcobro', titulo: 'Todo cobro validado tiene su factura confirmada (IVA de los anticipos)', ok: !sinFac.length, nivel: 'aviso', detalle: sinFac.length ? `Factura en borrador o sin crear: ${sinFac.join(' | ')}. Confírmalas en Facturación.` : 'Correcto' });
+  const facSinObra = (D.facturas || []).filter(f => f.docstatus === 1 && !f.project && f.pedido);
+  r.push({ id: 'facsinobra', titulo: 'Facturas de venta confirmadas con su obra', ok: !facSinObra.length, nivel: 'aviso', detalle: facSinObra.length ? `${facSinObra.map(f => f.name).join(', ')} se confirmaron sin obra: la app las atribuye a la obra de su pedido, pero la PyG por obra de ERPNext no las incluye. Para corregirlo en ERPNext: factura rectificativa y nueva factura (consúltalo con la asesoría). Las facturas nuevas ya salen con su obra.` : 'Correcto' });
   const sinObra = (D.comprasSinObra || []).filter(po => po.docstatus < 2 && po.status !== 'Closed').length + (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto).length;
   r.push({ id: 'sinobra', titulo: 'No hay compras sin obra', ok: !sinObra, nivel: 'aviso', detalle: sinObra ? `${sinObra} compra(s) sin obra: no cuentan en ningún margen. Asígnalas en Facturación → Compras.` : 'Correcto' });
   const perd = D.proyectos.filter(p => p.sales_order && p.status === 'Open').map(p => { const rr = rentabilidad(p); return { p, m: rr.T.venta - rr.T.cierre, ok: estadoObra({ status: 'Open', sinPres: false, pctProy: rr.T.venta ? (rr.T.venta - rr.T.cierre) / rr.T.venta * 100 : 0, hPct: 0, retraso: 0 }).critica }; }).filter(x => x.m < 0);
