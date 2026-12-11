@@ -60,8 +60,18 @@ async function req(url, opts = {}) {
   return j;
 }
 const call = (method, args = {}) => req('/api/method/' + method, { method: 'POST', body: JSON.stringify(args) }).then(j => j.message);
-const lista = (doctype, fields, filters = [], order_by = 'modified desc', limit = 500, parent) =>
-  call('frappe.client.get_list', { doctype, fields, filters, order_by, limit_page_length: limit, ...(parent ? { parent } : {}) });
+// Listas grandes: se leen por páginas hasta el final (sin tope silencioso). Límites pequeños (búsquedas de 1 registro) van en una sola llamada.
+const PAGINA = 2000;
+async function lista(doctype, fields, filters = [], order_by = 'modified desc', limit = 500, parent) {
+  const base = { doctype, fields, filters, order_by: order_by || 'modified desc', ...(parent ? { parent } : {}) };
+  if (limit && limit <= 100) return call('frappe.client.get_list', { ...base, limit_page_length: limit });
+  const out = [];
+  for (let start = 0; start < 500000; start += PAGINA) {
+    const pg = await call('frappe.client.get_list', { ...base, limit_start: start, limit_page_length: PAGINA });
+    out.push(...pg); if (pg.length < PAGINA) break;
+  }
+  return out;
+}
 const leer = (doctype, name) => call('frappe.client.get', { doctype, name });
 const crear = doc => call('frappe.client.insert', { doc });
 const validar = doc => call('frappe.client.submit', { doc });
@@ -427,6 +437,7 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv #tv-firma{display:grid;gap:12px;max-width:720px}
 #tv input.ctl{width:84px;text-align:right;padding:4px 6px}
 #tv td.desv-mal{color:var(--red);font-weight:700} #tv td.desv-bien{color:var(--ok);font-weight:700}
+#tv tr.tot{display:table-row;text-align:inherit}
 #tv tr.tot td{border-top:1.5px solid var(--ink);font-weight:700}
 #tv button.grande{font-size:17px;padding:12px 22px}
 #tv .tv-fab{position:fixed;right:20px;bottom:20px;z-index:7;background:var(--red)!important;color:#fff!important;border-color:var(--red)!important;padding:13px 20px!important;font-size:16px!important;box-shadow:0 8px 24px rgba(228,0,43,.35)}
@@ -1275,7 +1286,7 @@ async function facturarHito(so, p) {
   const parte = (p.invoice_portion || (p.payment_amount / so.grand_total * 100)) / 100;
   si.items.forEach(i => { const full = (so.lineas.find(l => l.name === i.so_detail) || {}).rate ?? i.rate; i.qty = (so.lineas.find(l => l.name === i.so_detail) || {}).qty ?? i.qty; i.rate = Math.round(full * parte * 100) / 100; i.price_list_rate = i.rate; i.discount_percentage = 0; i.margin_type = ''; });
   const prj = D.proyectos.find(x => x.sales_order === so.name)?.name || (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]?.name || so.project || null; if (prj) si.items.forEach(i => { i.project = prj; });
-  Object.assign(si, { project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
+  Object.assign(si, { due_date: p.due_date && p.due_date > hoy ? p.due_date : hoy, project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
   return crear(si);
 }
 function bloqueCompras(pr) {
@@ -1557,28 +1568,37 @@ function cuadro() {
 }
 const badge = c => `<span class="tag ${c ? 'ok' : ''}" title="${c ? 'Hay un cierre contable (Period Closing Voucher) para este periodo' : 'Sin cierre contable: las cifras aún pueden cambiar'}">${c ? 'CERRADO' : 'ABIERTO'}</span>`;
 const linkRep = (rep, extra = '', txt = 'ERPNext ↗') => `<a href="/desk/query-report/${encodeURIComponent(rep)}?company=${encodeURIComponent(CFG.empresa)}${extra}" target="_blank" rel="noopener">${txt}</a>`;
+function prevision(dias) {
+  const lim = masDias(hoy, dias);
+  const cob = D.pedidos.flatMap(so => plazosCobro(so)).filter(p => p.estado !== 'Cobrado' && p.due_date && p.due_date <= lim).reduce((t, p) => t + p.payment_amount, 0);
+  const pag = (D.facturasProv || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.due_date || f.posting_date) <= lim).reduce((t, f) => t + f.outstanding_amount, 0)
+    + D.proyectos.flatMap(p => p.compras).filter(po => po.docstatus === 1 && !(po.facturas || []).some(f => f.docstatus === 1) && (po.schedule_date || '') <= lim).reduce((t, po) => t + (po.grand_total || 0), 0);
+  return { cob, pag };
+}
+const TRAMOS = [['al dia', 'Al día', -1e9, 0], ['1-15', '1–15 días', 1, 15], ['16-30', '16–30 días', 16, 30], ['31-60', '31–60 días', 31, 60], ['60+', 'Más de 60 días', 61, 1e9]];
+const tramoDe = dv => TRAMOS.find(t => dv >= t[2] && dv <= t[3]);
+const tagTramo = dv => { const t = tramoDe(dv); const st2 = dv <= 0 ? 'background:#e8f5ec;color:#1e6b3c' : dv <= 15 ? 'background:#fff3cd;color:#7a5b00' : 'background:#fde2e2;color:#9b1c1c'; return `<span class="tag" style="${st2}">${dv > 0 ? '+' + dv + ' d · ' : ''}${t[1]}</span>`; };
 function vRentabilidad() {
   const sel = st.rentP && D.proyectos.find(x => x.name === st.rentP);
   if (sel) return detalleRentabilidad(sel, rentabilidad(sel));
   const K = cuadro(), per = K.per, perQ = `&from_date=${per.ini}&to_date=${per.fin}&period_start_date=${per.ini}&period_end_date=${per.fin}`;
   const head = `<h1>Rentabilidad</h1><p class="lead">Cuadro de mando de obras y compañía: de la decisión inmediata a la auditoría en ERPNext. Coste comprometido aparte del real; todo importe enlaza a su documento o informe.</p>
-  <div class="bar">${[['mes', 'Mes'], ['trimestre', 'Trimestre'], ['año', 'Año']].map(([k, t]) => `<button data-rper="${k}" class="${per.k === k ? 'on' : ''}">${t}</button>`).join('')}<span class="lead" style="margin:0">${esc(per.txt)} · ${fmt(per.ini)} → ${fmt(per.fin)}</span>${K.C.cargando ? '' : badge(K.cerrado)}</div>`;
+  <div class="bar">${[['mes', 'Mes'], ['trimestre', 'Trimestre'], ['año', 'Año']].map(([k, t]) => `<button data-rper="${k}" class="${per.k === k ? 'on' : ''}">${t}</button>`).join('')}<span class="lead" style="margin:0">${esc(per.txt)} · ${fmt(per.ini)} → ${fmt(per.fin)}</span>${K.C.cargando ? '' : badge(K.cerrado)}
+   <input data-rq placeholder="Buscar obra, cliente o factura" value="${esc(st.rq || '')}" style="max-width:260px;margin-left:auto"><small style="color:var(--mut)">datos de ERPNext · ${D.actualizado ? D.actualizado.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : ''} · se actualizan solos</small></div>`;
   if (K.C.cargando) return head + '<p class="vacio">Cargando la contabilidad del año…</p>';
   if (K.C.error) return head + `<p class="aviso">${esc(K.C.error)}</p>`;
-  const { res, obras } = K, activas = obras.filter(o => o.p.status === 'Open');
+  const { res } = K, Q = norm(st.rq || ''), casa = (...xs) => !Q || norm(xs.filter(Boolean).join(' ')).includes(Q);
+  const obras = K.obras.filter(o => casa(o.p.name, o.p.customer, o.p.project_name, o.p.sales_order)), activas = K.obras.filter(o => o.p.status === 'Open');
   // KPI 1
   const mbReal = res.ingP - res.gasP, presA = activas.reduce((t, o) => t + o.mPres, 0), proyA = activas.reduce((t, o) => t + o.mProy, 0), ventaA = activas.reduce((t, o) => t + o.r.T.venta, 0);
   // KPI 2
   const resultado = res.ing - res.gas, estructura = (res.gas - res.gasP) - (res.ing - res.ingP);
   // KPI 3
-  const lim = masDias(hoy, 30);
-  const cob30 = D.pedidos.flatMap(so => plazosCobro(so)).filter(p => p.estado !== 'Cobrado' && p.due_date && p.due_date <= lim).reduce((t, p) => t + p.payment_amount, 0);
-  const pag30 = (D.facturasProv || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.due_date || f.posting_date) <= lim).reduce((t, f) => t + f.outstanding_amount, 0)
-    + D.proyectos.flatMap(p => p.compras).filter(po => po.docstatus === 1 && !(po.facturas || []).some(f => f.docstatus === 1) && (po.schedule_date || '') <= lim).reduce((t, po) => t + (po.grand_total || 0), 0);
-  const cajaHoy = K.C.saldoCaja, caja30 = cajaHoy + cob30 - pag30;
+  const P30 = prevision(30), P60 = prevision(60), P90 = prevision(90), cob30 = P30.cob, pag30 = P30.pag;
+  const cajaHoy = K.C.saldoCaja, caja30 = cajaHoy + cob30 - pag30, caja60 = cajaHoy + P60.cob - P60.pag, caja90 = cajaHoy + P90.cob - P90.pag;
   // KPI 4
-  const sos = D.pedidos.filter(so => so.docstatus === 1), contratado = sos.reduce((t, s) => t + s.grand_total, 0);
-  const facConf = (D.facturas || []).filter(f => f.docstatus === 1), facturado = facConf.reduce((t, f) => t + f.grand_total, 0), borr = (D.facturas || []).filter(f => f.docstatus === 0).reduce((t, f) => t + f.grand_total, 0);
+  const sos = D.pedidos.filter(so => so.docstatus === 1), contratado = sos.reduce((t, s) => t + (s.net_total || 0), 0);
+  const facConf = (D.facturas || []).filter(f => f.docstatus === 1), facturado = facConf.reduce((t, f) => t + (f.net_total || 0), 0), borr = (D.facturas || []).filter(f => f.docstatus === 0).reduce((t, f) => t + (f.net_total || 0), 0);
   // KPI 5
   const pend = facConf.filter(f => f.outstanding_amount > 0.5), porCobrar = pend.reduce((t, f) => t + f.outstanding_amount, 0);
   const venc = pend.filter(f => f.due_date && f.due_date < hoy), vencido = venc.reduce((t, f) => t + f.outstanding_amount, 0), mas30 = venc.filter(f => diasDesde(f.due_date) > 30).reduce((t, f) => t + f.outstanding_amount, 0);
@@ -1586,11 +1606,11 @@ function vRentabilidad() {
   const crit = activas.filter(o => o.critica);
   const kpi = (tit, val, sec, link, extra = '') => `<div class="kpi"><small>${tit}</small><b>${val}</b><span>${sec}</span><span style="display:block;margin-top:4px">${extra}${link}</span></div>`;
   const zona1 = `<div class="kpis" style="grid-template-columns:repeat(3,1fr)">
-   ${kpi('Margen bruto obras · contabilizado', eur(mbReal), `${pctM(mbReal, res.ingP)} sobre ingresos de obra · proyectado obras activas ${eur(proyA)} (${pctM(proyA, ventaA)}) frente a presupuesto ${eur(presA)}: <b style="color:${proyA - presA < 0 ? 'var(--red)' : 'inherit'}">${proyA - presA >= 0 ? '+' : ''}${eur(proyA - presA)}</b>`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly&project=' + encodeURIComponent(activas.map(o => o.p.name).join(','))), badge(K.cerrado) + ' ')}
-   ${kpi('Resultado del periodo · compañía', `<span style="color:${resultado < 0 ? 'var(--red)' : 'inherit'}">${eur(resultado)}</span>`, `obras ${eur(mbReal)} − estructura y gastos sin obra ${eur(estructura)}`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly'), badge(K.cerrado) + ' ')}
-   ${kpi('Caja hoy y previsión a 30 días', `${eur(cajaHoy)} → ${eur(caja30)}`, `+ cobros previstos ${eur(cob30)} − pagos ${eur(pag30)} · en el periodo el resultado fue ${eur(resultado)} y la caja varió ${eur(res.cajaD)}`, linkRep('Cash Flow', perQ + '&periodicity=Monthly'))}
-   ${kpi('Ventas contratadas frente a facturado', `${eur(contratado)} / ${eur(facturado)}`, `pendiente de facturar ${eur(contratado - facturado)} · en borrador ${eur(borr)}`, `<a href="/desk/sales-order?company=${encodeURIComponent(CFG.empresa)}&docstatus=1" target="_blank" rel="noopener">Pedidos ↗</a> · <a href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas ↗</a>`)}
-   ${kpi('Cartera por cobrar · vencida', `${eur(porCobrar)} · <span style="color:${vencido ? 'var(--red)' : 'inherit'}">${eur(vencido)}</span>`, `${pend.length} factura(s) confirmadas pendientes · ${pctM(mas30, porCobrar)} con más de 30 días vencida`, linkRep('Accounts Receivable', `&report_date=${hoy}`))}
+   ${kpi('Margen bruto obras · contabilizado · sin IVA', eur(mbReal), `${pctM(mbReal, res.ingP)} sobre ingresos de obra · proyectado obras activas ${eur(proyA)} (${pctM(proyA, ventaA)}) frente a presupuesto ${eur(presA)}: <b style="color:${proyA - presA < 0 ? 'var(--red)' : 'inherit'}">${proyA - presA >= 0 ? '+' : ''}${eur(proyA - presA)}</b>`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly&project=' + encodeURIComponent(activas.map(o => o.p.name).join(','))), badge(K.cerrado) + ' ')}
+   ${kpi('Resultado del periodo · compañía · sin IVA', `<span style="color:${resultado < 0 ? 'var(--red)' : 'inherit'}">${eur(resultado)}</span>`, `obras ${eur(mbReal)} − estructura y gastos sin obra ${eur(estructura)}`, linkRep('Profit and Loss Statement', perQ + '&periodicity=Monthly'), badge(K.cerrado) + ' ')}
+   ${kpi('Caja hoy y previsión · con IVA', `${eur(cajaHoy)} → ${eur(caja30)}`, `a 30 días: + cobros ${eur(cob30)} − pagos ${eur(pag30)} · a 60 días ${eur(caja60)} · a 90 días ${eur(caja90)}<br>en el periodo el resultado fue ${eur(resultado)} y la caja varió ${eur(res.cajaD)}`, linkRep('Cash Flow', perQ + '&periodicity=Monthly'))}
+   ${kpi('Ventas contratadas frente a facturado · sin IVA', `${eur(contratado)} / ${eur(facturado)}`, `pendiente de facturar ${eur(contratado - facturado)} · en borrador ${eur(borr)}`, `<a href="/desk/sales-order?company=${encodeURIComponent(CFG.empresa)}&docstatus=1" target="_blank" rel="noopener">Pedidos ↗</a> · <a href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas ↗</a>`)}
+   ${kpi('Cartera por cobrar · vencida · con IVA', `${eur(porCobrar)} · <span style="color:${vencido ? 'var(--red)' : 'inherit'}">${eur(vencido)}</span>`, `${pend.length} factura(s) confirmadas pendientes · ${pctM(mas30, porCobrar)} con más de 30 días vencida`, linkRep('Accounts Receivable', `&report_date=${hoy}`))}
    ${kpi('Obras en desviación crítica', `<span style="color:${crit.length ? 'var(--red)' : 'inherit'}">${crit.length}</span> · ${eur(crit.reduce((t, o) => t + Math.min(0, o.desv), 0))}`, `margen proyectado &lt; ${CFG.margenObjetivo} %, horas &gt; +${CFG.umbralHoras} % o retraso &gt; ${CFG.umbralRetraso} días`, `<a href="/desk/project?company=${encodeURIComponent(CFG.empresa)}&status=Open" target="_blank" rel="noopener">Proyectos ↗</a>`)}
   </div>`;
   // Zona 2 · A: puente resultado → caja
@@ -1612,7 +1632,7 @@ function vRentabilidad() {
    <div><h2>Margen y horas por obra <small style="font-weight:400;color:var(--mut)">toda la vida de la obra</small></h2>${svgB}<p class="lead" style="font-size:12px">Eje vertical: desviación del margen proyectado frente al presupuesto (precio y compras). Eje horizontal: desviación de horas en las fases con horas reales (ejecución). Tamaño: venta. Pulsa una burbuja para ver la obra.</p></div></div>`;
   // Zona 3: tabla maestra
   const sem = s2 => `<span class="tag ${s2 === 'red' ? 'red' : s2 === 'ok' ? 'ok' : ''}" style="${s2 === 'amb' ? 'background:#fff3cd;color:#7a5b00' : ''}">${s2 === 'red' ? 'crítica' : s2 === 'amb' ? 'vigilar' : 'en objetivo'}</span>`;
-  const zona3 = `<h2 style="margin-top:22px">Obras <small style="font-weight:400;color:var(--mut)">presupuesto, comprometido y real · vida de la obra · pulsa una obra para ver su PyG por partida</small></h2>
+  const zona3 = `<h2 style="margin-top:22px">Obras <small style="font-weight:400;color:var(--mut)">sin IVA · presupuesto, comprometido y real · vida de la obra · «real contabilizado» es el libro mayor: el equipo de fábrica cuenta como coste al entregarlo en obra, no al recibirlo · pulsa una obra para ver su PyG por partida</small></h2>
   <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Proyecto</th><th>Plazo</th><th class="n">Horas</th><th class="n">Presupuesto</th><th class="n">Comprometido</th><th class="n">Real contabilizado</th><th class="n">Margen proyectado</th><th class="n">Desviación</th></tr>
   ${obras.sort((a, b) => a.desv - b.desv).map(o => `<tr><td><button class="lnk" data-rentp="${esc(o.p.name)}"><b>${esc(sinDemo(o.p.customer || o.p.project_name))}</b></button><br><small>${erpDoc('Project', o.p.name)} ${tagDoc(ESTADO_PRJ[o.p.status] || o.p.status, 1)}</small></td>
    <td><small>fin ${fmt(o.p.expected_end_date || o.p.tareas.slice(-1)[0]?.exp_end_date)}</small><br>${o.retraso ? `<b style="color:var(--red)">+${o.retraso} d</b>` : '<small>en plazo</small>'}</td>
@@ -1620,20 +1640,32 @@ function vRentabilidad() {
    <td class="n">venta ${eur(o.r.T.venta)}<br><small>coste ${eur(o.r.T.previsto)} · margen ${eur(o.mPres)} (${pctM(o.mPres, o.r.T.venta)})</small></td>
    <td class="n">${eur(o.r.T.comprometido)}<br><small><a href="/desk/purchase-order?project=${encodeURIComponent(o.p.name)}&docstatus=1" target="_blank" rel="noopener">pedidos ↗</a></small></td>
    <td class="n">ingresos ${eur(o.g.ing)}<br><small>gastos ${eur(o.g.gas)} · margen ${eur(o.g.ing - o.g.gas)}</small><br><small>${linkRep('General Ledger', `&project=${encodeURIComponent(o.p.name)}&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}`, 'mayor ↗')}</small></td>
-   <td class="n"><b>${eur(o.mProy)}</b><br><small>${Math.round(o.pctProy * 10) / 10} %</small></td><td class="n" style="color:${o.desv < -0.5 ? 'var(--red)' : 'inherit'}">${o.desv >= 0 ? '+' : ''}${eur(o.desv)}<br>${sem(o.sem)}${o.motivo ? `<br><small>${esc(o.motivo)}</small>` : ''}</td></tr>`).join('')}</table></div>`;
+   <td class="n"><b>${eur(o.mProy)}</b><br><small>${Math.round(o.pctProy * 10) / 10} %</small></td><td class="n" style="color:${o.desv < -0.5 ? 'var(--red)' : 'inherit'}">${o.desv >= 0 ? '+' : ''}${eur(o.desv)}<br>${sem(o.sem)}${o.motivo ? `<br><small>${esc(o.motivo)}</small>` : ''}</td></tr>`).join('')}
+  ${(() => { const t = obras.reduce((a, o) => ({ v: a.v + o.r.T.venta, c: a.c + o.r.T.previsto, cm: a.cm + o.r.T.comprometido, gi: a.gi + o.g.ing, gg: a.gg + o.g.gas, mp: a.mp + o.mProy, d: a.d + o.desv }), { v: 0, c: 0, cm: 0, gi: 0, gg: 0, mp: 0, d: 0 });
+    return `<tr class="tot"><td colspan="3"><b>Total ${obras.length} obra(s)</b></td><td class="n"><b>venta ${eur(t.v)}</b><br><small>coste ${eur(t.c)}</small></td><td class="n"><b>${eur(t.cm)}</b></td><td class="n"><b>${eur(t.gi - t.gg)}</b><br><small>ingresos ${eur(t.gi)} · gastos ${eur(t.gg)}</small></td><td class="n"><b>${eur(t.mp)}</b><br><small>${pctM(t.mp, t.v)}</small></td><td class="n"><b>${t.d >= 0 ? '+' : ''}${eur(t.d)}</b></td></tr>`; })()}</table></div>`;
   // Zona 4: ventas y facturación + cobros
-  const filasV = sos.map(so => { const pr = D.proyectos.find(p => p.sales_order === so.name), fs = (D.facturas || []).filter(f => f.pedido === so.name || (pr && f.project === pr.name)), conf = fs.filter(f => f.docstatus === 1).reduce((t, f) => t + f.grand_total, 0), bo = fs.filter(f => f.docstatus === 0).reduce((t, f) => t + f.grand_total, 0);
+  const VF = st.vfil || 'todas', TV = { c: 0, f: 0, b: 0, p: 0 };
+  const filasV = sos.filter(so => casa(so.name, so.customer, D.proyectos.find(p => p.sales_order === so.name)?.name)).map(so => { const pr = D.proyectos.find(p => p.sales_order === so.name), fs = (D.facturas || []).filter(f => f.pedido === so.name || (pr && f.project === pr.name)), conf = fs.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.net_total || 0), 0), bo = fs.filter(f => f.docstatus === 0).reduce((t, f) => t + (f.net_total || 0), 0), cont = so.net_total || 0;
+    if (VF === 'pendientes' && cont - conf <= 0.5) return ''; if (VF === 'borradores' && !bo) return '';
+    TV.c += cont; TV.f += conf; TV.b += bo; TV.p += cont - conf;
     const sig = plazosCobro(so).find(p => p.estado !== 'Cobrado' || !p.factura); const vis = (D.visitas || []).find(v => v.cliente === so.customer || D.ofertas.find(q => q.name === v.oferta)?.pedido === so.name), lead = vis?.lead;
-    return `<tr><td>${erpDoc('Customer', so.customer, sinDemo(so.customer))}${lead ? `<br><small>lead ${erpDoc('Lead', lead)}</small>` : ''}</td><td>${pr ? erpDoc('Project', pr.name) : '—'}<br><small>${erpDoc('Sales Order', so.name)}</small></td><td class="n">${eur(so.grand_total)}</td><td class="n">${eur(conf)}</td><td class="n">${bo ? eur(bo) : '—'}</td><td class="n"><b>${eur(so.grand_total - conf)}</b></td>
+    const pctF = cont ? Math.round(conf / cont * 100) : 0;
+    return `<tr><td>${erpDoc('Customer', so.customer, sinDemo(so.customer))}${lead ? `<br><small>lead ${erpDoc('Lead', lead)}</small>` : ''}</td><td>${pr ? erpDoc('Project', pr.name) + ' ' + tagDoc(ESTADO_PRJ[pr.status] || pr.status, 1) : '—'}<br><small>${erpDoc('Sales Order', so.name)}</small></td><td class="n">${eur(cont)}</td><td class="n"><a href="/desk/sales-invoice?project=${encodeURIComponent(pr?.name || '')}&docstatus=1" target="_blank" rel="noopener">${eur(conf)} ↗</a></td><td class="n">${bo ? `${eur(bo)}<br><span class="tag mut">borrador · no contabilizado</span>` : '—'}</td><td class="n"><b>${eur(cont - conf)}</b></td>
+     <td class="n">${pctF} %<div style="height:4px;background:#eee;border-radius:2px;margin-top:3px"><div style="height:4px;width:${Math.min(100, pctF)}%;background:var(--ink);border-radius:2px"></div></div><small>avance ${Math.round(pr?.percent_complete || 0)} %</small></td>
      <td>${sig ? `${esc(nombreHito(sig))}<br><small>${fmt(sig.due_date)} · ${sig.factura ? (sig.factura.docstatus === 0 ? `<button class="lnk" data-confirmarfac="${esc(sig.factura.name)}">confirmar factura</button>` : 'facturado') : `<button class="lnk" data-facturar="${esc(so.name + '|' + sig.name)}">facturar</button>`}${sig.estado !== 'Cobrado' ? ` · <button class="lnk" data-cobro="${esc(so.name + '|' + sig.name)}">registrar cobro</button>` : ''}</small>` : '<small>todo facturado y cobrado</small>'}</td></tr>`; }).join('');
-  const AF = st.aging || 'todas', en7 = masDias(hoy, 7);
-  const ag = pend.filter(f => AF === 'todas' || (AF === 'vencidas' ? f.due_date && f.due_date < hoy : AF === 'siete' ? f.due_date && f.due_date >= hoy && f.due_date <= en7 : f.outstanding_amount < f.grand_total - 0.5));
-  const zona4 = `<h2 style="margin-top:22px">Ventas y facturación <small style="font-weight:400;color:var(--mut)">pedidos firmados · con IVA</small></h2>
-  <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Cliente / lead</th><th>Proyecto</th><th class="n">Contratado</th><th class="n">Facturado confirmado</th><th class="n">Borradores</th><th class="n">Pendiente de facturar</th><th>Próximo hito / acción</th></tr>${filasV}</table></div>
-  <h2 style="margin-top:22px">Cobros y antigüedad <small style="font-weight:400;color:var(--mut)">facturas confirmadas · fecha de vencimiento</small></h2>
-  <div class="bar">${[['todas', 'Todas pendientes'], ['vencidas', 'Vencidas'], ['siete', 'Vencen en 7 días'], ['parcial', 'Cobro parcial']].map(([k, t]) => `<button data-aging="${k}" class="${AF === k ? 'on' : ''}">${t}</button>`).join('')}${linkRep('Accounts Receivable', `&report_date=${hoy}`, 'Antigüedad en ERPNext ↗')}</div>
-  ${ag.length ? `<table style="font-size:13px"><tr><th>Factura</th><th>Cliente</th><th>Proyecto</th><th>Emisión</th><th>Vencimiento</th><th class="n">Días vencida</th><th class="n">Total</th><th class="n">Cobrado</th><th class="n">Pendiente</th><th>Estado</th></tr>${ag.map(f => { const dv = f.due_date && f.due_date < hoy ? diasDesde(f.due_date) : 0;
-    return `<tr><td>${erpDoc('Sales Invoice', f.name)}</td><td>${esc(sinDemo(f.customer))}</td><td>${f.project ? erpDoc('Project', f.project) : '—'}</td><td>${fmt(f.posting_date)}</td><td>${fmt(f.due_date)}</td><td class="n" style="color:${dv ? 'var(--red)' : 'inherit'}">${dv || ''}</td><td class="n">${eur(f.grand_total)}</td><td class="n">${eur(f.grand_total - f.outstanding_amount)}</td><td class="n"><b>${eur(f.outstanding_amount)}</b></td><td>${tagDoc(dv ? 'Vencida' : f.outstanding_amount < f.grand_total - 0.5 ? 'Cobrada parcial' : 'Pendiente', 1)}</td></tr>`; }).join('')}</table>`
+  const AF = st.aging || 'todas', en7 = masDias(hoy, 7), dvDe = f => f.due_date && f.due_date < hoy ? diasDesde(f.due_date) : 0;
+  const ag = pend.filter(f => casa(f.name, f.customer, f.project)).filter(f => AF === 'todas' || (AF === 'vencidas' ? dvDe(f) > 0 : AF === 'mas15' ? dvDe(f) > 15 : AF === 'siete' ? f.due_date && f.due_date >= hoy && f.due_date <= en7 : f.outstanding_amount < f.grand_total - 0.5)).sort((a, b) => dvDe(b) - dvDe(a) || b.outstanding_amount - a.outstanding_amount);
+  const porTramo = TRAMOS.map(t => ({ t, v: pend.filter(f => tramoDe(dvDe(f))[0] === t[0]).reduce((s2, f) => s2 + f.outstanding_amount, 0) }));
+  const zona4 = `<h2 style="margin-top:22px">Ventas y facturación <small style="font-weight:400;color:var(--mut)">pedidos firmados · sin IVA</small></h2>
+  <div class="bar">${[['todas', 'Todas'], ['pendientes', 'Pendientes de facturar'], ['borradores', 'Con borradores']].map(([k, t]) => `<button data-vfil="${k}" class="${VF === k ? 'on' : ''}">${t}</button>`).join('')}<a class="btn" href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas en ERPNext ↗</a></div>
+  <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Cliente / lead</th><th>Proyecto</th><th class="n">Contratado</th><th class="n">Facturado confirmado</th><th class="n">Borradores</th><th class="n">Pendiente de facturar</th><th class="n">% facturado</th><th>Próximo hito / acción</th></tr>${filasV}
+   <tr class="tot"><td colspan="2"><b>Total</b></td><td class="n"><b>${eur(TV.c)}</b></td><td class="n"><b>${eur(TV.f)}</b></td><td class="n"><b>${eur(TV.b)}</b></td><td class="n"><b>${eur(TV.p)}</b></td><td class="n"><b>${TV.c ? Math.round(TV.f / TV.c * 100) : 0} %</b></td><td></td></tr></table></div>
+  <h2 style="margin-top:22px">Cobros y antigüedad <small style="font-weight:400;color:var(--mut)">facturas confirmadas · con IVA · por fecha de vencimiento</small></h2>
+  <div class="kpis cinco">${porTramo.map(({ t, v }) => `<div class="kpi"><small>${t[1]}</small><b style="color:${t[0] === 'al dia' ? 'inherit' : t[0] === '1-15' ? '#7a5b00' : 'var(--red)'}">${eur(v)}</b><span>${pend.filter(f => tramoDe(dvDe(f))[0] === t[0]).length} factura(s)</span></div>`).join('')}</div>
+  <div class="bar">${[['todas', 'Todas pendientes'], ['vencidas', 'Vencidas'], ['mas15', 'Más de 15 días'], ['siete', 'Vencen en 7 días'], ['parcial', 'Cobro parcial']].map(([k, t]) => `<button data-aging="${k}" class="${AF === k ? 'on' : ''}">${t}</button>`).join('')}${linkRep('Accounts Receivable', `&report_date=${hoy}`, 'Antigüedad en ERPNext ↗')}</div>
+  ${ag.length ? `<div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Factura</th><th>Cliente</th><th>Proyecto</th><th>Emisión</th><th>Vencimiento</th><th>Retraso / tramo</th><th class="n">Total</th><th class="n">Cobrado</th><th class="n">Pendiente</th><th>Estado</th></tr>${ag.map(f => { const dv = dvDe(f);
+    return `<tr><td>${erpDoc('Sales Invoice', f.name)} ${pdfFactura(f)}</td><td>${erpDoc('Customer', f.customer, sinDemo(f.customer))}</td><td>${f.project ? erpDoc('Project', f.project) : '—'}</td><td>${fmt(f.posting_date)}</td><td>${fmt(f.due_date)}</td><td>${tagTramo(dv)}</td><td class="n">${eur(f.grand_total)}</td><td class="n">${eur(f.grand_total - f.outstanding_amount)}</td><td class="n"><b>${eur(f.outstanding_amount)}</b></td><td>${tagDoc(dv ? 'Vencida' : f.outstanding_amount < f.grand_total - 0.5 ? 'Cobrada parcial' : 'Pendiente', 1)}</td></tr>`; }).join('')}
+   <tr class="tot"><td colspan="6"><b>Total ${ag.length} factura(s)</b> · vencido ${eur(ag.filter(f => dvDe(f) > 0).reduce((t, f) => t + f.outstanding_amount, 0))}</td><td class="n"><b>${eur(ag.reduce((t, f) => t + f.grand_total, 0))}</b></td><td class="n"><b>${eur(ag.reduce((t, f) => t + f.grand_total - f.outstanding_amount, 0))}</b></td><td class="n"><b>${eur(ag.reduce((t, f) => t + f.outstanding_amount, 0))}</b></td><td></td></tr></table></div>`
     : `<p class="vacio">${facConf.length ? 'Nada en este filtro.' : 'No hay facturas de venta confirmadas: la cartera se forma al confirmarlas (ahora hay ' + eur(borr) + ' en borrador).'}</p>`}`;
   return head + zona1 + zona2 + zona3 + zona4;
 }
@@ -1736,6 +1768,8 @@ function vCaja() {
   <div class="kpis"><div class="kpi"><small>Bancos y caja hoy</small><b>${saldo == null ? '…' : eur(saldo)}</b><span>${S.cuentas ? S.cuentas.map(c => `${esc(c.nombre)} ${eur(c.saldo)}`).join(' · ') : 'saldo contable'}</span></div>
    <div class="kpi"><small>Por cobrar (obras)</small><b>${eur(T.pendCobro)}</b><span>pedidos firmados</span></div><div class="kpi"><small>Por pagar (obras)</small><b>${eur(T.pendPago)}</b><span>compras de las obras</span></div>
    <div class="kpi"><small>Caja prevista</small><b>${saldo == null ? '…' : eur(saldo + T.pendCobro - T.pendPago)}</b><span>hoy + cobros − pagos pendientes</span></div></div>
+  <table style="max-width:640px"><tr><th>Previsión de caja · con IVA</th><th class="n">Cobros previstos</th><th class="n">Pagos previstos</th><th class="n">Caja prevista</th></tr>${[30, 60, 90].map(d => { const pv = prevision(d); return `<tr><td>A ${d} días <small>(${fmt(masDias(hoy, d))})</small></td><td class="n">+${eur(pv.cob)}</td><td class="n">−${eur(pv.pag)}</td><td class="n"><b>${saldo == null ? '…' : eur(saldo + pv.cob - pv.pag)}</b></td></tr>`; }).join('')}</table>
+  <p class="lead" style="font-size:12px">Cobros: hitos pendientes con vencimiento en el plazo (incluye los ya vencidos). Pagos: facturas de proveedor confirmadas pendientes y pedidos confirmados sin facturar con entrega en el plazo.</p>
   <div class="bar"><a class="btn" href="/desk/query-report/Cash Flow?company=${encodeURIComponent(CFG.empresa)}&period_start_date=${HOY.getFullYear()}-01-01&period_end_date=${HOY.getFullYear()}-12-31&periodicity=Monthly" target="_blank" rel="noopener">Flujo de caja en ERPNext ↗</a><a class="btn" href="/desk/query-report/Accounts Receivable?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Clientes pendientes ↗</a><a class="btn" href="/desk/query-report/Accounts Payable?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Proveedores pendientes ↗</a><a class="btn" href="/desk/query-report/General Ledger?company=${encodeURIComponent(CFG.empresa)}&account=${encodeURIComponent(JSON.stringify([CFG.cuentaBancoContable]))}" target="_blank" rel="noopener">Movimientos del banco ↗</a></div>
   ${S.meses ? `<h2>Entradas y salidas por mes ${HOY.getFullYear()}</h2><div style="overflow-x:auto"><table style="font-size:13px"><tr><th></th>${S.meses.map((_, m) => `<th class="n">${new Date(HOY.getFullYear(), m, 1).toLocaleDateString('es-ES', { month: 'short' })}</th>`).join('')}<th class="n">Total</th></tr>
    <tr><td>Entradas</td>${S.meses.map(x => `<td class="n">${x.ent ? eur(x.ent) : ''}</td>`).join('')}<td class="n"><b>${eur(S.meses.reduce((t, x) => t + x.ent, 0))}</b></td></tr>
@@ -2804,13 +2838,23 @@ function pintar() {
   if (nb) nb.dataset.badge = nuevas || '';
 }
 async function recargar() { if (USUARIO.empleado) await cargar(); else await cargarComprador(); pintar(); }
+// Refresco: al volver a la pestaña (si pasó más de 1 minuto) y cada 5 minutos con la pestaña visible; nunca con un formulario abierto.
+let refrescando = false;
+async function refrescar(motivo) {
+  if (refrescando || !USUARIO.empleado || !D.cargado || document.querySelector('.cajon') || document.hidden) return;
+  if (motivo === 'volver' && D.actualizado && Date.now() - D.actualizado.getTime() < 60000) return;
+  refrescando = true; const y = window.scrollY;
+  try { await cargar(); pintar(); window.scrollTo(0, y); } catch (e) { console.warn('Refresco', e); } finally { refrescando = false; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescar('volver'); });
+setInterval(() => refrescar('reloj'), 5 * 60000);
 
 // ---------------------------------------------------------------- eventos
 async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || String(e), true); } }
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2835,6 +2879,7 @@ function eventos() {
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (ds.vfil) { st.vfil = ds.vfil; pintar(); }
     else if (ds.rper) { st.rper = ds.rper; pintar(); }
     else if (ds.aging) { st.aging = ds.aging; pintar(); }
     else if (ds.pygver) { st.pygProy = ds.pygver; pintar(); }
@@ -2924,6 +2969,7 @@ function eventos() {
     if (e.target.matches('[data-extracto]')) { const fl = e.target.files[0]; if (fl) accion(async () => { const r = await importarExtracto(fl); toast(`${r.total} movimientos leídos · ${r.nuevos} nuevos · ${r.casados} casados`); }); return; }
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
+    if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
     if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
