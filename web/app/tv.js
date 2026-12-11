@@ -1790,7 +1790,7 @@ async function paginasApp() {
 }
 async function cargarVersiones() {
   const [fs, ps] = await Promise.all([lista('File', ['name', 'file_name', 'file_url', 'creation', 'owner', 'file_size'], [['file_name', 'like', 'tv-v%.js'], ['is_private', '=', 0]], 'creation desc', 100), paginasApp()]);
-  st.versiones = { archivos: fs, paginas: ps, fijada: fijadaDe(ps.find(p => p.route === 'tv')?.js) };
+  const vistos = new Set(); st.versiones = { archivos: fs.filter(a => !vistos.has(a.file_url) && vistos.add(a.file_url)), paginas: ps, fijada: fijadaDe(ps.find(p => p.route === 'tv')?.js) };
   pintar();
 }
 function vVersiones() {
@@ -1816,7 +1816,7 @@ async function publicarVersion() {
   const txt = await fetch(SRC_PRUEBAS + '?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer la versión de pruebas'); return r.text(); });
   if (!txt.includes('function iniciar')) throw new Error('La versión de pruebas no parece completa: no se publica');
   const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].slice(0, 4).map(x => x.toString(16).padStart(2, '0')).join('');
-  const prev = (st.versiones?.archivos || []).find(a => a.file_name.includes(h)); if (prev) { await fijarVersion(prev.file_url); return; }
+  const prev = (await lista('File', ['file_url'], [['file_name', 'like', `tv-v%-${h}.js`], ['is_private', '=', 0]], 'creation asc', 1))[0]; if (prev) { await fijarVersion(prev.file_url); return; }
   const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
   const url = await subirArchivo(new File([txt], `tv-v${hoy.replace(/-/g, '')}-${h}.js`, { type: 'application/javascript' }), 'Web Page', pTV.name, null, false);
   const prueba = await fetch(url, { cache: 'no-store' }).then(r => r.ok && r.text()).catch(() => '');
@@ -3034,7 +3034,7 @@ function eventos() {
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
     else if (ds.reparto) accion(() => crearReparto(ds.reparto));
     else if (ds.act === 'nuevo-tecnico') formTecnico();
-    else if (ds.act === 'publicar-version') { if (t.dataset.seguro) accion(publicarVersion); else { t.dataset.seguro = '1'; t.textContent = 'Confirmar: todo el equipo pasará a esta versión'; } }
+    else if (ds.act === 'publicar-version') { if (t.dataset.seguro) { t.disabled = true; t.textContent = 'Publicando…'; accion(publicarVersion); } else { t.dataset.seguro = '1'; t.textContent = 'Confirmar: todo el equipo pasará a esta versión'; } }
     else if (ds.usarversion) accion(() => fijarVersion(ds.usarversion));
     else if (t.hasAttribute('data-altodas')) { st.alTodas = !st.alTodas; pintar(); }
     else if (ds.vfil) { st.vfil = ds.vfil; pintar(); }
