@@ -3216,6 +3216,10 @@ async function iniciar() {
   try { const ud = await leer('User', u); USUARIO.roles = (ud.roles || []).map(r => r.role); } catch { USUARIO.roles = []; }
   if (u === 'Administrator') USUARIO.roles.push('System Manager');
   USUARIO.perfiles = perfilesDe(USUARIO.roles);
+  // Dirección puede previsualizar la app como otro perfil (solo cambia lo que se ve; los permisos de ERPNext siguen siendo los suyos).
+  let verComo = null; try { verComo = sessionStorage.getItem('tv-vercomo'); } catch {}
+  if (USUARIO.perfiles.includes('direccion') && verComo && PERFILES[verComo] && verComo !== 'direccion') { USUARIO.perfiles = [verComo]; USUARIO.simulado = verComo; USUARIO.puedeSimular = true; }
+  else USUARIO.puedeSimular = USUARIO.perfiles.includes('direccion');
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
    <nav aria-label="Secciones">${GRUPOS.map(([g, t, d, vs]) => [g, t, d, vs.filter(puedeVer)]).filter(x => x[3].length).map(([g, t, d, vs]) => `<a href="#${vs[0]}" data-v="${vs[0]}" data-g="${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
    <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
@@ -3225,7 +3229,10 @@ async function iniciar() {
   eventos();
   $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
   $('#tv-user').textContent = USUARIO.nombre || u;
-  $('#tv-perfil').textContent = 'Perfil: ' + USUARIO.perfiles.map(p => PERFILES[p].nombre).join(' + ') + ' · datos en directo de ERPNext.';
+  $('#tv-perfil').innerHTML = 'Perfil: ' + USUARIO.perfiles.map(p => esc(PERFILES[p].nombre)).join(' + ') + ' · datos en directo de ERPNext.' + (USUARIO.puedeSimular ? `<label style="display:block;margin-top:6px">Ver como<select data-vercomo style="margin-top:2px">${Object.entries(PERFILES).map(([k, v]) => `<option value="${k}" ${(USUARIO.simulado || 'direccion') === k ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select></label>` : '');
+  if (USUARIO.simulado) { const b = document.createElement('div'); b.className = 'aviso'; b.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:50;margin:0;padding:6px 14px'; b.innerHTML = `Viendo la app como <b>${esc(PERFILES[USUARIO.simulado].nombre)}</b> · <button class="lnk" data-vercomo-salir>volver a Dirección</button>`; document.body.append(b);
+    b.querySelector('[data-vercomo-salir]').addEventListener('click', () => { try { sessionStorage.removeItem('tv-vercomo'); } catch {} location.reload(); }); }
+  document.querySelector('[data-vercomo]')?.addEventListener('change', e => { try { sessionStorage.setItem('tv-vercomo', e.target.value); } catch {} location.hash = ''; location.reload(); });
   const h = location.hash.slice(1);
   st.vista = (h && VISTAS.some(v => v[0] === h)) ? h : (location.pathname.replace(/\/$/, '') === '/home' ? 'home' : 'panel');
   if (!puedeVer(st.vista)) st.vista = vistaInicial();
