@@ -213,6 +213,14 @@ async function sincronizarHome() {
   return cambios;
 }
 const PAGINA_HOME = 'tecni-vallès-·-home';
+// ---------------------------------------------------------------- versiones: producción fija en el ERP, pruebas desde GitHub
+const SRC_PRUEBAS = 'https://demojssharo.github.io/demos-tn1/app/tv.js';
+const SRC_ACTUAL = (document.currentScript && document.currentScript.src) || [...document.scripts].map(x => x.src).find(x => /\/tv(-v[^/]*)?\.js/.test(x)) || '';
+const CANAL = /github\.io/.test(SRC_ACTUAL) ? 'pruebas' : 'produccion';
+const VERSION = (SRC_ACTUAL.match(/tv-(v[\w.-]+)\.js/) || [])[1] || (CANAL === 'pruebas' ? 'última de GitHub' : '—');
+// El cargador de cada página: producción usa el archivo fijado; quien activa ?canal=pruebas usa la última de GitHub hasta que vuelve con ?canal=produccion.
+const cargador = url => `(function(){var p='${url}',c='';try{c=localStorage.getItem('tv-canal')||''}catch(e){}var q=location.search;if(/[?&]canal=pruebas/.test(q)){c='pruebas';try{localStorage.setItem('tv-canal',c)}catch(e){}}if(/[?&]canal=produccion/.test(q)){c='';try{localStorage.removeItem('tv-canal')}catch(e){}}var s=document.createElement('script');s.src=c==='pruebas'||!p?'${SRC_PRUEBAS}?v='+Date.now():p;s.onerror=function(){document.body.insertAdjacentHTML('beforeend','<p style="padding:40px;font:16px sans-serif">No se pudo cargar la aplicación. Recarga la página.</p>')};document.body.appendChild(s);})();`;
+const fijadaDe = js => ((js || '').match(/var p='([^']*)'/) || [])[1] || '';
 async function publicarHome() {
   // Incrusta en la página web /home los productos publicados (solo datos de escaparate) para visitantes sin cuenta.
   const datos = D.home.filter(h => h.publicado).map(h => Object.fromEntries(CAMPOS_HOME.map(k => [k, h[k]])));
@@ -238,6 +246,7 @@ const VISTAS = [
   ['banco', 'Banco', ''],
   ['captacion', 'Captación y CAC', ''],
   ['equipo', 'Equipo y coste/hora', ''],
+  ['versiones', 'Versiones', ''],
   ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
   ['solicitudes', 'Solicitudes', 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5'],
@@ -259,7 +268,7 @@ const GRUPOS = [
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
@@ -1773,6 +1782,47 @@ async function cargarPyG(a, proy) {
   return { ingresos: xs.filter(c => c.tipo === 'Income'), gastos: xs.filter(c => c.tipo === 'Expense'), porProy };
 }
 
+// ---------------------------------------------------------------- VERSIONES
+async function paginasApp() {
+  const ps = await lista('Web Page', ['name', 'route'], [], 'creation asc', 2000);
+  const out = []; for (const x of ps) { if (!(x.route === 'tv' || x.route === 'home' || x.route.startsWith('firma/'))) continue; const d = await leer('Web Page', x.name); if (/tv\.js|\/files\/tv-v/.test(d.javascript || '')) out.push({ name: x.name, route: x.route, js: d.javascript }); }
+  return out;
+}
+async function cargarVersiones() {
+  const [fs, ps] = await Promise.all([lista('File', ['name', 'file_name', 'file_url', 'creation', 'owner', 'file_size'], [['file_name', 'like', 'tv-v%.js'], ['is_private', '=', 0]], 'creation desc', 100), paginasApp()]);
+  st.versiones = { archivos: fs, paginas: ps, fijada: fijadaDe(ps.find(p => p.route === 'tv')?.js) };
+  pintar();
+}
+function vVersiones() {
+  if (!puede('ajustes')) return '<h1>Versiones</h1><p class="vacio">Solo dirección.</p>';
+  const V = st.versiones; if (!V) { cargarVersiones().catch(e => toast(e.message, true)); return '<h1>Versiones</h1><p class="vacio">Cargando…</p>'; }
+  const enUso = n => V.paginas.filter(p => fijadaDe(p.js) === n).length;
+  return `<h1>Versiones de la aplicación</h1>
+  <p class="lead">Producción usa una versión fija guardada en vuestro ERPNext: lo que se cambie en GitHub no llega al equipo hasta que la publiquéis aquí. Si algo falla, volvéis a la anterior con un clic.</p>
+  <div class="kpis"><div class="kpi"><small>Estás usando</small><b>${esc(VERSION)}</b><span>${CANAL === 'pruebas' ? 'canal de pruebas' : 'producción'}</span></div>
+   <div class="kpi"><small>Versión de producción</small><b>${esc((V.fijada.match(/tv-(v[^/]+)\.js/) || [])[1] || 'sin fijar (última de GitHub)')}</b><span>${V.paginas.length} página(s) de la app</span></div></div>
+  <div class="bar"><button class="pri" data-act="publicar-version">Publicar la versión de pruebas en producción</button>
+   ${CANAL === 'pruebas' ? '<a class="btn" href="/tv?canal=produccion">Volver a producción</a>' : '<a class="btn" href="/tv?canal=pruebas">Probar la versión de pruebas</a>'}</div>
+  <p style="font-size:13px;color:var(--suave)">Para probar: «Probar la versión de pruebas» activa en este navegador la última versión de GitHub; el resto del equipo sigue en producción. Cuando esté bien, publícala.</p>
+  <h2>Historial</h2>${V.archivos.length ? `<table><tr><th>Versión</th><th>Publicada</th><th>Por</th><th class="n">Tamaño</th><th></th></tr>${V.archivos.map(a => `<tr><td><a href="${esc(a.file_url)}" target="_blank" rel="noopener">${esc(a.file_name)}</a></td><td>${esc(String(a.creation).slice(0, 16))}</td><td>${esc(a.owner)}</td><td class="n">${Math.round((a.file_size || 0) / 1024)} KB</td><td>${enUso(a.file_url) ? `<span class="chip ok">en producción</span>` : `<button data-usarversion="${esc(a.file_url)}">Volver a esta</button>`}</td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay versiones publicadas: producción carga la última de GitHub.</p>'}`;
+}
+async function fijarVersion(url) {
+  const ps = st.versiones?.paginas || await paginasApp(); let n = 0;
+  for (const p of ps) { await fijar('Web Page', p.name, { javascript: cargador(url) }); n++; }
+  st.versiones = null; toast(`Producción fijada en ${url.split('/').pop()} (${n} páginas)`);
+}
+async function publicarVersion() {
+  const txt = await fetch(SRC_PRUEBAS + '?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer la versión de pruebas'); return r.text(); });
+  if (!txt.includes('function iniciar')) throw new Error('La versión de pruebas no parece completa: no se publica');
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].slice(0, 4).map(x => x.toString(16).padStart(2, '0')).join('');
+  const prev = (st.versiones?.archivos || []).find(a => a.file_name.includes(h)); if (prev) { await fijarVersion(prev.file_url); return; }
+  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
+  const url = await subirArchivo(new File([txt], `tv-v${hoy.replace(/-/g, '')}-${h}.js`, { type: 'application/javascript' }), 'Web Page', pTV.name, null, false);
+  const prueba = await fetch(url, { cache: 'no-store' }).then(r => r.ok && r.text()).catch(() => '');
+  if (prueba.length !== txt.length) throw new Error('El archivo subido no coincide con la versión de pruebas: no se ha cambiado producción');
+  await fijarVersion(url);
+}
+
 // ---------------------------------------------------------------- MANO DE OBRA PROPIA
 function vEquipo() {
   const mes = hoy.slice(0, 7), hsMes = (D.horas || []).filter(h => (h.from_time || '').slice(0, 7) === mes);
@@ -2118,7 +2168,8 @@ async function enviarFirmaRemota(nombre) {
   if (!token) { const a = new Uint8Array(18); crypto.getRandomValues(a); token = [...a].map(x => x.toString(16).padStart(2, '0')).join(''); }
   const datos = JSON.stringify({ token, oferta: q.name, resumen: r }).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
   const html = `<div style="padding:40px;font:16px sans-serif">Cargando la oferta…</div><script type="application/json" id="tv-firma-data">${datos}</script>`;
-  const loader = "(function(){var s=document.createElement('script');s.src='https://demojssharo.github.io/demos-tn1/app/tv.js?v='+Date.now();document.body.appendChild(s);})();";
+  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
+  const loader = cargador(pTV ? fijadaDe((await leer('Web Page', pTV.name)).javascript) : '');
   const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(token)]], 'creation asc', 1);
   if (ex.length) await fijar('Web Page', ex[0].name, { main_section_html: html, published: 1 });
   else await crear({ doctype: 'Web Page', title: `Firma oferta ${q.name}`, route: RUTA_FIRMA(token), published: 1, content_type: 'HTML', full_width: 1, show_title: 0, main_section_html: html, javascript: loader, meta_title: 'Firma de oferta · TECNI-VALLÈS' });
@@ -2929,7 +2980,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -2954,7 +3005,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2982,6 +3033,8 @@ function eventos() {
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
     else if (ds.reparto) accion(() => crearReparto(ds.reparto));
     else if (ds.act === 'nuevo-tecnico') formTecnico();
+    else if (ds.act === 'publicar-version') { if (t.dataset.seguro) accion(publicarVersion); else { t.dataset.seguro = '1'; t.textContent = 'Confirmar: todo el equipo pasará a esta versión'; } }
+    else if (ds.usarversion) accion(() => fijarVersion(ds.usarversion));
     else if (t.hasAttribute('data-altodas')) { st.alTodas = !st.alTodas; pintar(); }
     else if (ds.vfil) { st.vfil = ds.vfil; pintar(); }
     else if (ds.rper) { st.rper = ds.rper; pintar(); }
@@ -3298,6 +3351,7 @@ async function iniciar() {
   $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
   $('#tv-user').textContent = USUARIO.nombre || u;
   $('#tv-perfil').innerHTML = 'Perfil: ' + USUARIO.perfiles.map(p => esc(PERFILES[p].nombre)).join(' + ') + ' · datos en directo de ERPNext.' + (USUARIO.puedeSimular ? `<label style="display:block;margin-top:6px">Ver como<select data-vercomo style="margin-top:2px">${Object.entries(PERFILES).map(([k, v]) => `<option value="${k}" ${(USUARIO.simulado || 'direccion') === k ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select></label>` : '');
+  if (CANAL === 'pruebas' && (USUARIO.perfiles || []).length) document.body.insertAdjacentHTML('beforeend', `<a href="/tv?canal=produccion" style="position:fixed;right:12px;bottom:12px;z-index:60;background:#fde68a;color:#713f12;padding:6px 12px;border-radius:999px;font:600 12px system-ui;text-decoration:none">Versión de pruebas · volver a producción</a>`);
   if (USUARIO.simulado) { const b = document.createElement('div'); b.className = 'aviso'; b.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:50;margin:0;padding:6px 14px'; b.innerHTML = `Viendo la app como <b>${esc(PERFILES[USUARIO.simulado].nombre)}</b> · <button class="lnk" data-vercomo-salir>volver a Dirección</button>`; document.body.append(b);
     b.querySelector('[data-vercomo-salir]').addEventListener('click', () => { try { sessionStorage.removeItem('tv-vercomo'); } catch {} location.reload(); }); }
   document.querySelector('[data-vercomo]')?.addEventListener('change', e => { try { sessionStorage.setItem('tv-vercomo', e.target.value); } catch {} location.hash = ''; location.reload(); });
