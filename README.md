@@ -102,3 +102,10 @@ python -m http.server -d web 8000 # abrir http://localhost:8000
 GitHub Pages es **público**. Por defecto solo se publican clientes cuyo nombre contiene «(Demo)» o «(Ejemplo)».
 Para trabajar con datos reales hay que usar un alojamiento con control de acceso (por ejemplo, Cloudflare Pages con Access)
 y poner `PUBLICAR_DATOS_REALES=true`. Nunca se guardan claves en el código: van como secretos del repositorio.
+
+## Versiones (pruebas → producción)
+
+- **Producción** carga una copia fija de `tv.js` guardada en el propio ERPNext (`/files/tv-vAAAAMMDD-hash.js`). Lo que se suba a GitHub **no** llega al equipo hasta publicarlo.
+- **Pruebas**: abrir `/tv?canal=pruebas` usa en ese navegador la última versión de GitHub Pages (aparece una etiqueta amarilla). `/tv?canal=produccion` vuelve a la fijada.
+- **Publicar**: Ajustes → Versiones → «Publicar la versión de pruebas en producción» (solo dirección). Sube la copia, comprueba que coincide y cambia el cargador de `/tv`, `/home` y las páginas `/firma/…`.
+- **Volver atrás**: en el historial, «Volver a esta» en cualquier versión anterior.
