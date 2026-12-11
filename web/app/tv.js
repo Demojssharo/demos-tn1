@@ -2563,6 +2563,11 @@ async function crearPlan(so) {
     const p = D.productos.find(x => x.item_code === i.item_code);
     if (p?.bom?.lineas.length) p.bom.lineas.forEach(l => add(l.proveedor || CFG.proveedorFabrica, { item_code: l.item_code, qty: l.qty * i.qty, rate: l.rate || 0 }));
     else if (CFG.familiasProducto.includes(i.item_group)) add(CFG.proveedorFabrica, { item_code: i.item_code, qty: i.qty, rate: 0 });
+    else if (/^TV-SRV-/.test(i.item_code)) {
+      // Servicio vendido sin configurador: se encarga a la subcontrata habitual de esa partida, al coste de la opción equivalente del configurador.
+      const pt = partidaDe(i.item_code, i.item_name), o = (D.opciones || []).find(x => x.proveedor && x.precio > 0 && partidaDe(x.articulo || x.articulo_compra || '', x.nombre) === pt && /obra|servicio/i.test(x.grupo || ''));
+      if (o) add(o.proveedor, { item_code: i.item_code, qty: i.qty, rate: Math.round((i.amount || i.rate * i.qty) * (o.coste || 0) / o.precio / (i.qty || 1) * 100) / 100 });
+    }
   }
   const compras = [];
   for (const [prov, ls] of Object.entries(porProv)) {
