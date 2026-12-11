@@ -1294,7 +1294,7 @@ function formFacturaProv(poName) {
     let extraMsg = '';
     if (exI > 0) {
       const pt = partidaDe(pi.items[0].item_code, pi.items[0].item_name), fase = D.tareas.find(t => t.project === po.project && FASE_PARTIDA[pt]?.[0].test(t.subject));
-      if (fase && exH) await fijar('Task', fase.name, { horas_reales: (fase.horas_reales || 0) + exH });
+      if (fase && exH && !(D.partes || []).some(x => x.tarea === fase.name)) await fijar('Task', fase.name, { horas_reales: (fase.horas_reales || fase.expected_time || 0) + exH });
       if (f.extra_repercutido.checked && +f.extra_cliente.value > 0) {
         const so = D.pedidos.find(s => s.name === D.proyectos.find(x => x.name === po.project)?.sales_order), artV = { 'Albañilería': 'TV-SRV-ALB', 'Pintura': 'TV-SRV-PINT', 'Instalación eléctrica': 'TV-SRV-ELEC', 'Proyecto y licencias': 'TV-SRV-PROY', 'Montaje e instalación': 'TV-SRV-MONT-A', 'Desmontaje': 'TV-SRV-DESM' }[pt] || 'TV-OPC';
         const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null);
@@ -2019,8 +2019,8 @@ async function sincronizarObras() {
     for (const t of pr.tareas) {
       const c = {}, ps = (D.partes || []).filter(x => x.tarea === t.name), wo = t.orden_fabricacion && (D.ordenes || []).find(o => o.name === t.orden_fabricacion);
       const ptT = Object.entries(FASE_PARTIDA).find(([, v]) => v[0].test(t.subject))?.[0];
-      const extraH = ptT ? pr.compras.flatMap(po => po.facturas || []).filter(f => f.extra_horas && partidaDe((f.lineas || [])[0]?.item_code, (f.lineas || [])[0]?.item_name) === ptT).reduce((a, f) => a + f.extra_horas, 0) : 0;
-      if (ps.length) { const h = ps.reduce((a, x) => a + (x.horas || 0), 0) + extraH; if (Math.abs(h - (t.horas_reales || 0)) > 0.01) c.horas_reales = h;
+      // Con partes, las horas reales son las de los partes (el adicional facturado ya está en ellos); sin partes, previstas + adicional facturado.
+      if (ps.length) { const h = ps.reduce((a, x) => a + (x.horas || 0), 0); if (Math.abs(h - (t.horas_reales || 0)) > 0.01) c.horas_reales = h;
         const av = Math.max(...ps.map(x => x.avance || 0)); if (av && av !== t.progress) c.progress = av; }
       const fin = ps.some(x => x.hito === 'Fin de producción') || wo?.status === 'Completed', ini = ps.length || ['In Process', 'Completed'].includes(wo?.status);
       if (fin && t.status !== 'Completed') { c.status = 'Completed'; c.progress = 100; } else if (ini && !fin && t.status === 'Open') c.status = 'Working';
