@@ -253,6 +253,24 @@ const GRUPOS = [
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
+// Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
+const PERFILES = {
+  direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
+  administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'ayuda'], capac: ['costes', 'finanzas'] },
+  comercial: { nombre: 'Comercial', vistas: ['panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
+  tecnico: { nombre: 'Técnico / obra', vistas: ['montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
+};
+function perfilesDe(roles) {
+  const R = r => roles.includes(r), p = [];
+  if (R('System Manager') || R('Accounts Manager') || R('Administrator')) p.push('direccion');
+  if (R('Accounts User')) p.push('administracion');
+  if (R('Sales User') || R('Sales Manager')) p.push('comercial');
+  if (R('Projects User') || R('Projects Manager') || R('Manufacturing User') || R('Stock User')) p.push('tecnico');
+  return p.length ? p : ['tecnico'];
+}
+const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v));
+const puede = c => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].capac.includes(c));
+const vistaInicial = () => ['panel', 'montaje', 'gantt'].find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
 const grupoDe = v => (GRUPOS.find(g => g[3].includes(v) || (g[4] || []).includes(v)) || GRUPOS[0]);
 const USUARIO = { id: '', nombre: '', empleado: false };
 const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
@@ -548,14 +566,14 @@ function vPanel() {
   const ent = entregas().filter(e => e.fecha >= hoy && e.estado !== 'Completed').slice(0, 5);
   return `<h1>Hoy</h1><p class="lead">Lo que toca hacer y cómo va el negocio. Datos en directo de ERPNext · ${D.actualizado.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</p>
   ${bloqueHoy()}
-  <h2 style="margin-top:22px">Negocio · ${nombre} frente al año anterior</h2>
+  ${puede('finanzas') ? `<h2 style="margin-top:22px">Negocio · ${nombre} frente al año anterior</h2>
   <div class="bar">${[['dia', 'Día'], ['mes', 'Mes'], ['ytd', 'YTD']].map(([k, t]) => `<button data-per="${k}" class="${st.periodo === k ? 'on' : ''}">${t}</button>`).join('')}<button data-act="recargar">↻ Actualizar</button></div>
   <div class="kpis">
    <div class="kpi"><small>Ofertas</small><b>${a.ofertas}</b><span>${eur(a.ofertasImp)}</span><br>${delta(a.ofertas, b.ofertas)}</div>
    <div class="kpi"><small>Pedidos firmados no cobrados</small><b>${pend.length}</b><span>${eur(totPend)} pendientes</span><br><span class="d na">situación actual</span></div>
    <div class="kpi"><small>Ventas firmadas (sin IVA)</small><b>${eur(a.ventas)}</b><span>${a.pedidos} pedido(s)</span><br>${delta(a.ventas, b.ventas)}</div>
-   <div class="kpi"><small>Rentabilidad</small><b>${a.margen == null ? '—' : a.margen.toFixed(1) + ' %'}</b><span>${a.margen == null ? 'falta el coste de compra a fábrica' : 'margen sobre venta'}</span><br>${a.margen == null || b.margen == null ? '<span class="d na">sin comparativa</span>' : delta(a.margen, b.margen, true)}</div>
-  </div>
+   ${puede('costes') ? `<div class="kpi"><small>Rentabilidad</small><b>${a.margen == null ? '—' : a.margen.toFixed(1) + ' %'}</b><span>${a.margen == null ? 'falta el coste de compra a fábrica' : 'margen sobre venta'}</span><br>${a.margen == null || b.margen == null ? '<span class="d na">sin comparativa</span>' : delta(a.margen, b.margen, true)}</div>` : ''}
+  </div>` : ''}
   ${bloqueVisitas()}
   <div class="cols">
    <div>${(() => { const nv = (D.solicitudes || []).filter(x => x.estado === 'Nueva'); return `<h2>Solicitudes nuevas desde la home</h2>${nv.length ? `<table>${nv.slice(0, 6).map(x => `<tr><td><button class="lnk" data-v="solicitudes" data-solir="${esc(x.name)}">${esc(TIPO_SOL[x.tipo])}</button></td><td>${esc(x.nombre)}<br><small>${esc(x.producto_nombre || '')}</small></td><td>${fmt(x.creation)}</td></tr>`).join('')}</table>` : '<p class="vacio">Ninguna pendiente.</p>'}`; })()}
@@ -986,7 +1004,7 @@ function vExpediente() {
     <table><tr><th>Fase</th><th>Fechas</th><th>Estado</th></tr>${pr.tareas.slice().sort((a, b) => (a.exp_start_date || '').localeCompare(b.exp_start_date || '')).map(t => `<tr><td>${esc(t.subject)}</td><td>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</td><td>${esc(t.status)}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin proyecto todavía.</p>'}
    <h3 style="margin-top:14px">Cobros por hito</h3><table><tr><th>Hito</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${e.plazos.map(p => filaHito(p)).join('')}
     <tr><td colspan="2" class="n">Cobrado</td><td class="n">${eur(so.cobrado)}</td><td>pendiente ${eur(e.pendiente)}</td></tr></table>
-   ${pr ? bloqueCompras(pr) : ''}
+   ${pr && puede('costes') ? bloqueCompras(pr) : ''}
    ${facturas.length ? `<h3 style="margin-top:14px">Facturas de venta</h3><table><tr><th>Factura</th><th>Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr>${facturas.map(f => filaFactura(f)).join('')}</table>` : ''}
   </details>` : ''}`;
 }
@@ -2359,7 +2377,7 @@ async function sincronizarObras() {
       const fin = ps.some(x => x.hito === 'Fin de producción') || wo?.status === 'Completed', ini = ps.length || ['In Process', 'Completed'].includes(wo?.status);
       if (fin && t.status !== 'Completed') { c.status = 'Completed'; c.progress = 100; } else if (ini && !fin && t.status === 'Open') c.status = 'Working';
       const pt = Object.entries(FASE_PARTIDA).find(([, v]) => v[0].test(t.subject))?.[0];
-      if (pt && cs[pt]?.real && Math.abs(cs[pt].real - (t.coste_real || 0)) > 0.5) c.coste_real = Math.round(cs[pt].real);
+      if (puede('costes') && pt && cs[pt]?.real && Math.abs(cs[pt].real - (t.coste_real || 0)) > 0.5) c.coste_real = Math.round(cs[pt].real);
       if (Object.keys(c).length) { await fijar('Task', t.name, c).catch(() => null); n++; }
     }
   }
@@ -2423,14 +2441,14 @@ function formTarea(id) {
    <label>${t.type === 'Entrega' ? 'Transporte' : 'Técnico / responsable'}<input name="tecnico" value="${esc(t.tecnico || '')}" list="tv-tecs"><datalist id="tv-tecs">${[...new Set(D.tareas.map(x => x.tecnico).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>
    <fieldset class="bomset"><legend>Previsto y real</legend>
     <div class="dos"><label>Horas previstas<input name="expected_time" type="number" min="0" step="0.5" value="${t.expected_time || 0}"></label><label>Horas reales<input name="horas_reales" type="number" min="0" step="0.5" value="${t.horas_reales || 0}"></label></div>
-    <div class="dos"><label>Coste previsto (€)<input name="coste_previsto" type="number" min="0" step="1" value="${t.coste_previsto || 0}"></label><label>Coste real (€)<input name="coste_real" type="number" min="0" step="1" value="${t.coste_real || 0}"></label></div>
-    <p class="lead" style="margin:0;font-size:12px">${desvTxt(t)}</p></fieldset>${bloqueFabrica(t)}`,
+    ${puede('costes') ? `<div class="dos"><label>Coste previsto (€)<input name="coste_previsto" type="number" min="0" step="1" value="${t.coste_previsto || 0}"></label><label>Coste real (€)<input name="coste_real" type="number" min="0" step="1" value="${t.coste_real || 0}"></label></div>
+    <p class="lead" style="margin:0;font-size:12px">${desvTxt(t)}</p>` : ''}</fieldset>${bloqueFabrica(t)}`,
   `<button type="button" data-borrarfase="${esc(t.name)}" class="peligro">Eliminar fase</button><button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar en ERPNext</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
     if (d.exp_end_date < d.exp_start_date) throw new Error('La fecha de fin es anterior al inicio');
     await moverTarea(t, d.exp_start_date, d.exp_end_date, { subject: d.subject.trim(), type: d.type, status: d.status, tecnico: d.tecnico || null, progress: d.status === 'Completed' ? 100 : t.progress,
-      expected_time: +d.expected_time || 0, horas_reales: +d.horas_reales || 0, coste_previsto: +d.coste_previsto || 0, coste_real: +d.coste_real || 0 });
+      expected_time: +d.expected_time || 0, horas_reales: +d.horas_reales || 0, ...(puede('costes') ? { coste_previsto: +d.coste_previsto || 0, coste_real: +d.coste_real || 0 } : {}) });
   });
 }
 
@@ -2843,13 +2861,15 @@ function cerrarCajon() { document.querySelectorAll('#tv .cajon, #tv .velo').forE
 
 // ---------------------------------------------------------------- pintar
 function pintar() {
+  if (USUARIO.empleado && !puedeVer(st.vista)) st.vista = vistaInicial();
   const gr = grupoDe(st.vista);
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
   const f = { caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
-  const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
+  const tabsV = gr[3].filter(puedeVer);
+  const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
   m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
   const nb = $('#tv nav a[data-g=clientes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length + (D.visitas || []).filter(v => v.estado === 'Pendiente de agendar').length;
   if (nb) nb.dataset.badge = nuevas || '';
@@ -3193,26 +3213,32 @@ async function iniciar() {
     try { await cargarComprador(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudo cargar</h1><p class="lead">${esc(e.message)}</p>`; return; }
     pintar(); return;
   }
+  try { const ud = await leer('User', u); USUARIO.roles = (ud.roles || []).map(r => r.role); } catch { USUARIO.roles = []; }
+  if (u === 'Administrator') USUARIO.roles.push('System Manager');
+  USUARIO.perfiles = perfilesDe(USUARIO.roles);
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
-   <nav aria-label="Secciones">${GRUPOS.map(([g, t, d, vs]) => `<a href="#${vs[0]}" data-v="${vs[0]}" data-g="${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
+   <nav aria-label="Secciones">${GRUPOS.map(([g, t, d, vs]) => [g, t, d, vs.filter(puedeVer)]).filter(x => x[3].length).map(([g, t, d, vs]) => `<a href="#${vs[0]}" data-v="${vs[0]}" data-g="${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
    <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
    <button id="tv-bot-btn" type="button" aria-label="Abrir asistente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Asistente</button>
-   <div class="pie"><span id="tv-user"></span><span>Perfil empleado · todo se lee y guarda en ERPNext en directo.</span></div></aside>
+   <div class="pie"><span id="tv-user"></span><span id="tv-perfil">Todo se lee y guarda en ERPNext en directo.</span></div></aside>
    <main id="tv-main" tabindex="-1"></main>`;
   eventos();
   $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
   $('#tv-user').textContent = USUARIO.nombre || u;
+  $('#tv-perfil').textContent = 'Perfil: ' + USUARIO.perfiles.map(p => PERFILES[p].nombre).join(' + ') + ' · datos en directo de ERPNext.';
   const h = location.hash.slice(1);
   st.vista = (h && VISTAS.some(v => v[0] === h)) ? h : (location.pathname.replace(/\/$/, '') === '/home' ? 'home' : 'panel');
+  if (!puedeVer(st.vista)) st.vista = vistaInicial();
   pintar();
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
   pintar();
-  sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
-  conciliarVisitas().then(async n => { if (n) { await recargar(); toast(`${n} visita(s) técnica(s) creadas para leads y solicitudes que no la tenían`); } }).catch(e => console.warn('Visitas', e));
+  const esGestion = puede('finanzas') || USUARIO.perfiles.includes('comercial');
+  if (esGestion) sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
+  if (esGestion) conciliarVisitas().then(async n => { if (n) { await recargar(); toast(`${n} visita(s) técnica(s) creadas para leads y solicitudes que no la tenían`); } }).catch(e => console.warn('Visitas', e));
   sincronizarObras().then(async n => { const m = await sincronizarLeads().catch(() => 0); if (n || m) await recargar(); }).catch(e => console.warn('Obras', e));
-  procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
+  if (esGestion) procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
-  sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
+  if (puede('finanzas')) sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
