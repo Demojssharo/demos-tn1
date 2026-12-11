@@ -1810,6 +1810,7 @@ async function fijarVersion(url) {
   const ps = st.versiones?.paginas || await paginasApp(); let n = 0;
   for (const p of ps) { await fijar('Web Page', p.name, { javascript: cargador(url) }); n++; }
   st.versiones = null; toast(`Producción fijada en ${url.split('/').pop()} (${n} páginas)`);
+  await cargarVersiones();
 }
 async function publicarVersion() {
   const txt = await fetch(SRC_PRUEBAS + '?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('No se pudo leer la versión de pruebas'); return r.text(); });
