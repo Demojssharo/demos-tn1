@@ -1273,7 +1273,7 @@ async function facturarHito(so, p) {
   const si = await call('erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice', { source_name: so.name });
   const parte = (p.invoice_portion || (p.payment_amount / so.grand_total * 100)) / 100;
   si.items.forEach(i => { const full = (so.lineas.find(l => l.name === i.so_detail) || {}).rate ?? i.rate; i.qty = (so.lineas.find(l => l.name === i.so_detail) || {}).qty ?? i.qty; i.rate = Math.round(full * parte * 100) / 100; i.price_list_rate = i.rate; i.discount_percentage = 0; i.margin_type = ''; });
-  const prj = D.proyectos.find(x => x.sales_order === so.name)?.name || so.project || null; if (prj) si.items.forEach(i => { i.project = prj; });
+  const prj = D.proyectos.find(x => x.sales_order === so.name)?.name || (await lista('Project', ['name'], [['sales_order', '=', so.name]], null, 1))[0]?.name || so.project || null; if (prj) si.items.forEach(i => { i.project = prj; });
   Object.assign(si, { project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
   return crear(si);
 }
@@ -1549,7 +1549,7 @@ function vPyG() {
   const tot = (xs, nombre) => ({ nombre, m: ms.map(m => xs.reduce((s, c) => s + (c.m[m] || 0), 0)), total: xs.reduce((s, c) => s + c.total, 0) });
   const I = tot(g.ingresos, 'Total ingresos'), G = tot(g.gastos, 'Total gastos'), R = { nombre: 'Resultado', m: ms.map(m => I.m[m] - G.m[m]), total: I.total - G.total };
   const poProy = n => D.proyectos.find(x => x.compras.some(c => c.name === n))?.name;
-  const bv = (D.facturas || []).filter(f => f.docstatus === 0 && (!P || f.project === P)), bc = (D.facturasProv || []).filter(f => f.docstatus === 0 && (!P || poProy(f.pedidoCompra) === P));
+  const bv = (D.facturas || []).filter(f => f.docstatus === 0 && (!P || facturasDe(D.proyectos.find(x => x.name === P) || { name: P }).includes(f))), bc = (D.facturasProv || []).filter(f => f.docstatus === 0 && (!P || poProy(f.pedidoCompra) === P));
   const sv = bv.reduce((t, f) => t + (f.net_total || 0), 0), sc = bc.reduce((t, f) => t + (f.net_total || 0), 0);
   const estados = `<h2>Estado de lo contabilizado</h2><table>
    <tr><td>Resultado contabilizado <small>(facturas y recepciones confirmadas)</small></td><td class="n"><b>${eur(R.total)}</b></td><td></td></tr>
@@ -1562,7 +1562,7 @@ function vPyG() {
   <tr><td colspan="14"><b>Ingresos (grupo 7)</b></td></tr>${g.ingresos.map(c => fila(c)).join('')}${fila(I, 'tot')}
   <tr><td colspan="14"><b>Gastos (grupo 6)</b></td></tr>${g.gastos.map(c => fila(c)).join('')}${fila(G, 'tot')}${fila(R, 'tot')}</table></div>
   ${estados}
-  ${!P && g.porProy ? `<h2>Por proyecto</h2><table><tr><th>Proyecto</th><th class="n">Ingresos</th><th class="n">Gastos</th><th class="n">Resultado</th><th class="n">En borrador</th><th></th></tr>${Object.entries(g.porProy).sort((a, b) => (b[1].ing - b[1].gas) - (a[1].ing - a[1].gas)).map(([k, x]) => { const pr = D.proyectos.find(p => p.name === k), bv2 = (D.facturas || []).filter(f => f.docstatus === 0 && (f.project || '') === k).reduce((t, f) => t + f.net_total, 0);
+  ${!P && g.porProy ? `<h2>Por proyecto</h2><table><tr><th>Proyecto</th><th class="n">Ingresos</th><th class="n">Gastos</th><th class="n">Resultado</th><th class="n">En borrador</th><th></th></tr>${Object.entries(g.porProy).sort((a, b) => (b[1].ing - b[1].gas) - (a[1].ing - a[1].gas)).map(([k, x]) => { const pr = D.proyectos.find(p => p.name === k), bv2 = k ? facturasDe(pr || { name: k }).filter(f => f.docstatus === 0).reduce((t, f) => t + f.net_total, 0) : 0;
     return `<tr><td>${k ? `<b>${esc(sinDemo(pr?.customer || pr?.project_name || k))}</b><br><small>${erpDoc('Project', k)}</small>` : '<b>Estructura y gastos sin obra</b>'}</td><td class="n">${eur(x.ing)}</td><td class="n">${eur(x.gas)}</td><td class="n" style="color:${x.ing - x.gas < 0 ? 'var(--red)' : 'inherit'}"><b>${eur(x.ing - x.gas)}</b></td><td class="n">${bv2 ? '+' + eur(bv2) : ''}</td><td class="n">${k ? `<button class="lnk" data-pygver="${esc(k)}">ver</button> · <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(k)}&period_start_date=${a}-01-01&period_end_date=${a}-12-31&periodicity=Monthly" target="_blank" rel="noopener">ERPNext ↗</a>` : ''}</td></tr>`; }).join('')}</table>` : ''}`;
 }
 async function cargarPyG(a, proy) {
@@ -1578,6 +1578,7 @@ async function cargarPyG(a, proy) {
 
 // ---------------------------------------------------------------- CAJA POR OBRA Y DE LA COMPAÑÍA
 // Caja = dinero que entra y sale (con IVA): cobros de clientes y pagos a proveedores. La cuenta de resultados va sin IVA y por devengo.
+const facturasDe = pr => (D.facturas || []).filter(f => f.project === pr.name || (pr.sales_order && f.pedido === pr.sales_order));
 function cajaProyecto(pr) {
   const so = D.pedidos.find(s => s.name === pr.sales_order);
   const cob = (so?.cobros || []).filter(c => c.docstatus === 1), cobPend = (so?.cobros || []).filter(c => c.docstatus === 0);
@@ -1603,7 +1604,7 @@ function bloquePyGObra(pr) {
   if (!st.pygObra[k]) { st.pygObra[k] = { cargando: true }; cargarPyG(HOY.getFullYear(), pr.name).then(r => { st.pygObra[k] = r; if (['rentabilidad'].includes(st.vista)) pintar(); }).catch(e => { st.pygObra[k] = { error: e.message }; }); }
   const g = st.pygObra[k]; if (g.cargando) return '<h2>Cuenta de resultados contabilizada</h2><p class="vacio">Cargando asientos…</p>'; if (g.error) return `<p class="aviso">${esc(g.error)}</p>`;
   const I = g.ingresos.reduce((t, c) => t + c.total, 0), G = g.gastos.reduce((t, c) => t + c.total, 0);
-  const bv = (D.facturas || []).filter(f => f.docstatus === 0 && f.project === pr.name).reduce((t, f) => t + f.net_total, 0);
+  const bv = facturasDe(pr).filter(f => f.docstatus === 0).reduce((t, f) => t + f.net_total, 0);
   return `<h2>Cuenta de resultados contabilizada <small style="font-weight:400;color:var(--mut)">sin IVA · <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(pr.name)}&period_start_date=${HOY.getFullYear()}-01-01&period_end_date=${HOY.getFullYear()}-12-31&periodicity=Monthly" target="_blank" rel="noopener">en ERPNext ↗</a></small></h2>
   <table>${g.ingresos.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">${eur(c.total)}</td></tr>`).join('')}<tr><td><b>Ingresos</b></td><td class="n"><b>${eur(I)}</b></td></tr>
    ${g.gastos.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">−${eur(c.total)}</td></tr>`).join('')}<tr><td><b>Gastos</b></td><td class="n"><b>−${eur(G)}</b></td></tr>
