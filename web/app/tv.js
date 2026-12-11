@@ -160,6 +160,7 @@ async function cargar() {
   D.proyectos.forEach(pr => { pr.entrega = salidas.find(x => x.project === pr.name) || null; });
   D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
     po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
+  st.pyg = null; st.pygObra = {}; st.saldos = null;
   D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
   D.cargado = true;
 }
@@ -213,6 +214,7 @@ const VISTAS = [
   ['facturacion', 'Cobros y facturas', ''],
   ['compras', 'Compras y pagos', ''],
   ['pyg', 'Cuenta de resultados', ''],
+  ['caja', 'Caja', ''],
   ['proyectos', 'Proyectos', ''],
   ['rentabilidad', 'Rentabilidad', ''],
   ['banco', 'Banco', ''],
@@ -236,7 +238,7 @@ const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
   ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
-  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg']],
+  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
@@ -1531,6 +1533,8 @@ function detalleRentabilidad(p, r) {
   ${r.filas.map(f => { const d = f.cierre - f.previsto; return `<tr><td>${esc(f.p)}${f.real ? '' : '<br><small>sin facturar aún</small>'}</td><td class="n">${eur(f.venta)}</td><td class="n">${eur(f.previsto)}</td><td class="n">${eur(f.real)}</td><td class="n" style="color:${d > 0.5 ? 'var(--red)' : 'inherit'}">${d > 0.5 ? '+' : ''}${eur(d)}</td><td class="n">${eur(f.mPrev)}<br><small>${pctM(f.mPrev, f.venta)}</small></td><td class="n"><b>${eur(f.mCierre)}</b><br><small>${pctM(f.mCierre, f.venta)}</small></td></tr>`; }).join('')}
   <tr><td><b>Total</b></td><td class="n"><b>${eur(r.T.venta)}</b></td><td class="n"><b>${eur(r.T.previsto)}</b></td><td class="n"><b>${eur(r.T.real)}</b></td><td class="n"><b>${eur(r.T.cierre - r.T.previsto)}</b></td><td class="n"><b>${eur(r.T.venta - r.T.previsto)}</b></td><td class="n"><b>${eur(r.T.venta - r.T.cierre)}</b></td></tr></table>
   ${r.extras.length ? `<h2>Adicionales facturados por proveedores</h2><table><tr><th>Proveedor</th><th>Concepto</th><th class="n">Horas</th><th class="n">Importe</th><th>Al cliente</th></tr>${r.extras.map(x => `<tr><td>${esc(sinDemo(x.supplier))}</td><td>${esc(x.extra_concepto || '')}</td><td class="n">${x.extra_horas || 0}</td><td class="n">${eur(x.extra_importe)}</td><td>${x.extra_repercutido ? tagEstado('Repercutido') : '<span class="tag red">No repercutido</span>'}</td></tr>`).join('')}</table>` : ''}
+  ${bloquePyGObra(p)}
+  ${bloqueCaja(p)}
   <h2>Horas por fase</h2><table><tr><th>Fase</th><th class="n">Previstas</th><th class="n">Reales</th><th class="n">Desviación</th><th class="n">Coste previsto</th><th class="n">Coste real</th></tr>${hs.map(t => { const d = (t.horas_reales || 0) - (t.expected_time || 0); return `<tr><td>${esc(t.subject)}</td><td class="n">${t.expected_time || 0} h</td><td class="n">${t.horas_reales || 0} h</td><td class="n" style="color:${d > 0 ? 'var(--red)' : 'inherit'}">${d > 0 ? '+' : ''}${d} h</td><td class="n">${eur(t.coste_previsto || 0)}</td><td class="n">${eur(t.coste_real || 0)}</td></tr>`; }).join('')}</table>`;
 }
 function vPyG() {
@@ -1557,16 +1561,79 @@ function vPyG() {
   <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Cuenta</th>${ms.map(m => `<th class="n">${new Date(a, m, 1).toLocaleDateString('es-ES', { month: 'short' })}</th>`).join('')}<th class="n">Total</th></tr>
   <tr><td colspan="14"><b>Ingresos (grupo 7)</b></td></tr>${g.ingresos.map(c => fila(c)).join('')}${fila(I, 'tot')}
   <tr><td colspan="14"><b>Gastos (grupo 6)</b></td></tr>${g.gastos.map(c => fila(c)).join('')}${fila(G, 'tot')}${fila(R, 'tot')}</table></div>
-  ${estados}`;
+  ${estados}
+  ${!P && g.porProy ? `<h2>Por proyecto</h2><table><tr><th>Proyecto</th><th class="n">Ingresos</th><th class="n">Gastos</th><th class="n">Resultado</th><th class="n">En borrador</th><th></th></tr>${Object.entries(g.porProy).sort((a, b) => (b[1].ing - b[1].gas) - (a[1].ing - a[1].gas)).map(([k, x]) => { const pr = D.proyectos.find(p => p.name === k), bv2 = (D.facturas || []).filter(f => f.docstatus === 0 && (f.project || '') === k).reduce((t, f) => t + f.net_total, 0);
+    return `<tr><td>${k ? `<b>${esc(sinDemo(pr?.customer || pr?.project_name || k))}</b><br><small>${erpDoc('Project', k)}</small>` : '<b>Estructura y gastos sin obra</b>'}</td><td class="n">${eur(x.ing)}</td><td class="n">${eur(x.gas)}</td><td class="n" style="color:${x.ing - x.gas < 0 ? 'var(--red)' : 'inherit'}"><b>${eur(x.ing - x.gas)}</b></td><td class="n">${bv2 ? '+' + eur(bv2) : ''}</td><td class="n">${k ? `<button class="lnk" data-pygver="${esc(k)}">ver</button> · <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(k)}&period_start_date=${a}-01-01&period_end_date=${a}-12-31&periodicity=Monthly" target="_blank" rel="noopener">ERPNext ↗</a>` : ''}</td></tr>`; }).join('')}</table>` : ''}`;
 }
 async function cargarPyG(a, proy) {
   const cuentas = await lista('Account', ['name', 'root_type'], [['company', '=', CFG.empresa], ['root_type', 'in', ['Income', 'Expense']], ['is_group', '=', 0]], null, 2000);
   const tipo = Object.fromEntries(cuentas.map(c => [c.name, c.root_type]));
   const f = [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['posting_date', 'between', [`${a}-01-01`, `${a}-12-31`]], ['account', 'in', cuentas.map(c => c.name)]]; if (proy) f.push(['project', '=', proy]);
-  const gl = await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date'], f, 'posting_date asc', 20000);
+  const gl = await lista('GL Entry', ['account', 'debit', 'credit', 'posting_date', 'project'], f, 'posting_date asc', 20000);
+  const porProy = {}; gl.forEach(e => { const t = tipo[e.account], k = e.project || ''; const x = porProy[k] = porProy[k] || { ing: 0, gas: 0 }; if (t === 'Income') x.ing += e.credit - e.debit; else x.gas += e.debit - e.credit; });
   const agg = {}; gl.forEach(e => { const t = tipo[e.account], m = +e.posting_date.slice(5, 7) - 1, v = t === 'Income' ? e.credit - e.debit : e.debit - e.credit; const c = agg[e.account] = agg[e.account] || { nombre: e.account.replace(/ - TV$/, ''), tipo: t, m: {}, total: 0 }; c.m[m] = (c.m[m] || 0) + v; c.total += v; });
   const xs = Object.values(agg).filter(c => Math.abs(c.total) > 0.005).sort((x, y) => x.nombre.localeCompare(y.nombre));
-  return { ingresos: xs.filter(c => c.tipo === 'Income'), gastos: xs.filter(c => c.tipo === 'Expense') };
+  return { ingresos: xs.filter(c => c.tipo === 'Income'), gastos: xs.filter(c => c.tipo === 'Expense'), porProy };
+}
+
+// ---------------------------------------------------------------- CAJA POR OBRA Y DE LA COMPAÑÍA
+// Caja = dinero que entra y sale (con IVA): cobros de clientes y pagos a proveedores. La cuenta de resultados va sin IVA y por devengo.
+function cajaProyecto(pr) {
+  const so = D.pedidos.find(s => s.name === pr.sales_order);
+  const cob = (so?.cobros || []).filter(c => c.docstatus === 1), cobPend = (so?.cobros || []).filter(c => c.docstatus === 0);
+  const fps = pr.compras.flatMap(po => (po.facturas || []).map(f => ({ ...f, po })));
+  const pag = fps.flatMap(f => (f.pagos || []).filter(p => p.docstatus === 1).map(p => ({ ...p, f })));
+  const cobrado = cob.reduce((t, c) => t + c.paid_amount, 0), pagado = pag.reduce((t, p) => t + p.paid_amount, 0);
+  const ventaIva = so?.grand_total || 0;
+  const comprasIva = pr.compras.reduce((t, po) => { const fa = (po.facturas || []).find(f => f.docstatus === 1); return t + (fa ? fa.grand_total : (po.grand_total || 0) * 1.21); }, 0);
+  const extrasV = (D.facturas || []).filter(f => f.docstatus === 1 && !f.tv_hito && f.project === pr.name).reduce((t, f) => t + f.grand_total, 0);
+  const movs = [...cob.map(c => ({ fecha: c.posting_date, tipo: 'Cobro', quien: so.customer, importe: c.paid_amount, doc: c.name, ds: 1 })), ...cobPend.map(c => ({ fecha: c.posting_date, tipo: 'Cobro por validar', quien: so.customer, importe: c.paid_amount, doc: c.name, ds: 0 })),
+    ...pag.map(p => ({ fecha: p.posting_date, tipo: 'Pago', quien: p.f.supplier, importe: -p.paid_amount, doc: p.name, ds: 1 }))].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+  return { ventaIva: ventaIva + extrasV, cobrado, pendCobro: ventaIva + extrasV - cobrado, comprasIva, pagado, pendPago: comprasIva - pagado, neta: cobrado - pagado, cierre: ventaIva + extrasV - comprasIva, movs };
+}
+function bloqueCaja(pr) {
+  const c = cajaProyecto(pr);
+  return `<h2>Caja de la obra <small style="font-weight:400;color:var(--mut)">con IVA</small></h2>
+  <div class="kpis"><div class="kpi"><small>Cobrado</small><b>${eur(c.cobrado)}</b><span>pendiente ${eur(c.pendCobro)}</span></div><div class="kpi"><small>Pagado</small><b>${eur(c.pagado)}</b><span>pendiente ${eur(c.pendPago)}</span></div>
+   <div class="kpi"><small>Caja hoy</small><b style="color:${c.neta < 0 ? 'var(--red)' : 'inherit'}">${eur(c.neta)}</b><span>cobrado − pagado</span></div><div class="kpi"><small>Caja al cierre</small><b>${eur(c.cierre)}</b><span>cuando todo esté cobrado y pagado</span></div></div>
+  ${c.movs.length ? `<table><tr><th>Fecha</th><th>Movimiento</th><th>Quién</th><th class="n">Importe</th><th class="n">Saldo</th></tr>${(() => { let sd = 0; return c.movs.map(m => { if (m.ds === 1) sd += m.importe; return `<tr><td>${fmt(m.fecha)}</td><td>${tagDoc(m.tipo, m.ds)} ${erpDoc('Payment Entry', m.doc)}</td><td>${esc(sinDemo(m.quien || ''))}</td><td class="n" style="color:${m.importe > 0 ? 'var(--ok)' : 'inherit'}">${eur(m.importe)}</td><td class="n">${m.ds === 1 ? eur(sd) : ''}</td></tr>`; }).join(''); })()}</table>` : '<p class="vacio">Sin cobros ni pagos todavía.</p>'}`;
+}
+function bloquePyGObra(pr) {
+  const k = 'obra|' + pr.name; st.pygObra = st.pygObra || {};
+  if (!st.pygObra[k]) { st.pygObra[k] = { cargando: true }; cargarPyG(HOY.getFullYear(), pr.name).then(r => { st.pygObra[k] = r; if (['rentabilidad'].includes(st.vista)) pintar(); }).catch(e => { st.pygObra[k] = { error: e.message }; }); }
+  const g = st.pygObra[k]; if (g.cargando) return '<h2>Cuenta de resultados contabilizada</h2><p class="vacio">Cargando asientos…</p>'; if (g.error) return `<p class="aviso">${esc(g.error)}</p>`;
+  const I = g.ingresos.reduce((t, c) => t + c.total, 0), G = g.gastos.reduce((t, c) => t + c.total, 0);
+  const bv = (D.facturas || []).filter(f => f.docstatus === 0 && f.project === pr.name).reduce((t, f) => t + f.net_total, 0);
+  return `<h2>Cuenta de resultados contabilizada <small style="font-weight:400;color:var(--mut)">sin IVA · <a href="/desk/query-report/Profit and Loss Statement?company=${encodeURIComponent(CFG.empresa)}&project=${encodeURIComponent(pr.name)}&period_start_date=${HOY.getFullYear()}-01-01&period_end_date=${HOY.getFullYear()}-12-31&periodicity=Monthly" target="_blank" rel="noopener">en ERPNext ↗</a></small></h2>
+  <table>${g.ingresos.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">${eur(c.total)}</td></tr>`).join('')}<tr><td><b>Ingresos</b></td><td class="n"><b>${eur(I)}</b></td></tr>
+   ${g.gastos.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">−${eur(c.total)}</td></tr>`).join('')}<tr><td><b>Gastos</b></td><td class="n"><b>−${eur(G)}</b></td></tr>
+   <tr><td><b>Resultado contabilizado</b></td><td class="n"><b style="color:${I - G < 0 ? 'var(--red)' : 'inherit'}">${eur(I - G)}</b></td></tr>
+   ${bv ? `<tr><td>Facturas de venta en borrador</td><td class="n">+${eur(bv)}</td></tr><tr><td><b>Resultado si se confirman</b></td><td class="n"><b>${eur(I - G + bv)}</b></td></tr>` : ''}</table>`;
+}
+function vCaja() {
+  const ps = D.proyectos.filter(p => p.sales_order).map(p => ({ p, c: cajaProyecto(p) }));
+  const T = ps.reduce((a, { c }) => ({ cobrado: a.cobrado + c.cobrado, pagado: a.pagado + c.pagado, pendCobro: a.pendCobro + c.pendCobro, pendPago: a.pendPago + c.pendPago, cierre: a.cierre + c.cierre }), { cobrado: 0, pagado: 0, pendCobro: 0, pendPago: 0, cierre: 0 });
+  if (!st.saldos) { st.saldos = { cargando: true }; cargarSaldos().then(r => { st.saldos = r; if (st.vista === 'caja') pintar(); }).catch(e => { st.saldos = { error: e.message }; }); }
+  const S = st.saldos, saldo = S.cuentas ? S.cuentas.reduce((t, c) => t + c.saldo, 0) : null;
+  return `<h1>Caja</h1><p class="lead">Dinero real con IVA: lo que hay en bancos y caja, lo que falta por cobrar a clientes y por pagar a proveedores, y la caja de cada obra. La cuenta de resultados (sin IVA, por devengo) está en la pestaña anterior.</p>
+  <div class="kpis"><div class="kpi"><small>Bancos y caja hoy</small><b>${saldo == null ? '…' : eur(saldo)}</b><span>${S.cuentas ? S.cuentas.map(c => `${esc(c.nombre)} ${eur(c.saldo)}`).join(' · ') : 'saldo contable'}</span></div>
+   <div class="kpi"><small>Por cobrar (obras)</small><b>${eur(T.pendCobro)}</b><span>pedidos firmados</span></div><div class="kpi"><small>Por pagar (obras)</small><b>${eur(T.pendPago)}</b><span>compras de las obras</span></div>
+   <div class="kpi"><small>Caja prevista</small><b>${saldo == null ? '…' : eur(saldo + T.pendCobro - T.pendPago)}</b><span>hoy + cobros − pagos pendientes</span></div></div>
+  <div class="bar"><a class="btn" href="/desk/query-report/Cash Flow?company=${encodeURIComponent(CFG.empresa)}&period_start_date=${HOY.getFullYear()}-01-01&period_end_date=${HOY.getFullYear()}-12-31&periodicity=Monthly" target="_blank" rel="noopener">Flujo de caja en ERPNext ↗</a><a class="btn" href="/desk/query-report/Accounts Receivable?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Clientes pendientes ↗</a><a class="btn" href="/desk/query-report/Accounts Payable?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Proveedores pendientes ↗</a><a class="btn" href="/desk/query-report/General Ledger?company=${encodeURIComponent(CFG.empresa)}&account=${encodeURIComponent(JSON.stringify([CFG.cuentaBancoContable]))}" target="_blank" rel="noopener">Movimientos del banco ↗</a></div>
+  ${S.meses ? `<h2>Entradas y salidas por mes ${HOY.getFullYear()}</h2><div style="overflow-x:auto"><table style="font-size:13px"><tr><th></th>${S.meses.map((_, m) => `<th class="n">${new Date(HOY.getFullYear(), m, 1).toLocaleDateString('es-ES', { month: 'short' })}</th>`).join('')}<th class="n">Total</th></tr>
+   <tr><td>Entradas</td>${S.meses.map(x => `<td class="n">${x.ent ? eur(x.ent) : ''}</td>`).join('')}<td class="n"><b>${eur(S.meses.reduce((t, x) => t + x.ent, 0))}</b></td></tr>
+   <tr><td>Salidas</td>${S.meses.map(x => `<td class="n">${x.sal ? eur(x.sal) : ''}</td>`).join('')}<td class="n"><b>${eur(S.meses.reduce((t, x) => t + x.sal, 0))}</b></td></tr>
+   <tr><td><b>Neto</b></td>${S.meses.map(x => `<td class="n">${x.ent || x.sal ? eur(x.ent - x.sal) : ''}</td>`).join('')}<td class="n"><b>${eur(S.meses.reduce((t, x) => t + x.ent - x.sal, 0))}</b></td></tr></table></div>` : ''}
+  <h2>Caja por obra</h2><table><tr><th>Obra</th><th class="n">Cobrado</th><th class="n">Pagado</th><th class="n">Caja hoy</th><th class="n">Por cobrar</th><th class="n">Por pagar</th><th class="n">Caja al cierre</th></tr>
+  ${ps.map(({ p, c }) => `<tr><td><button class="lnk" data-v="rentabilidad" data-rentp="${esc(p.name)}">${esc(sinDemo(p.customer || p.project_name))}</button><br><small>${erpDoc('Project', p.name)} · ${erpDoc('Sales Order', p.sales_order)}</small></td><td class="n">${eur(c.cobrado)}</td><td class="n">${eur(c.pagado)}</td><td class="n" style="color:${c.neta < 0 ? 'var(--red)' : 'inherit'}"><b>${eur(c.neta)}</b></td><td class="n">${eur(c.pendCobro)}</td><td class="n">${eur(c.pendPago)}</td><td class="n">${eur(c.cierre)}</td></tr>`).join('')}
+  <tr><td><b>Total obras</b></td><td class="n"><b>${eur(T.cobrado)}</b></td><td class="n"><b>${eur(T.pagado)}</b></td><td class="n"><b>${eur(T.cobrado - T.pagado)}</b></td><td class="n"><b>${eur(T.pendCobro)}</b></td><td class="n"><b>${eur(T.pendPago)}</b></td><td class="n"><b>${eur(T.cierre)}</b></td></tr></table>`;
+}
+async function cargarSaldos() {
+  const cs = await lista('Account', ['name', 'account_type'], [['company', '=', CFG.empresa], ['account_type', 'in', ['Bank', 'Cash']], ['is_group', '=', 0]], null, 50);
+  const cuentas = []; for (const c of cs) { const sdo = await call('erpnext.accounts.utils.get_balance_on', { account: c.name, date: hoy, company: CFG.empresa }).catch(() => 0); cuentas.push({ nombre: c.name.replace(/ - TV$/, '').replace(/^\d+ - /, ''), saldo: +sdo || 0 }); }
+  const gl = await lista('GL Entry', ['debit', 'credit', 'posting_date'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['account', 'in', cs.map(c => c.name)], ['posting_date', 'between', [`${HOY.getFullYear()}-01-01`, `${HOY.getFullYear()}-12-31`]]], 'posting_date asc', 20000);
+  const meses = [...Array(12)].map(() => ({ ent: 0, sal: 0 })); gl.forEach(e => { const m = +e.posting_date.slice(5, 7) - 1; meses[m].ent += e.debit; meses[m].sal += e.credit; });
+  return { cuentas, meses };
 }
 
 // ---------------------------------------------------------------- CONFIGURADOR (presupuesto en la visita, como un configurador de coches)
@@ -2609,7 +2676,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
   m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
@@ -2623,7 +2690,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2648,6 +2715,7 @@ function eventos() {
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (ds.pygver) { st.pygProy = ds.pygver; pintar(); }
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.confirmarfac) formConfirmarFactura(ds.confirmarfac);
