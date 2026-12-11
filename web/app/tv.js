@@ -224,7 +224,7 @@ const VERSION = (SRC_ACTUAL.match(/tv-(v[\w.-]+)\.js/) || [])[1] || (/github\.io
 // p = versión de producción, t = versión de pruebas (ambas guardadas en ERPNext; si no hay t, pruebas usa GitHub mientras el repositorio sea público).
 const cargador = (url, tst = '') => `(function(){var p='${url}',t='${tst}',c='';try{c=localStorage.getItem('tv-canal')||''}catch(e){}var q=location.search;if(/[?&]canal=pruebas/.test(q)){c='pruebas';try{localStorage.setItem('tv-canal',c)}catch(e){}}if(/[?&]canal=produccion/.test(q)){c='';try{localStorage.removeItem('tv-canal')}catch(e){}}window.__tvCanal=c;var s=document.createElement('script');s.src=c==='pruebas'?(t||'${SRC_PRUEBAS}?v='+Date.now()):(p||t||'${SRC_PRUEBAS}?v='+Date.now());s.onerror=function(){document.body.insertAdjacentHTML('beforeend','<p style="padding:40px;font:16px sans-serif">No se pudo cargar la aplicación. Recarga la página.</p>')};document.body.appendChild(s);})();`;
 const fijadaDe = js => ((js || '').match(/var p='([^']*)'/) || [])[1] || '';
-const pruebasDe = js => ((js || '').match(/var t='([^']*)'/) || [])[1] || '';
+const pruebasDe = js => ((js || '').match(/[,\s]t='([^']*)'/) || [])[1] || '';
 async function publicarHome() {
   // Incrusta en la página web /home los productos publicados (solo datos de escaparate) para visitantes sin cuenta.
   const datos = D.home.filter(h => h.publicado).map(h => Object.fromEntries(CAMPOS_HOME.map(k => [k, h[k]])));
