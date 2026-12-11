@@ -1651,7 +1651,11 @@ function vRentabilidad() {
   if (K.C.cargando) return head + '<p class="vacio">Cargando la contabilidad del año…</p>';
   if (K.C.error) return head + `<p class="aviso">${esc(K.C.error)}</p>`;
   const { res } = K, Q = norm(st.rq || ''), casa = (...xs) => !Q || norm(xs.filter(Boolean).join(' ')).includes(Q);
-  const obras = K.obras.filter(o => casa(o.p.name, o.p.customer, o.p.project_name, o.p.sales_order)), activas = K.obras.filter(o => o.p.status === 'Open');
+  // Canal de venta: el origen de la visita del expediente (web, teléfono, WhatsApp, manual, distribuidor…)
+  const origenSO = {}; expedientes().forEach(e => { if (e.so) origenSO[e.so.name] = e.origen || 'Sin origen'; });
+  const canalDe = o => origenSO[o.p.sales_order] || 'Sin origen', CAN = st.rcanal || '', enCanal = o => !CAN || canalDe(o) === CAN;
+  const canales = [...new Set(K.obras.map(canalDe))].sort();
+  const obras = K.obras.filter(enCanal).filter(o => casa(o.p.name, o.p.customer, o.p.project_name, o.p.sales_order)), activas = K.obras.filter(enCanal).filter(o => o.p.status === 'Open');
   // KPI 1
   const conPres = activas.filter(o => !o.sinPres), mbReal = res.ingP - res.gasP, presA = conPres.reduce((t, o) => t + o.mPres, 0), proyA = conPres.reduce((t, o) => t + o.mProy, 0), ventaA = conPres.reduce((t, o) => t + o.r.T.venta, 0), nSinPres = activas.length - conPres.length;
   // KPI 2
@@ -1708,7 +1712,7 @@ function vRentabilidad() {
     return `<tr class="tot"><td colspan="3"><b>Total ${obras.length} obra(s)</b></td><td class="n"><b>venta ${eur(t.v)}</b><br><small>coste ${eur(t.c)}</small></td><td class="n"><b>${eur(t.cm)}</b></td><td class="n"><b>${eur(t.gi - t.gg)}</b><br><small>ingresos ${eur(t.gi)} · gastos ${eur(t.gg)}</small></td><td class="n"><b>${eur(t.mp)}</b><br><small>${pctM(t.mp, t.vp)}${nsp ? ` · sin contar ${nsp} sin presupuesto` : ''}</small></td><td class="n"><b>${eurS(t.d)}</b></td></tr>`; })()}</table></div>`;
   // Zona 4: ventas y facturación + cobros
   const VF = st.vfil || 'todas', TV = { c: 0, f: 0, b: 0, p: 0 };
-  const filasV = sos.filter(so => casa(so.name, so.customer, D.proyectos.find(p => p.sales_order === so.name)?.name)).map(so => { const pr = D.proyectos.find(p => p.sales_order === so.name), fs = (D.facturas || []).filter(f => f.pedido === so.name || (pr && f.project === pr.name)), conf = fs.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.net_total || 0), 0), bo = fs.filter(f => f.docstatus === 0).reduce((t, f) => t + (f.net_total || 0), 0), cont = so.net_total || 0;
+  const filasV = sos.filter(so => !CAN || (origenSO[so.name] || 'Sin origen') === CAN).filter(so => casa(so.name, so.customer, D.proyectos.find(p => p.sales_order === so.name)?.name)).map(so => { const pr = D.proyectos.find(p => p.sales_order === so.name), fs = (D.facturas || []).filter(f => f.pedido === so.name || (pr && f.project === pr.name)), conf = fs.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.net_total || 0), 0), bo = fs.filter(f => f.docstatus === 0).reduce((t, f) => t + (f.net_total || 0), 0), cont = so.net_total || 0;
     if (VF === 'pendientes' && cont - conf <= 0.5) return ''; if (VF === 'borradores' && !bo) return '';
     TV.c += cont; TV.f += conf; TV.b += bo; TV.p += cont - conf;
     const sig = plazosCobro(so).find(p => p.estado !== 'Cobrado' || !p.factura || p.factura.docstatus === 0); const vis = (D.visitas || []).find(v => v.cliente === so.customer || D.ofertas.find(q => q.name === v.oferta)?.pedido === so.name), lead = vis?.lead;
@@ -1732,7 +1736,7 @@ function vRentabilidad() {
     : `<p class="vacio">${facConf.length ? 'Nada en este filtro.' : 'No hay facturas de venta confirmadas: la cartera se forma al confirmarlas (ahora hay ' + eur(borr) + ' en borrador).'}</p>`}`;
   // Alertas por severidad: lo rojo primero, cada una con su documento en ERPNext
   const al = [];
-  K.obras.filter(o => o.p.status === 'Open').forEach(o => {
+  K.obras.filter(enCanal).filter(o => o.p.status === 'Open').forEach(o => {
     const nom = sinDemo(o.p.customer || o.p.project_name);
     if (o.sinPres) al.push([1, 'Sin presupuesto', `${nom}: la obra no tiene presupuesto de coste (pedidos de compra del plan), el margen no se puede medir`, erpDoc('Project', o.p.name), o.p.name]);
     else if (o.pctProy < CFG.margenObjetivo) al.push([o.pctProy < CFG.margenObjetivo - 5 ? 3 : 2, 'Margen', Math.abs(o.desv) < 0.5 ? `${nom}: margen presupuestado ${pc(o.pctPres)} (objetivo ${CFG.margenObjetivo} %): el presupuesto ya nació por debajo` : `${nom}: margen proyectado ${pc(o.pctProy)} (objetivo ${CFG.margenObjetivo} %), ${eurS(o.desv)} frente a presupuesto`, erpDoc('Project', o.p.name), o.p.name]);
@@ -1748,7 +1752,13 @@ function vRentabilidad() {
   const zona0 = `<h2>Alertas <small style="font-weight:400;color:var(--mut)">${alF.filter(x => x[0] === 3).length} críticas · ${alF.filter(x => x[0] === 2).length} de atención · ${alF.filter(x => x[0] === 1).length} avisos</small></h2>
   ${alF.length ? `<table style="font-size:13px">${alF.slice(0, st.alTodas ? 999 : 8).map(x => `<tr><td style="width:96px"><span class="tag" style="${SEV[x[0]][1]}">${SEV[x[0]][0]}</span></td><td style="width:130px"><b>${esc(x[1])}</b></td><td>${esc(x[2])}${x[4] && x[1] !== 'Impago' ? ` · <button class="lnk" data-rentp="${esc(x[4])}">ver obra</button>` : ''}</td><td class="n">${x[3]}</td></tr>`).join('')}</table>
    ${alF.length > 8 ? `<button class="lnk" data-altodas>${st.alTodas ? 'Ver solo las 8 primeras' : `Ver las ${alF.length} alertas`}</button>` : ''}` : '<p class="vacio">Sin alertas.</p>'}`;
-  return head + zona0 + zona1 + zona2 + zona3 + zona4;
+  const porCanal = canales.map(c => { const os = K.obras.filter(o => canalDe(o) === c), cp = os.filter(o => !o.sinPres), v = cp.reduce((t, o) => t + o.r.T.venta, 0), m = cp.reduce((t, o) => t + o.mProy, 0);
+    return { c, n: os.length, venta: os.reduce((t, o) => t + o.r.T.venta, 0), v, m, desv: cp.reduce((t, o) => t + o.desv, 0), crit: os.filter(o => o.critica).length, sp: os.length - cp.length }; }).sort((a, b) => b.venta - a.venta);
+  const barCanal = `<div class="bar" style="margin-top:6px"><small style="color:var(--mut)">Canal de venta:</small>${[['', 'Todos'], ...canales.map(c => [c, c])].map(([k, t]) => `<button data-rcanal="${esc(k || '*')}" class="${CAN === k ? 'on' : ''}">${esc(t)}</button>`).join('')}${CAN ? `<small style="color:var(--mut)">filtra obras, ventas y alertas de obra · la PyG, la caja y la cartera siguen siendo de toda la compañía</small>` : ''}</div>`;
+  const zonaCanal = `<h2 style="margin-top:22px">Rentabilidad por canal de venta <small style="font-weight:400;color:var(--mut)">origen de la visita · sin IVA · margen proyectado solo de obras con presupuesto de coste</small></h2>
+  <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Canal</th><th class="n">Obras</th><th class="n">Venta contratada</th><th class="n">Margen proyectado</th><th class="n">% margen</th><th class="n">Desviación</th><th class="n">Críticas</th></tr>
+  ${porCanal.map(x => `<tr${CAN === x.c ? ' style="background:var(--bg2,#f5f5f5)"' : ''}><td><button class="lnk" data-rcanal="${esc(x.c)}"><b>${esc(x.c)}</b></button></td><td class="n">${x.n}${x.sp ? `<br><small>${x.sp} sin presupuesto</small>` : ''}</td><td class="n">${eur(x.venta)}</td><td class="n">${x.v ? eur(x.m) : '—'}</td><td class="n" style="color:${x.v && x.m / x.v * 100 < CFG.margenObjetivo ? 'var(--red)' : 'inherit'}">${x.v ? pctM(x.m, x.v) : '—'}</td><td class="n" style="color:${x.desv < -0.5 ? 'var(--red)' : 'inherit'}">${x.v ? eurS(x.desv) : '—'}</td><td class="n">${x.crit ? `<b style="color:var(--red)">${x.crit}</b>` : '0'}</td></tr>`).join('')}</table></div>`;
+  return head + barCanal + zona0 + zona1 + zona2 + zonaCanal + zona3 + zona4;
 }
 function detalleRentabilidad(p, r) {
   const hs = p.tareas.filter(t => t.expected_time || t.horas_reales);
@@ -3029,7 +3039,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3062,6 +3072,7 @@ function eventos() {
     else if (t.hasAttribute('data-altodas')) { st.alTodas = !st.alTodas; pintar(); }
     else if (ds.vfil) { st.vfil = ds.vfil; pintar(); }
     else if (ds.rper) { st.rper = ds.rper; pintar(); }
+    else if (ds.rcanal) { st.rcanal = ds.rcanal === '*' || st.rcanal === ds.rcanal ? '' : ds.rcanal; pintar(); }
     else if (ds.aging) { st.aging = ds.aging; pintar(); }
     else if (ds.pygver) { st.pygProy = ds.pygver; pintar(); }
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
