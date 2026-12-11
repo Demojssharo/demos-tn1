@@ -153,7 +153,7 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
@@ -166,11 +166,15 @@ async function cargar() {
     seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500),
     seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500),
     seguro('Employee', ['name', 'employee_name', 'coste_hora', 'status'], [['company', '=', CFG.empresa], ['status', '=', 'Active']], 'employee_name asc', 500),
-    seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'costing_amount', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet')]);
+    seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet'),
+    seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000)]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
-  D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados; D.horas = horasTS;
+  D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
+  // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
+  const empDe = Object.fromEntries(hojas.map(h => [h.name, h.employee]));
+  D.horas = horasTS.map(h => { const e = empleados.find(x => x.name === empDe[h.parent]); return { ...h, employee: empDe[h.parent], costing_amount: h.hours * (e?.coste_hora || CFG.costeHoraDefecto) }; });
   D.proyectos.forEach(pr => { pr.entrega = salidas.find(x => x.project === pr.name) || null; });
   D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
     po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
@@ -1774,7 +1778,7 @@ function vEquipo() {
   const mes = hoy.slice(0, 7), hsMes = (D.horas || []).filter(h => (h.from_time || '').slice(0, 7) === mes);
   return `<h1>Equipo y coste por hora</h1><p class="lead">El coste por hora de cada técnico (salario bruto + Seguridad Social ÷ horas productivas al año) valora sus partes de horas en el coste de cada obra. Solo lo ven dirección y administración.</p>
   <div class="bar"><button class="pri" data-act="nuevo-tecnico">+ Técnico</button><a class="btn" href="/desk/employee?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Empleados en ERPNext ↗</a><a class="btn" href="/desk/timesheet?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Partes de horas ↗</a></div>
-  <table><tr><th>Técnico</th><th class="n">Coste/hora €</th><th class="n">Horas este mes</th><th class="n">Coste imputado este mes</th></tr>${(D.empleados || []).map(e => { const hs = hsMes.filter(h => (D.partes || []).some(x => x.timesheet === h.parent && x.empleado === e.name));
+  <table><tr><th>Técnico</th><th class="n">Coste/hora €</th><th class="n">Horas este mes</th><th class="n">Coste imputado este mes</th></tr>${(D.empleados || []).map(e => { const hs = hsMes.filter(h => h.employee === e.name);
     return `<tr><td>${erpDoc('Employee', e.name, sinDemo(e.employee_name))}</td><td class="n"><input data-costehora="${esc(e.name)}" type="number" min="0" step="0.5" value="${e.coste_hora || 0}" style="width:90px"></td><td class="n">${hs.reduce((t, h) => t + h.hours, 0)} h</td><td class="n">${eur(hs.reduce((t, h) => t + (h.costing_amount || 0), 0))}</td></tr>`; }).join('')}</table>
   ${bloqueReparto()}`;
 }
