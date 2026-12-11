@@ -1630,7 +1630,8 @@ function vCaja() {
 }
 async function cargarSaldos() {
   const cs = await lista('Account', ['name', 'account_type'], [['company', '=', CFG.empresa], ['account_type', 'in', ['Bank', 'Cash']], ['is_group', '=', 0]], null, 50);
-  const cuentas = []; for (const c of cs) { const sdo = await call('erpnext.accounts.utils.get_balance_on', { account: c.name, date: hoy, company: CFG.empresa }).catch(() => 0); cuentas.push({ nombre: c.name.replace(/ - TV$/, '').replace(/^\d+ - /, ''), saldo: +sdo || 0 }); }
+  const todo = await lista('GL Entry', ['account', 'debit', 'credit'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['account', 'in', cs.map(c => c.name)], ['posting_date', '<=', hoy]], null, 50000);
+  const cuentas = cs.map(c => ({ nombre: c.name.replace(/ - TV$/, '').replace(/^\d+ - /, ''), saldo: todo.filter(e => e.account === c.name).reduce((t, e) => t + e.debit - e.credit, 0) }));
   const gl = await lista('GL Entry', ['debit', 'credit', 'posting_date'], [['company', '=', CFG.empresa], ['is_cancelled', '=', 0], ['account', 'in', cs.map(c => c.name)], ['posting_date', 'between', [`${HOY.getFullYear()}-01-01`, `${HOY.getFullYear()}-12-31`]]], 'posting_date asc', 20000);
   const meses = [...Array(12)].map(() => ({ ent: 0, sal: 0 })); gl.forEach(e => { const m = +e.posting_date.slice(5, 7) - 1; meses[m].ent += e.debit; meses[m].sal += e.credit; });
   return { cuentas, meses };
