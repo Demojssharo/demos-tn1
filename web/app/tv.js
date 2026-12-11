@@ -151,7 +151,7 @@ async function cargar() {
         cobros: cob, cobrado: cob.filter(c => c.docstatus === 1).reduce((a, c) => a + c.paid_amount, 0),
         cobroBorrador: cob.find(c => c.docstatus === 0) || null };
     }),
-    proyectos: proyectos.map(p => ({ ...p, tareas: tareas.filter(t => t.project === p.name && t.exp_start_date), compras: compras.filter(c => c.project === p.name) })),
+    proyectos: proyectos.map(p => ({ ...p, tareas: tareas.filter(t => t.project === p.name && t.exp_start_date), compras: compras.filter(c => c.project === p.name) })), comprasSinObra: compras.filter(c => !c.project),
     tareas,
     actualizado: new Date(),
   });
@@ -171,7 +171,7 @@ async function cargar() {
     seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet'),
     seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000)]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
-  D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
+  D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null, proyecto: (facProvLin.find(l => l.parent === f.name && l.project) || {}).project || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
   D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
   // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
@@ -251,6 +251,7 @@ const VISTAS = [
   ['captacion', 'Captación y CAC', ''],
   ['equipo', 'Equipo y coste/hora', ''],
   ['versiones', 'Versiones', ''],
+  ['comprobaciones', 'Comprobaciones', ''],
   ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
   ['solicitudes', 'Solicitudes', 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5'],
@@ -272,12 +273,12 @@ const GRUPOS = [
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'comprobaciones', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'ayuda'], capac: ['costes', 'finanzas'] },
+  administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
   comercial: { nombre: 'Comercial', vistas: ['panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
   tecnico: { nombre: 'Técnico / obra', vistas: ['montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
   proyectos: { nombre: 'Jefe de proyectos', vistas: ['panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
@@ -1500,7 +1501,7 @@ function formRecibir(poName) {
   const po = buscarPO(poName);
   abrirCajon(`Recibido · ${sinDemo(po.supplier)}`, `
    <p class="lead" style="margin:0">Pedido ${esc(po.name)} · ${eur(po.net_total || po.grand_total)} sin IVA</p>
-   <label>Fecha en que se recibió el material o se terminó el trabajo<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label>
+   <div class="dos"><label>Fecha en que se recibió el material o se terminó el trabajo<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label><label>Porcentaje recibido o hecho <small>lo que falta sigue comprometido</small><input name="pct" type="number" min="1" max="100" step="1" value="100" required></label></div>
    <label>Nota <small>opcional: albarán, parte de trabajo…</small><input name="nota"></label>
    <label>Albarán o parte firmado (PDF o foto) <small>opcional</small><input name="pdf" type="file" accept="application/pdf,image/*"></label>
    <p class="lead" style="margin:0;font-size:12px">Se contabiliza el gasto de la obra (grupo 6) contra «Proveedores, facturas pendientes de recibir» (4009). Cuando registres la factura del proveedor, ese apunte se cancela y la deuda pasa a Proveedores (400).</p>`,
@@ -1508,7 +1509,9 @@ function formRecibir(poName) {
   async f => {
     if (po.docstatus === 0) await validar(await leer('Purchase Order', po.name));
     const pr = await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_receipt', { source_name: po.name });
-    Object.assign(pr, { posting_date: f.fecha.value, set_posting_time: 1, remarks: f.nota.value || null });
+    const pct = Math.min(100, Math.max(1, +f.pct.value || 100));
+    if (pct < 100) (pr.items || []).forEach(i => { i.qty = Math.round(i.qty * pct) / 100; i.received_qty = i.qty; i.stock_qty = i.qty * (i.conversion_factor || 1); i.amount = Math.round(i.qty * i.rate * 100) / 100; });
+    Object.assign(pr, { posting_date: f.fecha.value, set_posting_time: 1, remarks: [pct < 100 ? `Recepción parcial ${pct} %` : '', f.nota.value].filter(Boolean).join(' · ') || null });
     const g = await validar(await crear(pr));
     if (f.pdf.files[0]) await subirArchivo(f.pdf.files[0], 'Purchase Receipt', g.name, null, true).catch(() => 0);
     await recargar(); toast(`Recepción ${g.name}: gasto contabilizado contra facturas pendientes de recibir`);
@@ -1550,7 +1553,24 @@ function vCompras() {
   <div class="kpis"><div class="kpi"><small>Pendiente de pagar</small><b>${eur(pend)}</b><span>facturas validadas</span></div><div class="kpi"><small>Por validar</small><b>${pos.filter(po => /por validar/.test(estadoCompra(po))).length}</b><span>facturas o pagos</span></div>
    <div class="kpi"><small>Pedidos sin factura</small><b>${pos.filter(po => /^Pedido/.test(estadoCompra(po))).length}</b><span>${eur(pos.filter(po => /^Pedido/.test(estadoCompra(po))).reduce((s, po) => s + (po.grand_total || 0), 0))}</span></div><div class="kpi"><small>Pagado</small><b>${eur(D.pagos.filter(p => p.docstatus === 1).reduce((s, p) => s + p.paid_amount, 0))}</b><span>${D.pagos.filter(p => p.docstatus === 1).length} pago(s)</span></div></div>
   <div class="bar">${[['pendientes', 'Pendientes'], ['validar', 'Por validar'], ['pagadas', 'Pagadas'], ['todas', 'Todas']].map(([k, t]) => `<button data-fcompras="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-  ${xs.length ? `<table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${xs.map(po => filaCompra(po, true)).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}`;
+  ${xs.length ? `<table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${xs.map(po => filaCompra(po, true)).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}
+  ${bandejaSinObra()}`;
+}
+// Bandeja de excepciones: compras sin obra. No cuentan en el margen de ninguna obra hasta que se les asigna una.
+function bandejaSinObra() {
+  const pos = (D.comprasSinObra || []).filter(po => po.docstatus < 2 && po.status !== 'Closed'), pis = (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto);
+  if (!pos.length && !pis.length) return '';
+  const obras = D.proyectos.filter(p => p.status === 'Open');
+  const sel = (dt, n) => `<select data-asignarobra="${esc(dt + '|' + n)}" style="max-width:240px"><option value="">Asignar a la obra…</option>${obras.map(p => `<option value="${esc(p.name)}">${esc(sinDemo(p.customer || p.project_name))} · ${esc(p.name)}</option>`).join('')}</select>`;
+  return `<h2 style="margin-top:22px">Compras sin obra <span class="tag red">${pos.length + pis.length}</span></h2><p class="lead" style="font-size:13px">No cuentan en el margen de ninguna obra. Asígnalas: en borrador se cambia aquí; si ya están confirmadas, hay que anularlas y corregirlas en ERPNext (enlace).</p>
+  <table><tr><th>Documento</th><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>
+  ${pos.map(po => `<tr><td>${erpDoc('Purchase Order', po.name)}</td><td>${esc(sinDemo(po.supplier))}</td><td class="n">${eur(po.net_total || po.grand_total)}</td><td>${tagDoc(po.docstatus ? 'Confirmado' : 'Borrador', po.docstatus)}</td><td>${po.docstatus === 0 ? sel('Purchase Order', po.name) : '<small>confirmado: corregir en ERPNext</small>'}</td></tr>`).join('')}
+  ${pis.map(f => `<tr><td>${erpDoc('Purchase Invoice', f.name)}</td><td>${esc(sinDemo(f.supplier))}</td><td class="n">${eur(f.net_total)}</td><td>${tagDoc(f.docstatus ? 'Confirmada' : 'Borrador', f.docstatus)}</td><td>${f.docstatus === 0 ? sel('Purchase Invoice', f.name) : '<small>confirmada: corregir en ERPNext</small>'}</td></tr>`).join('')}</table>`;
+}
+async function asignarObra(dt, n, proyecto) {
+  const d = await leer(dt, n); if (d.docstatus !== 0) throw new Error('Ya está confirmado: corrígelo en ERPNext');
+  d.project = proyecto; (d.items || []).forEach(i => { i.project = proyecto; }); await call('frappe.client.save', { doc: d });
+  await recargar(); toast(`${n} asignado a la obra ${proyecto}`);
 }
 // --- Banco: extracto Norma 43 o CSV → movimientos (Bank Transaction) → casar con cobros y pagos
 function leerN43(txt) {
@@ -1876,6 +1896,68 @@ async function cargarPyG(a, proy) {
   const agg = {}; gl.forEach(e => { const t = tipo[e.account], m = +e.posting_date.slice(5, 7) - 1, v = t === 'Income' ? e.credit - e.debit : e.debit - e.credit; const c = agg[e.account] = agg[e.account] || { nombre: e.account.replace(/ - TV$/, ''), tipo: t, m: {}, total: 0 }; c.m[m] = (c.m[m] || 0) + v; c.total += v; });
   const xs = Object.values(agg).filter(c => Math.abs(c.total) > 0.005).sort((x, y) => x.nombre.localeCompare(y.nombre));
   return { ingresos: xs.filter(c => c.tipo === 'Income'), gastos: xs.filter(c => c.tipo === 'Expense'), porProy };
+}
+
+// ---------------------------------------------------------------- COMPROBACIONES: la app frente a la contabilidad de ERPNext
+// Lee ERPNext por su cuenta (libro mayor, pedidos, facturas, cobros) y lo compara con lo que calcula la app. No crea ni cambia nada.
+async function comprobar() {
+  const E = CFG.empresa, r = [], T = 1;
+  const [cuentas, gl, posAb, sis, pis, pes] = await Promise.all([
+    lista('Account', ['name', 'root_type', 'account_type'], [['company', '=', E], ['is_group', '=', 0]], null, 3000),
+    lista('GL Entry', ['account', 'debit', 'credit', 'project', 'voucher_type', 'voucher_no'], [['company', '=', E], ['is_cancelled', '=', 0]], 'posting_date asc', 200000),
+    lista('Purchase Order', ['name', 'project', 'net_total', 'per_received', 'per_billed', 'status'], [['company', '=', E], ['docstatus', '=', 1], ['status', 'not in', ['Closed', 'Completed']]], null, 5000),
+    lista('Sales Invoice', ['name', 'docstatus', 'net_total', 'outstanding_amount', 'project'], [['company', '=', E], ['docstatus', '<', 2]], null, 5000),
+    lista('Purchase Invoice', ['name', 'docstatus', 'outstanding_amount'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000),
+    lista('Payment Entry', ['name', 'payment_type', 'unallocated_amount', 'paid_amount', 'docstatus'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000)]);
+  const tipo = Object.fromEntries(cuentas.map(c => [c.name, c])), saldo = f => gl.filter(e => f(e.account, tipo[e.account] || {})).reduce((t, e) => t + e.debit - e.credit, 0);
+  const esAnt = n => /^2130\b|anticipo/i.test(n), esProv4009 = n => /^2115\b|4009|pendientes de recibir/i.test(n), esSueldo = n => n === CFG.cuentaSueldos;
+  const add = (id, titulo, app, erp, detalle, link, nivel) => r.push({ id, titulo, app, erp, ok: app == null ? !nivel : Math.abs((app || 0) - (erp || 0)) < T, nivel: nivel || 'error', detalle, link });
+  // 1 · coste real de cada obra = gastos de la obra en el libro mayor
+  const filas = D.proyectos.filter(p => p.sales_order).map(p => { const rr = rentabilidad(p), real = rr.filas.filter(f => f.p !== 'Mano de obra propia').reduce((t, f) => t + f.real, 0);
+    const enAlmacen = p.entrega ? 0 : p.compras.flatMap(po => po.lineasRec || []).filter(l => /^OLQ-(ASC|PLAT|SILLA)/.test(l.item_code)).reduce((t, l) => t + (l.amount || 0), 0);
+    const glP = gl.filter(e => e.project === p.name && (tipo[e.account] || {}).root_type === 'Expense' && !esSueldo(e.account)).reduce((t, e) => t + e.debit - e.credit, 0);
+    return { p, app: real - enAlmacen, erp: glP, enAlmacen }; });
+  const mal = filas.filter(x => Math.abs(x.app - x.erp) >= T);
+  add('coste', 'Coste real de cada obra = gastos de la obra en el libro mayor', filas.reduce((t, x) => t + x.app, 0), filas.reduce((t, x) => t + x.erp, 0),
+    mal.length ? 'No cuadran: ' + mal.map(x => `${x.p.name} app ${eur(x.app)} · mayor ${eur(x.erp)}`).join(' | ') : `${filas.length} obra(s) cuadradas${filas.some(x => x.enAlmacen) ? ' (el equipo recibido y aún no entregado está en existencias, no en gasto)' : ''}`, linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&group_by=Group%20by%20Voucher`, 'mayor ↗'));
+  // 2 · comprometido = pedidos confirmados aún abiertos
+  const compApp = D.proyectos.reduce((t, p) => t + rentabilidad(p).T.comprometido, 0), compErp = posAb.filter(po => po.project).reduce((t, po) => t + (po.net_total || 0) * (1 - Math.max(po.per_received || 0, po.per_billed || 0) / 100), 0);
+  add('comprometido', 'Comprometido = pedidos de compra confirmados pendientes de recibir o facturar', compApp, compErp, `${posAb.length} pedido(s) abiertos en ERPNext`, `<a href="/desk/purchase-order?company=${encodeURIComponent(E)}&docstatus=1" target="_blank" rel="noopener">pedidos ↗</a>`);
+  // 3 · ingresos = facturas confirmadas (los borradores no cuentan)
+  const ingApp = (D.facturas || []).filter(f => f.docstatus === 1).reduce((t, f) => t + (f.net_total || 0), 0), ingErp = -saldo((n, t) => t.root_type === 'Income');
+  add('ingresos', 'Ingresos de la app = ingresos del libro mayor (solo facturas confirmadas)', ingApp, ingErp, '', linkRep('Profit and Loss Statement', `&filter_based_on=Date%20Range&period_start_date=2000-01-01&period_end_date=${hoy}&periodicity=Yearly`, 'PyG ↗'));
+  // 4 · los borradores no tienen ni un apunte
+  const borr = sis.filter(f => f.docstatus === 0), conApunte = borr.filter(f => gl.some(e => e.voucher_no === f.name));
+  add('borradores', 'Facturas en borrador sin efecto contable', null, null, conApunte.length ? `Con apuntes: ${conApunte.map(f => f.name).join(', ')}` : `${borr.length} borrador(es) por ${eur(borr.reduce((t, f) => t + f.net_total, 0))} sin IVA, ninguno en el mayor`, '', conApunte.length ? 'error' : '');
+  r[r.length - 1].ok = !conApunte.length;
+  // 5 · cartera de clientes
+  add('cartera', 'Pendiente de cobro de las facturas = saldo de clientes en el mayor', sis.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.outstanding_amount || 0), 0), saldo((n, t) => t.account_type === 'Receivable' && !esAnt(n)), '', linkRep('Accounts Receivable', `&report_date=${hoy}`, 'antigüedad ↗'));
+  // 6 · anticipos
+  add('anticipos', 'Anticipos cobrados sin aplicar = saldo de la cuenta de anticipos (2130)', pes.filter(x => x.payment_type === 'Receive').reduce((t, x) => t + (x.unallocated_amount || 0), 0), -saldo(n => esAnt(n)), 'Lo cobrado por adelantado está en el balance, no en la PyG', '');
+  // 7 · proveedores
+  add('proveedores', 'Pendiente de pago a proveedores = saldo de proveedores en el mayor', pis.reduce((t, f) => t + (f.outstanding_amount || 0), 0), -saldo((n, t) => t.account_type === 'Payable' && !esProv4009(n)), '', linkRep('Accounts Payable', `&report_date=${hoy}`, 'proveedores ↗'));
+  // 8 · caja: lo que calcula la app = saldo de bancos y caja del mayor
+  const cajaErp = saldo((n, t) => ['Bank', 'Cash'].includes(t.account_type));
+  add('caja', 'Caja de la app = saldo de bancos y caja en el mayor', st.cuadro?.saldoCaja ?? cajaErp, cajaErp, st.cuadro?.saldoCaja == null ? 'abre Rentabilidad una vez para comparar con su cálculo' : '', '');
+  // 9 · procesos
+  const sinProd = D.pedidos.filter(so => { const ps = plazosCobro(so); return ps[0]?.pe?.docstatus === 1 && !D.proyectos.some(p => p.sales_order === so.name); });
+  add('produccion', 'Todo anticipo validado tiene su producción lanzada', null, null, sinProd.length ? `Sin lanzar: ${sinProd.map(x => x.name).join(', ')} (se lanzan solas al abrir la app con perfil de administración)` : 'Correcto', '', sinProd.length ? 'error' : ''); r[r.length - 1].ok = !sinProd.length;
+  const sinFac = D.pedidos.flatMap(so => plazosCobro(so).filter(p => p.pe?.docstatus === 1 && !(p.factura && p.factura.docstatus === 1)).map(p => so.name + ' · ' + nombreHito(p)));
+  r.push({ id: 'factcobro', titulo: 'Todo cobro validado tiene su factura confirmada (IVA de los anticipos)', ok: !sinFac.length, nivel: 'aviso', detalle: sinFac.length ? `Factura en borrador o sin crear: ${sinFac.join(' | ')}. Confírmalas en Facturación.` : 'Correcto' });
+  const sinObra = (D.comprasSinObra || []).filter(po => po.docstatus < 2 && po.status !== 'Closed').length + (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto).length;
+  r.push({ id: 'sinobra', titulo: 'No hay compras sin obra', ok: !sinObra, nivel: 'aviso', detalle: sinObra ? `${sinObra} compra(s) sin obra: no cuentan en ningún margen. Asígnalas en Facturación → Compras.` : 'Correcto' });
+  const perd = D.proyectos.filter(p => p.sales_order && p.status === 'Open').map(p => { const rr = rentabilidad(p); return { p, m: rr.T.venta - rr.T.cierre, ok: estadoObra({ status: 'Open', sinPres: false, pctProy: rr.T.venta ? (rr.T.venta - rr.T.cierre) / rr.T.venta * 100 : 0, hPct: 0, retraso: 0 }).critica }; }).filter(x => x.m < 0);
+  r.push({ id: 'perdidas', titulo: 'Las obras en pérdidas salen en rojo como críticas', ok: perd.every(x => x.ok), nivel: 'error', detalle: perd.length ? perd.map(x => `${x.p.name} ${eur(x.m)}`).join(' | ') : 'Ninguna obra en pérdidas ahora' });
+  return { r, hora: new Date() };
+}
+function vComprobaciones() {
+  if (!st.comprob) { st.comprob = { cargando: true }; comprobar().then(x => { st.comprob = x; pintar(); }).catch(e => { st.comprob = { error: e.message }; pintar(); }); }
+  const C = st.comprob, head = `<h1>Comprobaciones</h1><p class="lead">Compara lo que calcula la app con la contabilidad de ERPNext (libro mayor, pedidos, facturas y cobros). Solo lee: no cambia nada. Pásalas antes de cada cierre de mes y después de publicar una versión.</p>
+   <div class="bar"><button class="pri" data-act="comprobar">Volver a comprobar</button>${C.hora ? `<small style="color:var(--mut)">última: ${C.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</div>`;
+  if (C.cargando) return head + '<p class="vacio">Comprobando…</p>'; if (C.error) return head + `<p class="aviso">${esc(C.error)}</p>`;
+  const err = C.r.filter(x => !x.ok && x.nivel === 'error').length, av = C.r.filter(x => !x.ok && x.nivel !== 'error').length;
+  return head + `<div class="kpis"><div class="kpi"><small>Resultado</small><b style="color:${err ? 'var(--red)' : 'var(--ok)'}">${err ? err + ' descuadre(s)' : 'Todo cuadra'}</b><span>${C.r.length} comprobaciones · ${av} aviso(s)</span></div></div>
+  <table><tr><th></th><th>Comprobación</th><th class="n">App</th><th class="n">ERPNext</th><th>Detalle</th></tr>${C.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : x.nivel === 'error' ? '<span class="tag red">Descuadre</span>' : '<span class="tag" style="background:#fff3cd;color:#7a5b00">Aviso</span>'}</td><td>${esc(x.titulo)}</td><td class="n">${x.app == null ? '' : eur(x.app)}</td><td class="n">${x.erp == null ? '' : eur(x.erp)}</td><td><small>${esc(x.detalle || '')}</small> ${x.link || ''}</td></tr>`).join('')}</table>`;
 }
 
 // ---------------------------------------------------------------- VERSIONES
@@ -2566,7 +2648,10 @@ function costesProyecto(pr) {
     (po.lineas || []).forEach(l => P(partidaDe(l.item_code, l.item_name)).previsto += l.amount || 0);
     const fa = (po.facturas || []).find(f => f.docstatus === 1), ls = fa ? fa.lineas : (po.lineasRec || []);
     const pts = new Set();
-    if (ls.length) ls.forEach(l => { const x = P(partidaDe(l.item_code, l.item_name)); x.real += l.amount || 0; x.cierre += l.amount || 0; pts.add(partidaDe(l.item_code, l.item_name)); });
+    if (ls.length) { const hecho = {}; ls.forEach(l => { const pt = partidaDe(l.item_code, l.item_name), x = P(pt); x.real += l.amount || 0; x.cierre += l.amount || 0; hecho[pt] = (hecho[pt] || 0) + (l.amount || 0); pts.add(pt); });
+      // Pedido aún abierto (recepción o factura parcial): lo que falta sigue comprometido y cuenta para el cierre, sin duplicar lo ya real.
+      if (po.docstatus === 1 && !['Closed', 'Completed'].includes(po.status)) { const ped = {}; (po.lineas || []).forEach(l => { const pt = partidaDe(l.item_code, l.item_name); ped[pt] = (ped[pt] || 0) + (l.amount || 0); });
+        Object.entries(ped).forEach(([pt, v]) => { const falta = v - (hecho[pt] || 0); if (falta > 0.5) { const x = P(pt); x.comprometido += falta; x.cierre += falta; pts.add(pt); } }); } }
     else (po.lineas || []).forEach(l => { const x = P(partidaDe(l.item_code, l.item_name)); x.cierre += l.amount || 0; if (po.docstatus === 1) x.comprometido += l.amount || 0; else x.borrador += l.amount || 0; pts.add(partidaDe(l.item_code, l.item_name)); });
     pts.forEach(pt => { const d = P(pt).docs; d.push(['Purchase Order', po.name]); (po.recepciones || []).forEach(n => d.push(['Purchase Receipt', n])); (po.facturas || []).forEach(f => d.push(['Purchase Invoice', f.name])); });
   });
@@ -3095,7 +3180,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -3148,6 +3233,7 @@ function eventos() {
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
     else if (ds.reparto) accion(() => crearReparto(ds.reparto));
     else if (ds.act === 'nuevo-tecnico') formTecnico();
+    else if (ds.act === 'comprobar') { st.comprob = null; accion(async () => { await recargar(); }); }
     else if (ds.act === 'publicar-version') { if (t.dataset.seguro) { t.disabled = true; t.textContent = 'Publicando…'; accion(publicarVersion); } else { t.dataset.seguro = '1'; t.textContent = 'Confirmar: todo el equipo pasará a esta versión'; } }
     else if (ds.usarversion) accion(() => fijarVersion(ds.usarversion));
     else if (t.hasAttribute('data-altodas')) { st.alTodas = !st.alTodas; pintar(); }
@@ -3253,6 +3339,7 @@ function eventos() {
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
     if (e.target.matches('[data-costehora]')) { const n = e.target.dataset.costehora, v = +e.target.value; accion(async () => { await fijar('Employee', n, { coste_hora: v }); const x = D.empleados.find(y => y.name === n); if (x) x.coste_hora = v; toast('Coste por hora guardado'); }); return; }
+    if (e.target.matches('[data-asignarobra]')) { const [dt, n] = e.target.dataset.asignarobra.split('|'); if (e.target.value) accion(() => asignarObra(dt, n, e.target.value)); return; }
     if (e.target.matches('[data-estfac]')) { const n = e.target.dataset.estfac; if (e.target.value === '1') { e.target.value = '0'; formConfirmarFactura(n); } return; }
     if (e.target.matches('[data-selfac]')) { const n = e.target.dataset.selfac, a = new Set(st.selFac || []); e.target.checked ? a.add(n) : a.delete(n); st.selFac = [...a]; const b = document.querySelector('[data-act="confirmar-sel"]'); if (b) { b.disabled = !a.size; b.textContent = `Confirmar seleccionadas (${a.size})`; } return; }
     if (e.target.matches('[data-subirversion]')) { const f = e.target.files[0]; if (f) accion(async () => subirPruebas(await f.text())); return; }
