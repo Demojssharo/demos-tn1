@@ -124,7 +124,7 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
-  [D.montadores, D.mantenedoras, D.ajustes] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({}))]);
+  [D.montadores, D.mantenedoras, D.ajustes, D.recibos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000)]);
   D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
@@ -3104,7 +3104,7 @@ const choques = (quien, ini, fin, excepto) => !quien || !ini ? [] : ocupaciones(
 function facturadoPct(so) { const fs = (D.facturas || []).filter(f => f.docstatus === 1 && (f.pedido === so.name || so.plazos.some(p => p.name === f.tv_hito))); return so.net_total ? fs.reduce((t, f) => t + (f.net_total || 0), 0) / so.net_total * 100 : 0; }
 function estadoMontaje(pr) {
   const P = PARAM(), so = D.pedidos.find(s => s.name === pr.sales_order), { f1, f2 } = fasesDe(pr), dos = pr.fases_montaje === 'En 2 fases';
-  const po = equipoPO(pr), fp = fechaProv(po), disp = f10(po?.disponible_fecha) || ((po?.recepciones || []).length ? fp || hoy : ''), rojos = [], tv = pideMantenedora(pr);
+  const po = equipoPO(pr), fp = fechaProv(po), rec = (po?.recepciones || []).map(n => (D.recibos || []).find(r => r.name === n)?.posting_date).filter(Boolean).sort()[0], disp = f10(po?.disponible_fecha) || f10(rec), rojos = [], tv = pideMantenedora(pr);
   const r = { pr, so, f1, f2, dos, po, fp, disp, tv, rojos, col: 'proveedor' };
   if (pr.sin_montaje) return { ...r, col: 'sin' };
   if (['Completed', 'Cancelled'].includes(pr.status)) return { ...r, col: 'fuera' };
