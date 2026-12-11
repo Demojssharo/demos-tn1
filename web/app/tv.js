@@ -276,13 +276,17 @@ const PERFILES = {
   administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'ayuda'], capac: ['costes', 'finanzas'] },
   comercial: { nombre: 'Comercial', vistas: ['panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
   tecnico: { nombre: 'Técnico / obra', vistas: ['montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
+  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
 };
 function perfilesDe(roles) {
   const R = r => roles.includes(r), p = [];
   if (R('System Manager') || R('Accounts Manager') || R('Administrator')) p.push('direccion');
   if (R('Accounts User')) p.push('administracion');
   if (R('Sales User') || R('Sales Manager')) p.push('comercial');
-  if (R('Projects User') || R('Projects Manager') || R('Manufacturing User') || R('Stock User')) p.push('tecnico');
+  if (R('Projects Manager')) p.push('proyectos');
+  if (R('TV Consulta')) p.push('consulta');
+  if (R('Projects User') || R('Manufacturing User') || R('Stock User')) p.push('tecnico');
   return p.length ? p : ['tecnico'];
 }
 const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v));
@@ -712,9 +716,11 @@ const PUESTOS = {
   'Comercial': ['Sales User', 'Projects User'],
   'Administración': ['Accounts User', 'Sales User', 'Purchase User'],
   'Técnico / producción': ['Projects User', 'Stock User'],
-  'Dirección': ['Sales Manager', 'Accounts Manager', 'Projects Manager', 'Purchase Manager', 'Sales User', 'Accounts User', 'Projects User', 'Purchase User'],
+  'Jefe de proyectos': ['Projects Manager', 'Projects User', 'Purchase User', 'Stock User'],
+  'Consejo / asesor (solo lectura)': ['TV Consulta'],
+  'Dirección': ['Sales Manager', 'Accounts Manager', 'Projects Manager', 'Purchase Manager', 'Sales User', 'Accounts User', 'Projects User', 'Purchase User', 'Stock User', 'Manufacturing Manager', 'HR User', 'Website Manager'],
 };
-const puestoDe = roles => roles.includes('System Manager') ? 'Administrador del sistema' : roles.includes('Sales Manager') && roles.includes('Accounts Manager') ? 'Dirección' : roles.includes('Accounts User') ? 'Administración' : roles.includes('Sales User') ? 'Comercial' : roles.includes('Projects User') ? 'Técnico / producción' : roles.length ? 'Otro' : '—';
+const puestoDe = roles => roles.includes('System Manager') ? 'Administrador del sistema' : roles.includes('Sales Manager') && roles.includes('Accounts Manager') ? 'Dirección' : roles.includes('Accounts User') ? 'Administración' : roles.includes('TV Consulta') ? 'Consejo / asesor (solo lectura)' : roles.includes('Projects Manager') ? 'Jefe de proyectos' : roles.includes('Sales User') ? 'Comercial' : roles.includes('Projects User') ? 'Técnico / producción' : roles.length ? 'Otro' : '—';
 async function cargarUsuarios() {
   const us = await lista('User', ['name', 'full_name', 'user_type', 'enabled', 'last_login', 'creation'], [['name', 'not in', ['Administrator', 'Guest']]], 'creation desc', 500);
   const roles = await lista('Has Role', ['parent', 'role'], [['parenttype', '=', 'User']], 'parent asc', 5000, 'User').catch(() => []);
