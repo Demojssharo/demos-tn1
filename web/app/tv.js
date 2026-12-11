@@ -72,6 +72,7 @@ async function subirArchivo(file, doctype, docname, fieldname, privado = false) 
   return j.message.file_url;
 }
 
+const nomLinea = l => l.item_code === 'TV-OPC' && l.description ? String(l.description).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : l.item_name;
 // ---------------------------------------------------------------- datos
 const D = { cargado: false };
 async function cargar() {
@@ -101,7 +102,7 @@ async function cargar() {
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
-    nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
+    nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate', 'description'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['name', 'parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty', 'rate'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresSO.length ? seguro('Payment Schedule', ['name', 'parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task', 'orden_fabricacion'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
@@ -1120,7 +1121,7 @@ function vOfertas() {
   <div>${detalleOferta(sel)}</div></div>` : `<p class="vacio">${D.ofertas.length ? 'No hay ofertas con ese filtro.' : 'Todavía no hay ofertas.'}</p>`}`;
 }
 function textoOferta(q) {
-  return `Hola,\n\nTe enviamos la oferta ${q.name} de TECNI-VALLÈS:\n${q.lineas.map(l => `• ${l.item_name} × ${l.qty}: ${eur(l.amount)}`).join('\n')}\nTotal: ${eur(q.grand_total)} (IVA incluido).\nValidez hasta el ${fmt(q.valid_till, { day: 'numeric', month: 'long', year: 'numeric' })}.\n\nForma de pago: 50 % a la aceptación (Bizum o transferencia), 40 % a la entrega del material y 10 % tras la revisión de la instalación.\n\nPara aceptarla, responde a este mensaje con tu conformidad. Quedamos a tu disposición.\n\nTECNI-VALLÈS`;
+  return `Hola,\n\nTe enviamos la oferta ${q.name} de TECNI-VALLÈS:\n${q.lineas.map(l => `• ${nomLinea(l)} × ${l.qty}: ${eur(l.amount)}`).join('\n')}\nTotal: ${eur(q.grand_total)} (IVA incluido).\nValidez hasta el ${fmt(q.valid_till, { day: 'numeric', month: 'long', year: 'numeric' })}.\n\nForma de pago: 50 % a la aceptación (Bizum o transferencia), 40 % a la entrega del material y 10 % tras la revisión de la instalación.\n\nPara aceptarla, responde a este mensaje con tu conformidad. Quedamos a tu disposición.\n\nTECNI-VALLÈS`;
 }
 function detalleOferta(q) {
   if (!q) return '';
@@ -1130,7 +1131,7 @@ function detalleOferta(q) {
   return `<div class="box"><div class="bar" style="justify-content:space-between;margin:0"><h2 style="margin:0">${esc(sinDemo(q.customer_name || q.party_name))}</h2><span class="tag ${c}">${t}</span></div>
    <p class="lead" style="margin:4px 0 0">${(() => { const v = st.vista !== 'expediente' && (D.visitas || []).find(x => x.oferta === q.name); return v ? `<button class="lnk" data-exp="${esc(v.name)}">Abrir expediente</button> · ` : ''; })()}${enlaceErp('quotation/' + encodeURIComponent(q.name), q.name)} · ${fmt(q.transaction_date, { day: 'numeric', month: 'long', year: 'numeric' })} · válida hasta ${fmt(q.valid_till)}</p>
    ${st.vista === 'expediente' ? '' : `<div class="pasos">${['Oferta', 'Enviada', 'Aceptada · pedido', 'Anticipo 50 %', 'Facturada'].map((n, i) => `<div class="paso ${i + 1 < paso ? 'ok' : i + 1 === paso ? 'act' : ''}">${i + 1}. ${n}</div>`).join('')}</div>`}
-   <table><tr><th>Producto</th><th class="n">Ud.</th><th class="n">Dto.</th><th class="n">Importe</th></tr>${q.lineas.map(l => `<tr><td>${esc(l.item_name)}<br><small style="color:#666">${esc(l.item_code)}</small></td><td class="n">${l.qty}</td><td class="n">${l.discount_percentage ? l.discount_percentage + ' %' : '—'}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}
+   <table><tr><th>Producto</th><th class="n">Ud.</th><th class="n">Dto.</th><th class="n">Importe</th></tr>${q.lineas.map(l => `<tr><td>${esc(nomLinea(l))}<br><small style="color:#666">${esc(l.item_code)}</small></td><td class="n">${l.qty}</td><td class="n">${l.discount_percentage ? l.discount_percentage + ' %' : '—'}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}
    <tr><td colspan="3" class="n">Base</td><td class="n">${eur(q.net_total)}</td></tr><tr><td colspan="3" class="n"><b>Total con IVA</b></td><td class="n"><b>${eur(q.grand_total)}</b></td></tr></table>
    <div class="bar" style="margin-top:14px">
     ${q.docstatus === 0 && q.configuracion ? `<button class="pri" data-reconf="${esc(q.name)}">Reconfigurar</button>` : ''}${q.docstatus === 0 ? `<button class="${q.configuracion ? '' : 'pri'}" data-editar-of="${esc(q.name)}">Modificar oferta</button><button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button>` : ''}
@@ -1651,7 +1652,7 @@ function resumenFirma(q) {
   // Lo que el cliente firma: oferta, obra, condiciones y documentos. Su huella SHA-256 identifica exactamente lo firmado.
   return { oferta: q.name, fecha: q.transaction_date, valida_hasta: q.valid_till, cliente: q.customer_name || q.party_name,
     obra: { direccion: q.direccion_obra || '', poblacion: q.poblacion_obra || '', plazo_semanas: q.plazo_semanas || null, inicio_previsto: q.inicio_previsto || null, modalidad: q.modalidad_oferta || '' },
-    lineas: q.lineas.map(l => ({ codigo: l.item_code, producto: l.item_name, unidades: l.qty, descuento: l.discount_percentage || 0, importe: l.amount })),
+    lineas: q.lineas.map(l => ({ codigo: l.item_code, producto: nomLinea(l), unidades: l.qty, descuento: l.discount_percentage || 0, importe: l.amount })),
     base: q.net_total, total_con_iva: q.grand_total, forma_pago: '50 % a la aceptación (Bizum o transferencia) · 40 % a la entrega del material · 10 % tras la revisión de la instalación',
     documentos: (q.documentos || []).map(d => ({ tipo: d.tipo, titulo: d.titulo || '', archivo: d.archivo || '', requiere_aceptacion: !!d.obligatorio })) };
 }
