@@ -86,10 +86,10 @@ async function cargar() {
     seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'tv_hito', 'movimiento_banco', 'payment_type'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
-    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito', 'project'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito', 'project', 'status', 'due_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
-    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order'], [['company', '=', E], ['status', '!=', 'Cancelled']], 'expected_start_date asc', 200),
+    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date'], [['company', '=', E]], 'expected_start_date asc', 200),
     seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
@@ -213,6 +213,7 @@ const VISTAS = [
   ['facturacion', 'Cobros y facturas', ''],
   ['compras', 'Compras y pagos', ''],
   ['pyg', 'Cuenta de resultados', ''],
+  ['proyectos', 'Proyectos', ''],
   ['rentabilidad', 'Rentabilidad', ''],
   ['banco', 'Banco', ''],
   ['captacion', 'Captación y CAC', ''],
@@ -234,7 +235,7 @@ const VISTAS = [
 const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
   ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
-  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
+  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
@@ -483,6 +484,19 @@ const imgProducto = p => p.image ? `<img src="${esc(p.image)}" alt="${esc(p.item
 const precioFinal = p => Math.round((p.precio || 0) * (1 - (p.descuento_catalogo || 0) / 100) * 100) / 100;
 const erp = ruta => `/desk/${ruta}`;
 const enlaceErp = (ruta, txt) => `<a href="${erp(ruta)}" target="_blank" rel="noopener">${esc(txt)} ↗</a>`;
+const slugDT = dt => dt.toLowerCase().replace(/ /g, '-');
+const erpDoc = (dt, n, txt) => enlaceErp(slugDT(dt) + '/' + encodeURIComponent(n), txt || n);
+const ESTADO_LEAD = { 'Lead': 'Nuevo', 'Open': 'Abierto', 'Replied': 'Respondido', 'Opportunity': 'Oportunidad', 'Quotation': 'Presupuesto', 'Lost Quotation': 'Presupuesto perdido', 'Interested': 'Interesado', 'Converted': 'Convertido en cliente', 'Do Not Contact': 'No contactar' };
+const ESTADO_FAC = { 'Draft': 'Borrador', 'Unpaid': 'Confirmada · pendiente de cobro', 'Overdue': 'Confirmada · vencida', 'Partly Paid': 'Confirmada · cobro parcial', 'Paid': 'Confirmada · cobrada', 'Return': 'Rectificativa', 'Credit Note Issued': 'Rectificada', 'Cancelled': 'Anulada', 'Unpaid and Discounted': 'Confirmada · descontada', 'Internal Transfer': 'Traspaso interno' };
+const ESTADO_PRJ = { 'Open': 'Abierto', 'Completed': 'Terminado', 'Cancelled': 'Cancelado' };
+const ESTADO_PO = { 'Draft': 'Borrador', 'To Receive and Bill': 'Confirmado · pendiente de recibir y facturar', 'To Bill': 'Recibido · pendiente de factura', 'To Receive': 'Facturado · pendiente de recibir', 'Completed': 'Completado', 'Cancelled': 'Anulado', 'Closed': 'Cerrado', 'On Hold': 'En espera', 'Delivered': 'Entregado' };
+const tagDoc = (txt, docstatus) => `<span class="tag ${docstatus === 0 ? 'mut' : docstatus === 2 ? 'red' : /vencid|perdid|No contactar/i.test(txt) ? 'red' : /cobrada|Pagad|Complet|Terminad|Convertido/i.test(txt) ? 'ok' : ''}">${esc(txt)}</span>`;
+const estadoFactura = f => ESTADO_FAC[f.docstatus === 0 ? 'Draft' : f.status] || (f.docstatus === 0 ? 'Borrador' : f.outstanding_amount > 0.5 ? 'Confirmada · pendiente de cobro' : 'Confirmada · cobrada');
+const pdfFactura = f => `<a class="btn" href="/printview?doctype=Sales%20Invoice&name=${encodeURIComponent(f.name)}&trigger_print=1" target="_blank" rel="noopener">PDF</a>`;
+function filaFactura(f, conCliente) {
+  return `<tr><td>${erpDoc('Sales Invoice', f.name)}${f.tv_hito ? '' : '<br><small>adicional / manual</small>'}</td>${conCliente ? `<td>${esc(sinDemo(f.customer))}</td>` : ''}<td>${fmt(f.posting_date)}</td><td class="n">${eur(f.grand_total)}</td>
+   <td>${tagDoc(estadoFactura(f), f.docstatus)}${f.docstatus === 1 && f.outstanding_amount > 0.5 ? `<br><small>pendiente ${eur(f.outstanding_amount)}</small>` : ''}</td><td class="n" style="white-space:nowrap">${pdfFactura(f)}${f.docstatus === 0 ? `<button class="pri" data-confirmarfac="${esc(f.name)}">Confirmar</button>` : ''}</td></tr>`;
+}
 
 // ---------------------------------------------------------------- PANEL
 function rango(per, anyo) {
@@ -867,9 +881,27 @@ function vLeads() {
   const E = embudo(), abiertos = E.filter(x => x.etapa !== 'Ganado');
   return `<h1>Leads y oportunidades</h1><p class="lead">${abiertos.length} abiertos · ${eur(abiertos.reduce((s, x) => s + x.importe, 0))} en juego. Los leads y oportunidades viven en el CRM de ERPNext.</p>
   <div class="bar"><button class="pri" data-act="nuevo-lead">+ Nuevo lead</button><a class="btn" href="${erp('lead')}" target="_blank" rel="noopener">Leads en ERPNext ↗</a><a class="btn" href="${erp('opportunity')}" target="_blank" rel="noopener">Oportunidades ↗</a></div>
-  <div class="kanban">${ETAPAS.map(et => { const c = E.filter(x => x.etapa === et); return `<div class="col"><h4><span>${et}</span><span>${c.length}</span></h4>${c.map(x => `<div class="kc"><b>${esc(sinDemo(x.cliente))}</b><small>${x.tipo} · ${enlaceErp(x.ruta + '/' + encodeURIComponent(x.id), x.id)}</small>${x.importe ? `<div>${eur(x.importe)}${x.prob ? ' · ' + x.prob + ' %' : ''}</div>` : ''}${x.origen ? `<small>Origen: ${esc(x.origen)}</small>` : ''}${x.visita ? `<div style="margin-top:6px"><button class="lnk" data-visita="${esc(x.id)}" data-v="visitas">Ver visita</button></div>` : ''}</div>`).join('') || '<small class="vacio">—</small>'}</div>`; }).join('')}</div>`;
+  ${''}<div class="kanban">${ETAPAS.map(et => { const c = E.filter(x => x.etapa === et); return `<div class="col"><h4><span>${et}</span><span>${c.length}</span></h4>${c.map(x => `<div class="kc"><b>${esc(sinDemo(x.cliente))}</b><small>${x.tipo} · ${enlaceErp(x.ruta + '/' + encodeURIComponent(x.id), x.id)}</small>${x.importe ? `<div>${eur(x.importe)}${x.prob ? ' · ' + x.prob + ' %' : ''}</div>` : ''}${x.origen ? `<small>Origen: ${esc(x.origen)}</small>` : ''}${x.visita ? `<div style="margin-top:6px"><button class="lnk" data-visita="${esc(x.id)}" data-v="visitas">Ver visita</button></div>` : ''}</div>`).join('') || '<small class="vacio">—</small>'}</div>`; }).join('')}</div>
+  ${tablaLeads()}`;
 }
 function formLead(previo = {}) { formVisita({ ...previo, titulo: 'Nuevo lead y su visita' }); }
+function tablaLeads() {
+  const X = expedientes();
+  return `<h2 style="margin-top:22px">Todos los leads</h2><table><tr><th>Lead</th><th>Origen</th><th>Fase del expediente</th><th>Estado en ERPNext</th><th>Visita / oferta / pedido</th></tr>${D.leads.map(l => { const e = X.find(x => x.v.lead === l.name);
+    return `<tr><td><b>${esc(sinDemo(l.company_name || l.lead_name))}</b>${l.company_name && l.lead_name ? `<br><small>${esc(sinDemo(l.lead_name))}</small>` : ''}<br><small>${erpDoc('Lead', l.name)}</small></td><td>${esc(l.utm_source || '—')}</td>
+     <td>${e ? `<button class="lnk" data-exp="${esc(e.v.name)}">${esc(e.etapa)}</button>` : '—'}</td>
+     <td><select data-leadst="${esc(l.name)}" style="max-width:190px">${Object.entries(ESTADO_LEAD).map(([k, v]) => `<option value="${k}" ${l.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+     <td><small>${e ? [erpDoc('TV Visita', e.v.name), e.q ? erpDoc('Quotation', e.q.name) : '', e.so ? erpDoc('Sales Order', e.so.name) : ''].filter(Boolean).join(' · ') : ''}</small></td></tr>`; }).join('')}</table>`;
+}
+function vProyectos() {
+  const F = st.fprj || 'Open', ps = D.proyectos.filter(p => !F || p.status === F);
+  return `<h1>Proyectos</h1><p class="lead">Cada obra es un proyecto en ERPNext con su Gantt, compras, partes y contabilidad. Ciérralo cuando esté entregado, cobrado y legalizado.</p>
+  <div class="bar">${[['Open', 'Abiertos'], ['Completed', 'Terminados'], ['Cancelled', 'Cancelados'], ['', 'Todos']].map(([k, t]) => `<button data-fprj="${k}" class="${F === k ? 'on' : ''}">${t} (${D.proyectos.filter(p => !k || p.status === k).length})</button>`).join('')}<a class="btn" href="/desk/project?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Proyectos en ERPNext ↗</a></div>
+  <table><tr><th>Proyecto</th><th>Estado</th><th class="n">Avance</th><th>Fechas</th><th class="n">Venta</th><th class="n">Margen al cierre</th><th></th></tr>${ps.map(p => { const r = p.sales_order ? rentabilidad(p) : null, v = (D.visitas || []).find(x => x.oferta && D.ofertas.find(o => o.name === x.oferta)?.pedido === p.sales_order);
+    return `<tr><td><b>${esc(sinDemo(p.customer || p.project_name))}</b><br><small>${erpDoc('Project', p.name)}${p.sales_order ? ' · ' + erpDoc('Sales Order', p.sales_order) : ''}${v ? ` · <button class="lnk" data-exp="${esc(v.name)}">expediente</button>` : ''}</small></td><td>${tagDoc(ESTADO_PRJ[p.status] || p.status, p.status === 'Cancelled' ? 2 : 1)}</td>
+     <td class="n">${Math.round(p.percent_complete || 0)} %</td><td><small>${fmt(p.expected_start_date)} → ${fmt(p.expected_end_date)}</small></td><td class="n">${r ? eur(r.T.venta) : '—'}</td><td class="n">${r ? `${eur(r.T.venta - r.T.cierre)}<br><small>${pctM(r.T.venta - r.T.cierre, r.T.venta)}</small>` : '—'}</td>
+     <td class="n" style="white-space:nowrap">${r ? `<button class="lnk" data-v="rentabilidad" data-rentp="${esc(p.name)}">rentabilidad</button> ` : ''}${p.status === 'Open' ? `<button data-cerrarprj="${esc(p.name)}|Completed">Terminar</button>` : `<button data-cerrarprj="${esc(p.name)}|Open">Reabrir</button>`}</td></tr>`; }).join('')}</table>`;
+}
 
 // ---------------------------------------------------------------- EXPEDIENTES (lead → visita → oferta → firma → obra y cobros)
 // Un expediente = una visita técnica y todo lo que cuelga de ella. No hay documento nuevo en ERPNext: se compone de los enlaces.
@@ -941,7 +973,7 @@ function vExpediente() {
    <h3 style="margin-top:14px">Cobros por hito</h3><table><tr><th>Hito</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${e.plazos.map(p => filaHito(p)).join('')}
     <tr><td colspan="2" class="n">Cobrado</td><td class="n">${eur(so.cobrado)}</td><td>pendiente ${eur(e.pendiente)}</td></tr></table>
    ${pr ? bloqueCompras(pr) : ''}
-   ${facturas.length ? `<h3 style="margin-top:14px">Facturas</h3><table>${facturas.map(f => `<tr><td>${enlaceErp('sales-invoice/' + encodeURIComponent(f.name), f.name)}</td><td>${fmt(f.posting_date)}</td><td class="n">${eur(f.grand_total)}</td><td>${f.docstatus === 0 ? '<span class="tag mut">Borrador</span>' : f.outstanding_amount > 0.5 ? `pendiente ${eur(f.outstanding_amount)}` : '<span class="tag ok">Pagada</span>'}</td></tr>`).join('')}</table>` : ''}
+   ${facturas.length ? `<h3 style="margin-top:14px">Facturas de venta</h3><table><tr><th>Factura</th><th>Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr>${facturas.map(f => filaFactura(f)).join('')}</table>` : ''}
   </details>` : ''}`;
 }
 function tareasHoy() {
@@ -967,7 +999,8 @@ function vFacturacion() {
    <div class="kpi"><small>Facturas</small><b>${borr.length}</b><span>en borrador · ${pendFac.length} emitida(s) pendiente(s) de cobro</span></div></div>
   <div class="bar">${[['pendientes', 'Por cobrar'], ['validar', 'Por validar'], ['vencidos', 'Vencidos'], ['cobrados', 'Cobrados'], ['todos', 'Todos']].map(([k, t]) => `<button data-ffac="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
   ${xs.length ? `<table><tr><th>Cliente</th><th>Hito y factura</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${xs.map(p => { const v = expDe(p.so); return filaHito(p).replace('<tr>', `<tr><td>${v ? `<button class="lnk" data-exp="${esc(v.name)}">${esc(sinDemo(p.so.customer))}</button>` : esc(sinDemo(p.so.customer))}<br><small>${enlaceErp('sales-order/' + encodeURIComponent(p.so.name), p.so.name)}</small></td>`); }).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}
-  ${(D.facturas || []).length ? `<h2>Facturas</h2><table><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th class="n">Total</th><th>Estado</th></tr>${D.facturas.slice(0, 30).map(f => `<tr><td>${enlaceErp('sales-invoice/' + encodeURIComponent(f.name), f.name)}</td><td>${esc(sinDemo(f.customer))}</td><td>${fmt(f.posting_date)}</td><td class="n">${eur(f.grand_total)}</td><td>${f.docstatus === 0 ? '<span class="tag mut">Borrador</span>' : f.outstanding_amount > 0.5 ? `pendiente ${eur(f.outstanding_amount)}` : '<span class="tag ok">Pagada</span>'}</td></tr>`).join('')}</table>` : ''}`;
+  ${(D.facturas || []).length ? `<h2>Facturas de venta</h2><div class="bar">${[['', 'Todas'], ['0', 'Borrador'], ['1', 'Confirmadas']].map(([k, t]) => `<button data-ffacv="${k}" class="${(st.ffacv || '') === k ? 'on' : ''}">${t} (${D.facturas.filter(f => k === '' || String(f.docstatus) === k).length})</button>`).join('')}<a class="btn" href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas en ERPNext ↗</a></div>
+   <table><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr>${D.facturas.filter(f => !st.ffacv || String(f.docstatus) === st.ffacv).slice(0, 60).map(f => filaFactura(f, true)).join('')}</table>` : ''}`;
 }
 function vCaptacion() {
   return `<h1>Captación y CAC</h1><p class="lead">De dónde llegan los clientes, cuánto cuesta captarlos y cuánto venden por canal.</p>
@@ -1175,7 +1208,7 @@ const verPdf = url => url ? `<a class="btn" href="${esc(url)}" target="_blank" r
 function filaHito(p) {
   const acc = p.estado === 'Por validar' ? `${verPdf(p.pe.justificante)}<button class="pri" data-validarcobro="${esc(p.pe.name)}">Validar cobro</button>`
     : p.estado === 'Cobrado' ? verPdf(p.pe?.justificante) : `<button class="pri" data-cobro="${esc(p.so.name + '|' + p.name)}">Registrar cobro</button>`;
-  const fac = p.factura ? `${enlaceErp('sales-invoice/' + encodeURIComponent(p.factura.name), p.factura.name)} ${p.factura.docstatus === 0 ? '<small>(borrador)</small>' : ''}` : `<button class="lnk" data-facturar="${esc(p.so.name + '|' + p.name)}">Facturar</button>`;
+  const fac = p.factura ? `${erpDoc('Sales Invoice', p.factura.name)} ${tagDoc(estadoFactura(p.factura), p.factura.docstatus)}` : `<button class="lnk" data-facturar="${esc(p.so.name + '|' + p.name)}">Facturar</button>`;
   return `<tr><td>${esc(nombreHito(p))}<br><small>${fac}</small></td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td><td>${tagEstado(p.estado)}${p.pe?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
 }
 function formCobro(clave) {
@@ -1257,7 +1290,7 @@ function estadoCompra(po) {
 }
 function filaCompra(po, conProyecto) {
   const fa = (po.facturas || [])[0], e = estadoCompra(po), pg = fa && fa.pagos.find(x => x.docstatus === 0), pgOk = fa && fa.pagos.find(x => x.docstatus === 1);
-  const acc = e === 'Pedido en borrador' ? `<button data-confirmarpo="${esc(po.name)}">Confirmar pedido</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
+  const acc = e === 'Pedido en borrador' ? `<button data-editarpo="${esc(po.name)}">Modificar</button><button data-confirmarpo="${esc(po.name)}">Confirmar pedido</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
     : e === 'Pedido confirmado' ? `<button data-recibir="${esc(po.name)}" title="Contabiliza el gasto (grupo 6) contra facturas pendientes de recibir">Recibido / trabajo hecho</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
     : e === 'Hecho · factura pendiente de recibir' ? `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
     : e === 'Factura por validar' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-validarfacprov="${esc(fa.name)}">Validar factura</button>`
@@ -1265,7 +1298,7 @@ function filaCompra(po, conProyecto) {
     : e === 'Pago por validar' ? `${verPdf(pg.justificante)}<button class="pri" data-validarpago="${esc(pg.name)}">Validar pago</button>`
     : `${verPdf(fa.factura_pdf)}${verPdf(pgOk?.justificante)}`;
   const pr = conProyecto && D.proyectos.find(x => x.name === po.project);
-  return `<tr><td>${esc(sinDemo(po.supplier))}<br><small>${enlaceErp('purchase-order/' + encodeURIComponent(po.name), po.name)}${fa ? ' · ' + enlaceErp('purchase-invoice/' + encodeURIComponent(fa.name), fa.bill_no || fa.name) : ''}${pr ? ' · ' + esc(sinDemo(pr.customer || '')) : ''}</small></td><td class="n">${eur(fa ? fa.grand_total : po.grand_total)}</td><td>${tagEstado(e)}${pg?.movimiento_banco || pgOk?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
+  return `<tr><td>${esc(sinDemo(po.supplier))}<br><small>${erpDoc('Purchase Order', po.name)} ${tagDoc(ESTADO_PO[po.docstatus === 0 ? 'Draft' : po.status] || po.status, po.docstatus)}${fa ? ' · factura ' + erpDoc('Purchase Invoice', fa.name, fa.bill_no || fa.name) + ' ' + tagDoc(fa.docstatus === 0 ? 'Borrador' : fa.outstanding_amount > 0.5 ? 'Confirmada · pendiente de pago' : 'Confirmada · pagada', fa.docstatus) : ''}${pr ? ' · ' + esc(sinDemo(pr.customer || '')) : ''}${po.orden_fabricacion ? ' · fábrica ' + erpDoc('Work Order', po.orden_fabricacion) : ''}</small></td><td class="n">${eur(fa ? fa.grand_total : po.grand_total)}</td><td>${tagEstado(e)}${pg?.movimiento_banco || pgOk?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
 }
 const buscarPO = n => D.proyectos.flatMap(p => p.compras).find(x => x.name === n);
 function formFacturaProv(poName) {
@@ -1324,6 +1357,29 @@ async function entregarEnObra(proyecto) {
   await validar(se);
   const t = pr.tareas.find(x => /entrega/i.test(x.subject)); if (t && t.status !== 'Completed') await fijar('Task', t.name, { status: 'Completed', progress: 100 });
   await recargar(); toast(`Entregado en obra: ${se.name} · el equipo pasa de existencias a coste de la obra`);
+}
+async function formEditarPO(poName) {
+  const po = await leer('Purchase Order', poName);
+  if (po.docstatus !== 0) return toast('El pedido ya está confirmado: para cambiarlo, anúlalo y modifícalo en ERPNext', true);
+  abrirCajon(`Modificar pedido ${po.name}`, `
+   <p class="lead" style="margin:0">${esc(sinDemo(po.supplier))} · ${erpDoc('Purchase Order', po.name, 'abrir en ERPNext')}</p>
+   <label>Fecha prevista de entrega<input name="schedule_date" type="date" required value="${(po.schedule_date || hoy).slice(0, 10)}"></label>
+   <table><tr><th>Línea</th><th class="n">Cant.</th><th class="n">Precio €</th></tr>${po.items.map((i, k) => `<tr><td>${esc(i.item_name)}<br><small>${esc(String(i.description || '').replace(/<[^>]+>/g, ' ').slice(0, 140))}</small></td>
+    <td class="n"><input name="qty_${k}" type="number" min="0" step="1" value="${i.qty}" style="width:70px"></td><td class="n"><input name="rate_${k}" type="number" min="0" step="0.01" value="${i.rate}" style="width:110px"></td></tr>`).join('')}</table>
+   <p class="lead" style="margin:0;font-size:12px">Sigue en borrador hasta que lo confirmes. Si es el pedido a fábrica, al confirmarlo ON LEVEL recibe su pedido y su orden de fabricación.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar cambios</button>`,
+  async f => { po.schedule_date = f.schedule_date.value; po.items.forEach((i, k) => { i.qty = +f['qty_' + k].value; i.rate = +f['rate_' + k].value; i.schedule_date = po.schedule_date; });
+    await call('frappe.client.save', { doc: po }); await recargar(); toast(`Pedido ${po.name} guardado en ERPNext`); });
+}
+function formConfirmarFactura(name) {
+  const f = D.facturas.find(x => x.name === name);
+  abrirCajon(`Confirmar factura ${name}`, `
+   <table><tr><td>Cliente</td><td>${esc(sinDemo(f.customer))}</td></tr><tr><td>Fecha</td><td>${fmt(f.posting_date)}</td></tr><tr><td>Base</td><td>${eur(f.net_total)}</td></tr><tr><td>Total con IVA</td><td><b>${eur(f.grand_total)}</b></td></tr></table>
+   <p style="margin:0">${pdfFactura(f)} ${erpDoc('Sales Invoice', f.name, 'revisar en ERPNext')}</p>
+   <p class="aviso" style="margin:0">Al confirmarla queda emitida con su número y contabilizada (ingresos en el grupo 7, IVA repercutido y cliente; aplica los anticipos cobrados). Ya no se puede borrar: solo anular con una factura rectificativa. Comprueba antes con la asesoría el tipo de IVA y VeriFactu.</p>
+   <label class="chk"><input type="checkbox" name="ok" required> He revisado la factura y quiero emitirla</label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Confirmar y contabilizar</button>`,
+  async () => { await validar(await leer('Sales Invoice', name)); st.pyg = null; await recargar(); toast(`Factura ${name} confirmada y contabilizada`); });
 }
 function formRecibir(poName) {
   const po = buscarPO(poName);
@@ -1488,10 +1544,20 @@ function vPyG() {
   const fila = (c, cls = '') => `<tr class="${cls}"><td>${esc(c.nombre)}</td>${ms.map(m => `<td class="n">${c.m[m] ? eur(c.m[m]) : ''}</td>`).join('')}<td class="n"><b>${eur(c.total)}</b></td></tr>`;
   const tot = (xs, nombre) => ({ nombre, m: ms.map(m => xs.reduce((s, c) => s + (c.m[m] || 0), 0)), total: xs.reduce((s, c) => s + c.total, 0) });
   const I = tot(g.ingresos, 'Total ingresos'), G = tot(g.gastos, 'Total gastos'), R = { nombre: 'Resultado', m: ms.map(m => I.m[m] - G.m[m]), total: I.total - G.total };
+  const poProy = n => D.proyectos.find(x => x.compras.some(c => c.name === n))?.name;
+  const bv = (D.facturas || []).filter(f => f.docstatus === 0 && (!P || f.project === P)), bc = (D.facturasProv || []).filter(f => f.docstatus === 0 && (!P || poProy(f.pedidoCompra) === P));
+  const sv = bv.reduce((t, f) => t + (f.net_total || 0), 0), sc = bc.reduce((t, f) => t + (f.net_total || 0), 0);
+  const estados = `<h2>Estado de lo contabilizado</h2><table>
+   <tr><td>Resultado contabilizado <small>(facturas y recepciones confirmadas)</small></td><td class="n"><b>${eur(R.total)}</b></td><td></td></tr>
+   <tr><td>Facturas de venta en borrador · ${bv.length}<br><small>${bv.slice(0, 6).map(f => erpDoc('Sales Invoice', f.name)).join(' · ')}</small></td><td class="n">+${eur(sv)}</td><td class="n"><a class="btn" href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}&docstatus=0" target="_blank" rel="noopener">Ver en ERPNext ↗</a></td></tr>
+   <tr><td>Facturas de compra en borrador · ${bc.length}<br><small>${bc.slice(0, 6).map(f => erpDoc('Purchase Invoice', f.name)).join(' · ')}</small></td><td class="n">−${eur(sc)}</td><td class="n"><a class="btn" href="/desk/purchase-invoice?company=${encodeURIComponent(CFG.empresa)}&docstatus=0" target="_blank" rel="noopener">Ver en ERPNext ↗</a></td></tr>
+   <tr><td><b>Resultado si se confirman los borradores</b></td><td class="n"><b>${eur(R.total + sv - sc)}</b></td><td class="n"><small>${pctM(R.total + sv - sc, I.total + sv)} sobre ingresos</small></td></tr></table>
+   ${bv.length ? '<p class="lead" style="font-size:13px">Las facturas de venta en borrador se confirman en Facturación → Cobros y facturas (botón «Confirmar») o en ERPNext.</p>' : ''}`;
   return head + `<div class="kpis"><div class="kpi"><small>Ingresos</small><b>${eur(I.total)}</b><span>sin IVA</span></div><div class="kpi"><small>Gastos</small><b>${eur(G.total)}</b><span>&nbsp;</span></div><div class="kpi"><small>Resultado</small><b style="color:${R.total < 0 ? 'var(--red)' : 'inherit'}">${eur(R.total)}</b><span>${pctM(R.total, I.total)} sobre ingresos</span></div></div>
   <div style="overflow-x:auto"><table style="font-size:13px"><tr><th>Cuenta</th>${ms.map(m => `<th class="n">${new Date(a, m, 1).toLocaleDateString('es-ES', { month: 'short' })}</th>`).join('')}<th class="n">Total</th></tr>
   <tr><td colspan="14"><b>Ingresos (grupo 7)</b></td></tr>${g.ingresos.map(c => fila(c)).join('')}${fila(I, 'tot')}
-  <tr><td colspan="14"><b>Gastos (grupo 6)</b></td></tr>${g.gastos.map(c => fila(c)).join('')}${fila(G, 'tot')}${fila(R, 'tot')}</table></div>`;
+  <tr><td colspan="14"><b>Gastos (grupo 6)</b></td></tr>${g.gastos.map(c => fila(c)).join('')}${fila(G, 'tot')}${fila(R, 'tot')}</table></div>
+  ${estados}`;
 }
 async function cargarPyG(a, proy) {
   const cuentas = await lista('Account', ['name', 'root_type'], [['company', '=', CFG.empresa], ['root_type', 'in', ['Income', 'Expense']], ['is_group', '=', 0]], null, 2000);
@@ -2531,7 +2597,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabs = gr[3].length > 1 ? `<div class="tabs" role="tablist">${gr[3].map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
   m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
@@ -2545,7 +2611,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2555,7 +2621,7 @@ function eventos() {
     if (ds.borrarfase) { accion(() => borrarFase(ds.borrarfase, t)); return; }
     if (t.closest('.cajon')) return;
     if (ds.exp && !ds.v) { e.preventDefault(); ir('expediente', { exp: ds.exp }); return; }
-    if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : ds.visita ? { visita: ds.visita, filtroVis: 'todas' } : undefined); }
+    if (ds.v) { e.preventDefault(); ir(ds.v, ds.solir ? { sol: ds.solir, filtroSol: 'todas' } : ds.visita ? { visita: ds.visita, filtroVis: 'todas' } : ds.rentp ? { rentP: ds.rentp } : undefined); }
     else if (ds.act === 'menu') document.body.classList.toggle('tv-menu-open');
     else if (ds.act === 'recargar') accion(async () => { await recargar(); toast('Datos actualizados'); });
     else if (ds.act === 'nuevo-producto') formProducto(null);
@@ -2570,6 +2636,11 @@ function eventos() {
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
+    else if (ds.editarpo) formEditarPO(ds.editarpo);
+    else if (ds.confirmarfac) formConfirmarFactura(ds.confirmarfac);
+    else if (t.hasAttribute('data-ffacv')) { st.ffacv = ds.ffacv; pintar(); }
+    else if (ds.cerrarprj) accion(async () => { const [n, est] = ds.cerrarprj.split('|'); await fijar('Project', n, { status: est }); await recargar(); toast(`Proyecto ${n}: ${ESTADO_PRJ[est]}`); });
     else if (ds.entregar) accion(() => entregarEnObra(ds.entregar));
     else if (t.hasAttribute('data-rentp')) { st.rentP = ds.rentp || null; pintar(); }
     else if (ds.recibir) formRecibir(ds.recibir);
@@ -2650,6 +2721,7 @@ function eventos() {
     if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-extracto]')) { const fl = e.target.files[0]; if (fl) accion(async () => { const r = await importarExtracto(fl); toast(`${r.total} movimientos leídos · ${r.nuevos} nuevos · ${r.casados} casados`); }); return; }
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
+    if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
     if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
