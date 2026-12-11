@@ -3177,7 +3177,7 @@ function estadoMontaje(pr) {
     if (tv && !pr.entrega_mantenedora) rojos.push(`Falta día de entrega a ${pr.mantenedora || P.mantenedora}`);
     [f1, dos && f2].filter(t => t && t.tecnico && t.exp_start_date).forEach(t => choques(t.tecnico, f10(t.exp_start_date), f10(t.exp_end_date), pr.name).slice(0, 1).forEach(c => rojos.push(`${t.tecnico} ocupado ${fmt(c.ini)}–${fmt(c.fin)} en ${sinDemo(c.p.customer || c.p.name)}`)));
     if (hoy < ini) r.col = 'programado';
-    else if (hoy <= fin) r.col = 'montando';
+    else if (hoy <= fin && !r.acabadoReal) r.col = 'montando';
     else if (tv && !(pr.entrega_mantenedora && f10(pr.entrega_mantenedora) <= hoy)) r.col = 'acabado';
     else r.col = 'fuera';
     return r;
@@ -3205,7 +3205,7 @@ function avisosMontaje(xs) {
     if (so && x.ini && x.ini <= hoy && facturadoPct(so) < (acumHitos(so)[1] ?? 90) - P.margen) { const d = diasDesde(x.ini); add(`Facturar el ${+(ordenPlazos(so)[1]?.invoice_portion ?? 40)} %`, 'Administración', `${n}: el montaje empezó el ${fmt(x.ini)}${d >= P.reclamar ? ` · hace ${d} días: reclamarla` : ''}`, x.pr, d >= P.reclamar ? 3 : 2); }
     if (so && x.fin && x.fin < hoy && facturadoPct(so) < (acumHitos(so)[2] ?? 100) - P.margen) add(`Facturar el ${+(ordenPlazos(so)[2]?.invoice_portion ?? 10)} %`, 'Administración', `${n}: el montaje acabó el ${fmt(x.fin)}`, x.pr, 3);
     if (so) { const venc = (D.facturas || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.pedido === so.name || so.plazos.some(p => p.name === f.tv_hito)) && f.due_date && f.due_date < hoy); if (venc.length) add('Cobro vencido', 'Administración', `${n}: ${eur(venc.reduce((t, f) => t + f.outstanding_amount, 0))} vencidos`, x.pr, 3); }
-    if (x.ini && x.ini < hoy && !x.empezado && ['montando', 'acabado'].includes(x.col)) add('Montaje sin confirmar', 'Comercial', `${n}: tenía que empezar el ${fmt(x.ini)} (${x.f1.tecnico}) y el montador no lo ha confirmado en «Mis montajes»`, x.pr);
+    if (x.ini && x.ini < hoy && !x.empezado && !x.acabadoReal && ['montando', 'acabado'].includes(x.col)) add('Montaje sin confirmar', 'Comercial', `${n}: tenía que empezar el ${fmt(x.ini)} (${x.f1.tecnico}) y el montador no lo ha confirmado en «Mis montajes»`, x.pr);
     if (x.col === 'acabado') add('Acabado sin cerrar', 'Comercial', `${n}: montaje acabado el ${fmt(x.fin)}${x.tv ? ' · falta la entrega a la mantenedora' : ''}`, x.pr);
   });
   return out.sort((a, b) => b.nivel - a.nivel);
@@ -3242,7 +3242,7 @@ function vIndicadoresMontaje() {
   return `<div class="kpis">${K('Montajes acabados', acab.length, 'últimos 90 días')}${K('En curso y programados', xs.filter(x => ['montando', 'programado'].includes(x.col)).length, `${xs.filter(x => x.col === 'programar').length} por programar`)}
    ${K('Equipo disponible → montaje', espera.length ? med(espera) + ' días' : '—', `media de ${espera.length} obra(s) · objetivo < ${P.parado}`)}${K('Proveedor a tiempo', prov.length ? Math.round(aTiempo.length / prov.length * 100) + ' %' : '—', retr.length ? `retraso medio ${med(retr)} días` : `${prov.length} equipo(s) recibido(s)`)}</div>
   <div class="kpis">${K('Ocupación de montadores', act.length && labs.length ? Math.round(totOc / (act.length * labs.length) * 100) + ' %' : '—', `próximas 4 semanas · ${act.length} activos`)}${K('Hitos vencidos sin facturar', venc.length, eur(venc.reduce((t, r) => t + r.debe, 0)), venc.length)}
-   ${K('Fin de montaje → factura final', tFac.length ? med(tFac) + ' días' : '—', `media de ${tFac.length} pedido(s)`)}${K('Montajes sin confirmar', xs.filter(x => x.ini && x.ini < hoy && !x.empezado && ['montando', 'acabado'].includes(x.col)).length, 'el montador no ha pulsado «He empezado»')}</div>
+   ${K('Fin de montaje → factura final', tFac.length ? med(tFac) + ' días' : '—', `media de ${tFac.length} pedido(s)`)}${K('Montajes sin confirmar', xs.filter(x => x.ini && x.ini < hoy && !x.empezado && !x.acabadoReal && ['montando', 'acabado'].includes(x.col)).length, 'el montador no ha pulsado «He empezado»')}</div>
   <h2>Montadores · próximas 4 semanas</h2><table style="font-size:13px"><tr><th>Montador</th><th>Tipo</th><th class="n">Días ocupados</th><th class="n">Ocupación</th><th>Próximo montaje</th></tr>${act.map(a => { const n = ocupa(a.nombre), sig = oc.filter(o => o.quien === a.nombre && o.fin >= hoy).sort((x, y) => x.ini.localeCompare(y.ini))[0];
     return `<tr><td>${esc(a.nombre)}</td><td><small>${esc(a.tipo || '')}</small></td><td class="n">${n} / ${labs.length}</td><td class="n">${labs.length ? Math.round(n / labs.length * 100) : 0} %</td><td>${sig ? `<button class="lnk" data-programar="${esc(sig.p.name)}">${esc(sinDemo(sig.p.customer || sig.p.name))}</button> <small>${fmt(sig.ini)}</small>` : '—'}</td></tr>`; }).join('')}</table>`;
 }
