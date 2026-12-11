@@ -1667,7 +1667,24 @@ function vRentabilidad() {
     return `<tr><td>${erpDoc('Sales Invoice', f.name)} ${pdfFactura(f)}</td><td>${erpDoc('Customer', f.customer, sinDemo(f.customer))}</td><td>${f.project ? erpDoc('Project', f.project) : '—'}</td><td>${fmt(f.posting_date)}</td><td>${fmt(f.due_date)}</td><td>${tagTramo(dv)}</td><td class="n">${eur(f.grand_total)}</td><td class="n">${eur(f.grand_total - f.outstanding_amount)}</td><td class="n"><b>${eur(f.outstanding_amount)}</b></td><td>${tagDoc(dv ? 'Vencida' : f.outstanding_amount < f.grand_total - 0.5 ? 'Cobrada parcial' : 'Pendiente', 1)}</td></tr>`; }).join('')}
    <tr class="tot"><td colspan="6"><b>Total ${ag.length} factura(s)</b> · vencido ${eur(ag.filter(f => dvDe(f) > 0).reduce((t, f) => t + f.outstanding_amount, 0))}</td><td class="n"><b>${eur(ag.reduce((t, f) => t + f.grand_total, 0))}</b></td><td class="n"><b>${eur(ag.reduce((t, f) => t + f.grand_total - f.outstanding_amount, 0))}</b></td><td class="n"><b>${eur(ag.reduce((t, f) => t + f.outstanding_amount, 0))}</b></td><td></td></tr></table></div>`
     : `<p class="vacio">${facConf.length ? 'Nada en este filtro.' : 'No hay facturas de venta confirmadas: la cartera se forma al confirmarlas (ahora hay ' + eur(borr) + ' en borrador).'}</p>`}`;
-  return head + zona1 + zona2 + zona3 + zona4;
+  // Alertas por severidad: lo rojo primero, cada una con su documento en ERPNext
+  const al = [];
+  K.obras.filter(o => o.p.status === 'Open').forEach(o => {
+    if (o.pctProy < CFG.margenObjetivo - 5) al.push([3, 'Margen', `${sinDemo(o.p.customer || o.p.project_name)}: margen proyectado ${Math.round(o.pctProy * 10) / 10} % (objetivo ${CFG.margenObjetivo} %), ${eur(o.desv)} frente a presupuesto`, erpDoc('Project', o.p.name), o.p.name]);
+    else if (o.pctProy < CFG.margenObjetivo) al.push([2, 'Margen', `${sinDemo(o.p.customer || o.p.project_name)}: margen proyectado ${Math.round(o.pctProy * 10) / 10} %, por debajo del ${CFG.margenObjetivo} %`, erpDoc('Project', o.p.name), o.p.name]);
+    if (o.hPct > CFG.umbralHoras) al.push([o.hPct > 2 * CFG.umbralHoras ? 3 : 2, 'Horas', `${sinDemo(o.p.customer || o.p.project_name)}: ${o.hR} h reales frente a ${o.hP} h previstas (+${Math.round(o.hPct)} %)`, enlaceErp('task?project=' + encodeURIComponent(o.p.name), 'tareas'), o.p.name]);
+    if (o.retraso > CFG.umbralRetraso) al.push([o.retraso > 2 * CFG.umbralRetraso ? 3 : 2, 'Plazo', `${sinDemo(o.p.customer || o.p.project_name)}: fases con ${o.retraso} días de retraso`, enlaceErp('task?project=' + encodeURIComponent(o.p.name) + '&status=Overdue', 'tareas'), o.p.name]); });
+  pend.forEach(f => { const dv = f.due_date && f.due_date < hoy ? diasDesde(f.due_date) : 0; if (dv > 0) al.push([dv > 15 ? 3 : 2, 'Impago', `${sinDemo(f.customer)}: ${eur(f.outstanding_amount)} vencidos hace ${dv} días`, erpDoc('Sales Invoice', f.name), f.project]); });
+  D.pedidos.forEach(so => (so.cobros || []).filter(c => c.docstatus === 0).forEach(c => al.push([2, 'Cobro sin validar', `${sinDemo(so.customer)}: cobro de ${eur(c.paid_amount)} registrado el ${fmt(c.posting_date)} pendiente de validar`, erpDoc('Payment Entry', c.name), null])));
+  (D.facturas || []).filter(f => f.docstatus === 0 && diasDesde(f.posting_date) > 7).forEach(f => al.push([1, 'Factura en borrador', `${sinDemo(f.customer)}: ${eur(f.grand_total)} en borrador desde hace ${diasDesde(f.posting_date)} días`, erpDoc('Sales Invoice', f.name), f.project]));
+  D.proyectos.flatMap(p => p.compras.map(po => ({ po, p }))).filter(({ po }) => po.docstatus === 1 && !(po.recepciones || []).length && !(po.facturas || []).length && po.schedule_date && po.schedule_date.slice(0, 10) < hoy)
+    .forEach(({ po, p }) => al.push([2, 'Compra retrasada', `${sinDemo(po.supplier)} (${sinDemo(p.customer || '')}): entrega prevista el ${fmt(po.schedule_date)} sin recibir`, erpDoc('Purchase Order', po.name), p.name]));
+  const alF = al.filter(x => casa(x[2], x[4])).sort((a, b) => b[0] - a[0]);
+  const SEV = { 3: ['CRÍTICA', 'background:#fde2e2;color:#9b1c1c'], 2: ['ATENCIÓN', 'background:#fff3cd;color:#7a5b00'], 1: ['AVISO', 'background:#eef2f6;color:#334'] };
+  const zona0 = `<h2>Alertas <small style="font-weight:400;color:var(--mut)">${alF.filter(x => x[0] === 3).length} críticas · ${alF.filter(x => x[0] === 2).length} de atención · ${alF.filter(x => x[0] === 1).length} avisos</small></h2>
+  ${alF.length ? `<table style="font-size:13px">${alF.slice(0, st.alTodas ? 999 : 8).map(x => `<tr><td style="width:96px"><span class="tag" style="${SEV[x[0]][1]}">${SEV[x[0]][0]}</span></td><td style="width:130px"><b>${esc(x[1])}</b></td><td>${esc(x[2])}${x[4] && x[1] !== 'Impago' ? ` · <button class="lnk" data-rentp="${esc(x[4])}">ver obra</button>` : ''}</td><td class="n">${x[3]}</td></tr>`).join('')}</table>
+   ${alF.length > 8 ? `<button class="lnk" data-altodas>${st.alTodas ? 'Ver solo las 8 primeras' : `Ver las ${alF.length} alertas`}</button>` : ''}` : '<p class="vacio">Sin alertas.</p>'}`;
+  return head + zona0 + zona1 + zona2 + zona3 + zona4;
 }
 function detalleRentabilidad(p, r) {
   const hs = p.tareas.filter(t => t.expected_time || t.horas_reales);
@@ -2854,7 +2871,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-altodas],[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2879,6 +2896,7 @@ function eventos() {
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (t.hasAttribute('data-altodas')) { st.alTodas = !st.alTodas; pintar(); }
     else if (ds.vfil) { st.vfil = ds.vfil; pintar(); }
     else if (ds.rper) { st.rper = ds.rper; pintar(); }
     else if (ds.aging) { st.aging = ds.aging; pintar(); }
