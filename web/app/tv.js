@@ -1551,7 +1551,7 @@ function cuadro() {
     const retraso = Math.max(0, ...p.tareas.filter(t => t.status !== 'Completed' && t.exp_end_date && t.exp_end_date.slice(0, 10) < hoy).map(t => diasDesde(t.exp_end_date)));
     const mPres = r.T.venta - r.T.previsto, mProy = r.T.venta - r.T.cierre, pctProy = r.T.venta ? mProy / r.T.venta * 100 : 0, hPct = hP ? (hR - hP) / hP * 100 : 0;
     const critica = p.status === 'Open' && (pctProy < CFG.margenObjetivo || hPct > CFG.umbralHoras || retraso > CFG.umbralRetraso);
-    return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, desv: mProy - mPres, critica, sem: pctProy < CFG.margenObjetivo - 5 ? 'red' : pctProy < CFG.margenObjetivo ? 'amb' : 'ok' };
+    return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, desv: mProy - mPres, critica, sem: pctProy < CFG.margenObjetivo - 5 ? 'red' : (pctProy < CFG.margenObjetivo || critica) ? 'amb' : 'ok', motivo: [pctProy < CFG.margenObjetivo ? 'margen' : '', hPct > CFG.umbralHoras ? 'horas' : '', retraso > CFG.umbralRetraso ? 'plazo' : ''].filter(Boolean).join(', ') };
   });
   return { per, C, res, cerrado, obras, porProy };
 }
@@ -1620,7 +1620,7 @@ function vRentabilidad() {
    <td class="n">venta ${eur(o.r.T.venta)}<br><small>coste ${eur(o.r.T.previsto)} · margen ${eur(o.mPres)} (${pctM(o.mPres, o.r.T.venta)})</small></td>
    <td class="n">${eur(o.r.T.comprometido)}<br><small><a href="/desk/purchase-order?project=${encodeURIComponent(o.p.name)}&docstatus=1" target="_blank" rel="noopener">pedidos ↗</a></small></td>
    <td class="n">ingresos ${eur(o.g.ing)}<br><small>gastos ${eur(o.g.gas)} · margen ${eur(o.g.ing - o.g.gas)}</small><br><small>${linkRep('General Ledger', `&project=${encodeURIComponent(o.p.name)}&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}`, 'mayor ↗')}</small></td>
-   <td class="n"><b>${eur(o.mProy)}</b><br><small>${Math.round(o.pctProy * 10) / 10} %</small></td><td class="n" style="color:${o.desv < -0.5 ? 'var(--red)' : 'inherit'}">${o.desv >= 0 ? '+' : ''}${eur(o.desv)}<br>${sem(o.sem)}</td></tr>`).join('')}</table></div>`;
+   <td class="n"><b>${eur(o.mProy)}</b><br><small>${Math.round(o.pctProy * 10) / 10} %</small></td><td class="n" style="color:${o.desv < -0.5 ? 'var(--red)' : 'inherit'}">${o.desv >= 0 ? '+' : ''}${eur(o.desv)}<br>${sem(o.sem)}${o.motivo ? `<br><small>${esc(o.motivo)}</small>` : ''}</td></tr>`).join('')}</table></div>`;
   // Zona 4: ventas y facturación + cobros
   const filasV = sos.map(so => { const pr = D.proyectos.find(p => p.sales_order === so.name), fs = (D.facturas || []).filter(f => f.pedido === so.name || (pr && f.project === pr.name)), conf = fs.filter(f => f.docstatus === 1).reduce((t, f) => t + f.grand_total, 0), bo = fs.filter(f => f.docstatus === 0).reduce((t, f) => t + f.grand_total, 0);
     const sig = plazosCobro(so).find(p => p.estado !== 'Cobrado' || !p.factura); const vis = (D.visitas || []).find(v => v.cliente === so.customer || D.ofertas.find(q => q.name === v.oferta)?.pedido === so.name), lead = vis?.lead;
