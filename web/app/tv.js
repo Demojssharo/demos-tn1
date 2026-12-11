@@ -1621,7 +1621,7 @@ function cuadro() {
     const conH = p.tareas.filter(t => (t.horas_reales || 0) > 0), hP = conH.reduce((t, x) => t + (x.expected_time || 0), 0), hR = conH.reduce((t, x) => t + (x.horas_reales || 0), 0);
     const retraso = Math.max(0, ...p.tareas.filter(t => t.status !== 'Completed' && t.exp_end_date && t.exp_end_date.slice(0, 10) < hoy).map(t => diasDesde(t.exp_end_date)));
     const mPres = r.T.venta - r.T.previsto, mProy = r.T.venta - r.T.cierre, pctProy = r.T.venta ? mProy / r.T.venta * 100 : 0, hPct = hP ? (hR - hP) / hP * 100 : 0;
-    const sinPres = r.T.previsto < 0.5, pctPres = r.T.venta ? mPres / r.T.venta * 100 : 0;
+    const sinPres = r.T.previsto - (r.filas.find(f => f.p === 'Mano de obra propia')?.previsto || 0) < 0.5, pctPres = r.T.venta ? mPres / r.T.venta * 100 : 0;
     return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, pctPres, sinPres, desv: sinPres ? 0 : mProy - mPres, ...estadoObra({ status: p.status, sinPres, pctProy, hPct, retraso }) };
   });
   return { per, C, res, cerrado, obras, porProy, saldoAnt };
