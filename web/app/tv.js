@@ -550,9 +550,25 @@ const ESTADO_PO = { 'Draft': 'Borrador', 'To Receive and Bill': 'Confirmado · p
 const tagDoc = (txt, docstatus) => `<span class="tag ${docstatus === 0 ? 'mut' : docstatus === 2 ? 'red' : /vencid|perdid|No contactar/i.test(txt) ? 'red' : /cobrada|Pagad|Complet|Terminad|Convertido/i.test(txt) ? 'ok' : ''}">${esc(txt)}</span>`;
 const estadoFactura = f => ESTADO_FAC[f.docstatus === 0 ? 'Draft' : f.status] || (f.docstatus === 0 ? 'Borrador' : f.outstanding_amount > 0.5 ? 'Confirmada · pendiente de cobro' : 'Confirmada · cobrada');
 const pdfFactura = f => `<a class="btn" href="/printview?doctype=Sales%20Invoice&name=${encodeURIComponent(f.name)}&trigger_print=1" target="_blank" rel="noopener">PDF</a>`;
+// Cambio de estado de una factura de venta: Borrador → Confirmada (siempre con revisión previa; una vez confirmada solo se anula con rectificativa).
+const selEstadoFac = f => `<select data-estfac="${esc(f.name)}" style="max-width:150px"><option value="0" selected>Borrador</option><option value="1">→ Confirmada</option></select>`;
+function formConfirmarVarias(names) {
+  const fs = names.map(n => D.facturas.find(x => x.name === n)).filter(f => f && f.docstatus === 0); if (!fs.length) return toast('No hay facturas en borrador seleccionadas', true);
+  if (fs.length === 1) return formConfirmarFactura(fs[0].name);
+  abrirCajon(`Confirmar ${fs.length} facturas`, `
+   <table><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th class="n">Base</th><th class="n">Total</th></tr>${fs.map(f => `<tr><td>${erpDoc('Sales Invoice', f.name)} ${pdfFactura(f)}</td><td>${esc(sinDemo(f.customer))}</td><td>${fmt(f.posting_date)}</td><td class="n">${eur(f.net_total)}</td><td class="n">${eur(f.grand_total)}</td></tr>`).join('')}
+   <tr class="tot"><td colspan="3"><b>Total</b></td><td class="n"><b>${eur(fs.reduce((t, f) => t + f.net_total, 0))}</b></td><td class="n"><b>${eur(fs.reduce((t, f) => t + f.grand_total, 0))}</b></td></tr></table>
+   <p class="aviso" style="margin:0">Al confirmarlas quedan emitidas con su número y contabilizadas (ingresos en el grupo 7, IVA repercutido y cliente; aplican los anticipos cobrados). Ya no se pueden borrar: solo anular con una factura rectificativa.</p>
+   <label class="chk"><input type="checkbox" name="ok" required> He revisado estas ${fs.length} facturas y quiero emitirlas</label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Confirmar y contabilizar ${fs.length}</button>`,
+  async () => { const mal = []; let ok = 0;
+    for (const f of fs) { try { await validar(await leer('Sales Invoice', f.name)); ok++; } catch (e) { mal.push(`${f.name}: ${e.message}`); } }
+    st.selFac = []; st.pyg = null; st.pygObra = {}; st.cuadro = null; await recargar();
+    toast(`${ok} factura(s) confirmadas y contabilizadas${mal.length ? ` · ${mal.length} con error: ${mal.join(' | ')}` : ''}`, !!mal.length); });
+}
 function filaFactura(f, conCliente) {
   return `<tr><td>${erpDoc('Sales Invoice', f.name)}${f.tv_hito ? '' : '<br><small>adicional / manual</small>'}</td>${conCliente ? `<td>${esc(sinDemo(f.customer))}</td>` : ''}<td>${fmt(f.posting_date)}</td><td class="n">${eur(f.grand_total)}</td>
-   <td>${tagDoc(estadoFactura(f), f.docstatus)}${f.docstatus === 1 && f.outstanding_amount > 0.5 ? `<br><small>pendiente ${eur(f.outstanding_amount)}</small>` : ''}</td><td class="n" style="white-space:nowrap">${pdfFactura(f)}${f.docstatus === 0 ? `<button class="pri" data-confirmarfac="${esc(f.name)}">Confirmar</button>` : ''}</td></tr>`;
+   <td>${f.docstatus === 0 && puede('finanzas') ? selEstadoFac(f) : tagDoc(estadoFactura(f), f.docstatus)}${f.docstatus === 1 && f.outstanding_amount > 0.5 ? `<br><small>pendiente ${eur(f.outstanding_amount)}</small>` : ''}</td><td class="n" style="white-space:nowrap">${pdfFactura(f)}${f.docstatus === 0 && puede('finanzas') && conCliente ? ` <label class="chk" style="display:inline-flex;margin:0" title="Seleccionar para confirmar varias"><input type="checkbox" data-selfac="${esc(f.name)}" ${(st.selFac || []).includes(f.name) ? 'checked' : ''} style="width:auto"></label>` : ''}</td></tr>`;
 }
 
 // ---------------------------------------------------------------- PANEL
@@ -1059,6 +1075,7 @@ function vFacturacion() {
   <div class="bar">${[['pendientes', 'Por cobrar'], ['validar', 'Por validar'], ['vencidos', 'Vencidos'], ['cobrados', 'Cobrados'], ['todos', 'Todos']].map(([k, t]) => `<button data-ffac="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}</div>
   ${xs.length ? `<table><tr><th>Cliente</th><th>Hito y factura</th><th>Vence</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${xs.map(p => { const v = expDe(p.so); return filaHito(p).replace('<tr>', `<tr><td>${v ? `<button class="lnk" data-exp="${esc(v.name)}">${esc(sinDemo(p.so.customer))}</button>` : esc(sinDemo(p.so.customer))}<br><small>${enlaceErp('sales-order/' + encodeURIComponent(p.so.name), p.so.name)}</small></td>`); }).join('')}</table>` : '<p class="vacio">Nada en este filtro.</p>'}
   ${(D.facturas || []).length ? `<h2>Facturas de venta</h2><div class="bar">${[['', 'Todas'], ['0', 'Borrador'], ['1', 'Confirmadas']].map(([k, t]) => `<button data-ffacv="${k}" class="${(st.ffacv || '') === k ? 'on' : ''}">${t} (${D.facturas.filter(f => k === '' || String(f.docstatus) === k).length})</button>`).join('')}<a class="btn" href="/desk/sales-invoice?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Facturas en ERPNext ↗</a></div>
+   ${borr.length && puede('finanzas') ? `<div class="bar"><button data-act="selfac-todas">Seleccionar las ${borr.length} en borrador</button><button class="pri" data-act="confirmar-sel" ${(st.selFac || []).length ? '' : 'disabled'}>Confirmar seleccionadas (${(st.selFac || []).length})</button><small style="color:var(--mut)">o cambia el estado de cada una en su fila</small></div>` : ''}
    <table><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th class="n">Total</th><th>Estado</th><th></th></tr>${D.facturas.filter(f => !st.ffacv || String(f.docstatus) === st.ffacv).slice(0, 60).map(f => filaFactura(f, true)).join('')}</table>` : ''}`;
 }
 function vCaptacion() {
@@ -1453,7 +1470,7 @@ function formConfirmarFactura(name) {
    <p class="aviso" style="margin:0">Al confirmarla queda emitida con su número y contabilizada (ingresos en el grupo 7, IVA repercutido y cliente; aplica los anticipos cobrados). Ya no se puede borrar: solo anular con una factura rectificativa. Comprueba antes con la asesoría el tipo de IVA y VeriFactu.</p>
    <label class="chk"><input type="checkbox" name="ok" required> He revisado la factura y quiero emitirla</label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Confirmar y contabilizar</button>`,
-  async () => { await validar(await leer('Sales Invoice', name)); st.pyg = null; await recargar(); toast(`Factura ${name} confirmada y contabilizada`); });
+  async () => { await validar(await leer('Sales Invoice', name)); st.pyg = null; st.pygObra = {}; st.cuadro = null; st.selFac = (st.selFac || []).filter(x => x !== name); await recargar(); toast(`Factura ${name} confirmada y contabilizada`); });
 }
 function formRecibir(poName) {
   const po = buscarPO(poName);
@@ -1965,7 +1982,7 @@ function bloquePyGObra(pr) {
   <table>${g.ingresos.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">${eur(c.total)}</td></tr>`).join('')}<tr><td><b>Ingresos</b></td><td class="n"><b>${eur(I)}</b></td></tr>
    ${g.gastos.map(c => `<tr><td>${esc(c.nombre)}</td><td class="n">−${eur(c.total)}</td></tr>`).join('')}<tr><td><b>Gastos</b></td><td class="n"><b>−${eur(G)}</b></td></tr>
    <tr><td><b>Resultado contabilizado</b></td><td class="n"><b style="color:${I - G < 0 ? 'var(--red)' : 'inherit'}">${eur(I - G)}</b></td></tr>
-   ${bv ? `<tr><td>Facturas de venta en borrador</td><td class="n">+${eur(bv)}</td></tr><tr><td><b>Resultado si se confirman</b></td><td class="n"><b>${eur(I - G + bv)}</b></td></tr>` : ''}</table>`;
+   ${bv ? `<tr><td>Facturas de venta en borrador${puede('finanzas') ? ` <button class="lnk" data-confirmarvarias="${esc(facturasDe(pr).filter(f => f.docstatus === 0).map(f => f.name).join(','))}">confirmar ahora</button>` : ''}</td><td class="n">+${eur(bv)}</td></tr><tr><td><b>Resultado si se confirman</b></td><td class="n"><b>${eur(I - G + bv)}</b></td></tr>` : ''}</table>`;
 }
 function vCaja() {
   const ps = D.proyectos.filter(p => p.sales_order).map(p => ({ p, c: cajaProyecto(p) }));
@@ -3074,7 +3091,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3113,6 +3130,9 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.confirmarfac) formConfirmarFactura(ds.confirmarfac);
+    else if (ds.confirmarvarias) formConfirmarVarias(ds.confirmarvarias.split(','));
+    else if (ds.act === 'confirmar-sel') formConfirmarVarias(st.selFac || []);
+    else if (ds.act === 'selfac-todas') { st.selFac = (D.facturas || []).filter(f => f.docstatus === 0).map(f => f.name); pintar(); }
     else if (t.hasAttribute('data-ffacv')) { st.ffacv = ds.ffacv; pintar(); }
     else if (ds.cerrarprj) accion(async () => { const [n, est] = ds.cerrarprj.split('|'); await fijar('Project', n, { status: est }); await recargar(); toast(`Proyecto ${n}: ${ESTADO_PRJ[est]}`); });
     else if (ds.entregar) accion(() => entregarEnObra(ds.entregar));
@@ -3197,6 +3217,8 @@ function eventos() {
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
     if (e.target.matches('[data-costehora]')) { const n = e.target.dataset.costehora, v = +e.target.value; accion(async () => { await fijar('Employee', n, { coste_hora: v }); const x = D.empleados.find(y => y.name === n); if (x) x.coste_hora = v; toast('Coste por hora guardado'); }); return; }
+    if (e.target.matches('[data-estfac]')) { const n = e.target.dataset.estfac; if (e.target.value === '1') { e.target.value = '0'; formConfirmarFactura(n); } return; }
+    if (e.target.matches('[data-selfac]')) { const n = e.target.dataset.selfac, a = new Set(st.selFac || []); e.target.checked ? a.add(n) : a.delete(n); st.selFac = [...a]; const b = document.querySelector('[data-act="confirmar-sel"]'); if (b) { b.disabled = !a.size; b.textContent = `Confirmar seleccionadas (${a.size})`; } return; }
     if (e.target.matches('[data-subirversion]')) { const f = e.target.files[0]; if (f) accion(async () => subirPruebas(await f.text())); return; }
     if (e.target.matches('[data-mesreparto]')) { st.mesReparto = e.target.value; pintar(); return; }
     if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
