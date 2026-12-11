@@ -20,6 +20,7 @@ const CFG = {
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
   preciosDemo: true,
+  cuentaSueldos: '5213 - Salario. - TV', costeHoraDefecto: 30,
   margenObjetivo: 25, umbralHoras: 15, umbralRetraso: 7,
   olq: { empresa: 'On Level Quality SL', tarifa: 'Tarifa On Level 2026', impuestos: 'IVA 21% repercutido - OLQ', fg: 'Finished Goods - OLQ', wip: 'Work In Progress - OLQ', src: 'Stores - OLQ', cliente: 'TECNI-VALLÈS SL' },
   compraFamilia: { 'Ascensores domésticos': 'OLQ-ASC-FAB', 'Elevadores verticales': 'OLQ-PLAT-VERT', 'Sillas salvaescaleras': 'OLQ-SILLA-REC', 'Plataformas salvaescaleras': 'OLQ-PLAT-VERT', 'Montacargas': 'OLQ-ASC-FAB' },
@@ -152,7 +153,7 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
@@ -163,11 +164,13 @@ async function cargar() {
     seguro('Purchase Order Item', ['parent', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Order'),
     seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto'], [], 'fecha desc', 2000),
     seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500),
-    seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500)]);
+    seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500),
+    seguro('Employee', ['name', 'employee_name', 'coste_hora', 'status'], [['company', '=', CFG.empresa], ['status', '=', 'Active']], 'employee_name asc', 500),
+    seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'costing_amount', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet')]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
-  D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes;
+  D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados; D.horas = horasTS;
   D.proyectos.forEach(pr => { pr.entrega = salidas.find(x => x.project === pr.name) || null; });
   D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
     po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
@@ -230,6 +233,7 @@ const VISTAS = [
   ['rentabilidad', 'Rentabilidad', ''],
   ['banco', 'Banco', ''],
   ['captacion', 'Captación y CAC', ''],
+  ['equipo', 'Equipo y coste/hora', ''],
   ['home', 'Home (compradores)', 'M3 11l9-7 9 7M5 9v11h5v-6h4v6h5V9'],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
   ['solicitudes', 'Solicitudes', 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5'],
@@ -251,12 +255,12 @@ const GRUPOS = [
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'ayuda'], capac: ['costes', 'finanzas'] },
+  administracion: { nombre: 'Administración', vistas: ['panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'ayuda'], capac: ['costes', 'finanzas'] },
   comercial: { nombre: 'Comercial', vistas: ['panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
   tecnico: { nombre: 'Técnico / obra', vistas: ['montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
 };
@@ -1533,10 +1537,16 @@ function vBanco() {
 }
 
 // ---------------------------------------------------------------- RENTABILIDAD POR OBRA Y CUENTA DE RESULTADOS
+const costeHoraMedio = () => { const xs = (D.empleados || []).map(e => e.coste_hora).filter(Boolean); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : CFG.costeHoraDefecto; };
 function rentabilidad(pr) {
   const so = D.pedidos.find(s => s.name === pr.sales_order), cs = costesProyecto(pr), v = {};
   (so?.lineas || []).forEach(l => { const pt = /^TV-SRV|^TV-OPC/.test(l.item_code) && l.item_code !== 'TV-OPC' ? partidaDe(l.item_code, l.item_name) : 'Equipo y fabricación'; v[pt] = (v[pt] || 0) + (l.rate || 0) * (l.qty || 1); });
   const extrasV = (D.facturas || []).filter(f => f.docstatus < 2 && !f.tv_hito && f.proyecto === pr.name); extrasV.forEach(f => { v['Otros'] = (v['Otros'] || 0) + (f.net_total || 0); });
+  // Mano de obra propia: previsto = horas de las fases que hace nuestro equipo × coste/hora medio; real = partes de horas confirmados × coste/hora de cada técnico.
+  const internas = pr.tareas.filter(t => !Object.values(FASE_PARTIDA).some(f => f[0].test(t.subject)));
+  const cm = costeHoraMedio(), prevMO = internas.reduce((t, x) => t + (x.expected_time || 0), 0) * cm;
+  const hs = (D.horas || []).filter(h => h.project === pr.name), realMO = hs.reduce((t, h) => t + (h.costing_amount || 0), 0);
+  if (prevMO || realMO) { const fin = internas.every(t => t.status === 'Completed'); cs['Mano de obra propia'] = { previsto: prevMO, real: realMO, cierre: fin ? realMO : Math.max(realMO, prevMO), comprometido: 0, borrador: 0, docs: [...new Set(hs.map(h => h.parent))].map(n => ['Timesheet', n]), horas: hs.reduce((t, h) => t + (h.hours || 0), 0) }; }
   const pts = PARTIDAS.filter(p => v[p] || cs[p]);
   const filas = pts.map(p => { const c = cs[p] || { previsto: 0, real: 0, cierre: 0, comprometido: 0, borrador: 0, docs: [] }, venta = v[p] || 0; return { p, venta, ...c, mPrev: venta - c.previsto, mCierre: venta - c.cierre }; });
   const T = filas.reduce((a, f) => ({ venta: a.venta + f.venta, previsto: a.previsto + f.previsto, real: a.real + f.real, cierre: a.cierre + f.cierre, comprometido: a.comprometido + (f.comprometido || 0) }), { venta: 0, previsto: 0, real: 0, cierre: 0, comprometido: 0 });
@@ -1545,7 +1555,7 @@ function rentabilidad(pr) {
 }
 const pctM = (a, b) => b ? Math.round(a / b * 1000) / 10 + ' %' : '—';
 // --- Cuadro de mando: 1) KPIs  2) puente resultado→caja y mapa margen/horas  3) obras con drill-down  4) ventas, facturación y cobros
-const TIPO_PGC = { 'Equipo y fabricación': 'Materiales y equipos (600)', 'Montaje e instalación': 'Subcontratas (607)', 'Proyecto y licencias': 'Subcontratas / servicios profesionales (607/623)', 'Albañilería': 'Subcontratas (607)', 'Pintura': 'Subcontratas (607)', 'Instalación eléctrica': 'Subcontratas (607)', 'Desmontaje': 'Subcontratas (607)', 'Otros': 'Otros gastos directos' };
+const TIPO_PGC = { 'Mano de obra propia': 'Sueldos imputados a la obra (640/642)', 'Equipo y fabricación': 'Materiales y equipos (600)', 'Montaje e instalación': 'Subcontratas (607)', 'Proyecto y licencias': 'Subcontratas / servicios profesionales (607/623)', 'Albañilería': 'Subcontratas (607)', 'Pintura': 'Subcontratas (607)', 'Instalación eléctrica': 'Subcontratas (607)', 'Desmontaje': 'Subcontratas (607)', 'Otros': 'Otros gastos directos' };
 function periodoRent() {
   const k = st.rper || 'año', a = HOY.getFullYear(), m = HOY.getMonth();
   const ini = k === 'mes' ? new Date(a, m, 1) : k === 'trimestre' ? new Date(a, Math.floor(m / 3) * 3, 1) : new Date(a, 0, 1);
@@ -1757,6 +1767,47 @@ async function cargarPyG(a, proy) {
   const agg = {}; gl.forEach(e => { const t = tipo[e.account], m = +e.posting_date.slice(5, 7) - 1, v = t === 'Income' ? e.credit - e.debit : e.debit - e.credit; const c = agg[e.account] = agg[e.account] || { nombre: e.account.replace(/ - TV$/, ''), tipo: t, m: {}, total: 0 }; c.m[m] = (c.m[m] || 0) + v; c.total += v; });
   const xs = Object.values(agg).filter(c => Math.abs(c.total) > 0.005).sort((x, y) => x.nombre.localeCompare(y.nombre));
   return { ingresos: xs.filter(c => c.tipo === 'Income'), gastos: xs.filter(c => c.tipo === 'Expense'), porProy };
+}
+
+// ---------------------------------------------------------------- MANO DE OBRA PROPIA
+function vEquipo() {
+  const mes = hoy.slice(0, 7), hsMes = (D.horas || []).filter(h => (h.from_time || '').slice(0, 7) === mes);
+  return `<h1>Equipo y coste por hora</h1><p class="lead">El coste por hora de cada técnico (salario bruto + Seguridad Social ÷ horas productivas al año) valora sus partes de horas en el coste de cada obra. Solo lo ven dirección y administración.</p>
+  <div class="bar"><button class="pri" data-act="nuevo-tecnico">+ Técnico</button><a class="btn" href="/desk/employee?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Empleados en ERPNext ↗</a><a class="btn" href="/desk/timesheet?company=${encodeURIComponent(CFG.empresa)}" target="_blank" rel="noopener">Partes de horas ↗</a></div>
+  <table><tr><th>Técnico</th><th class="n">Coste/hora €</th><th class="n">Horas este mes</th><th class="n">Coste imputado este mes</th></tr>${(D.empleados || []).map(e => { const hs = hsMes.filter(h => (D.partes || []).some(x => x.timesheet === h.parent && x.empleado === e.name));
+    return `<tr><td>${erpDoc('Employee', e.name, sinDemo(e.employee_name))}</td><td class="n"><input data-costehora="${esc(e.name)}" type="number" min="0" step="0.5" value="${e.coste_hora || 0}" style="width:90px"></td><td class="n">${hs.reduce((t, h) => t + h.hours, 0)} h</td><td class="n">${eur(hs.reduce((t, h) => t + (h.costing_amount || 0), 0))}</td></tr>`; }).join('')}</table>
+  ${bloqueReparto()}`;
+}
+function bloqueReparto() {
+  // Reparto mensual: la nómina se contabiliza en Salarios sin obra; este asiento pasa a cada obra la parte de sus horas, sin cambiar el resultado de la empresa.
+  const mes = st.mesReparto || hoy.slice(0, 7), hs = (D.horas || []).filter(h => (h.from_time || '').slice(0, 7) === mes), porP = {};
+  hs.forEach(h => { porP[h.project] = (porP[h.project] || 0) + (h.costing_amount || 0); });
+  const tot = Object.values(porP).reduce((a, b) => a + b, 0);
+  return `<h2>Imputar la mano de obra a las obras</h2><p class="lead" style="font-size:13px">Crea un asiento en borrador que pasa de «${esc(CFG.cuentaSueldos.replace(/ - TV$/, ''))}» sin obra a la misma cuenta con obra, por las horas de los partes. El resultado de la empresa no cambia: las obras llevan su mano de obra y la estructura se queda con el resto. Revísalo con la asesoría y confírmalo en ERPNext.</p>
+  <div class="bar"><label>Mes<input type="month" data-mesreparto value="${mes}"></label></div>
+  ${tot ? `<table><tr><th>Obra</th><th class="n">Horas</th><th class="n">Importe</th></tr>${Object.entries(porP).map(([p, v]) => `<tr><td>${erpDoc('Project', p, sinDemo(D.proyectos.find(x => x.name === p)?.customer || p))}</td><td class="n">${hs.filter(h => h.project === p).reduce((t, h) => t + h.hours, 0)} h</td><td class="n">${eur(v)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td></td><td class="n">${eur(tot)}</td></tr></table>
+   <button class="pri" data-reparto="${mes}">Crear asiento de reparto de ${mes}</button>` : '<p class="vacio">No hay partes de horas confirmados en ese mes.</p>'}`;
+}
+async function crearReparto(mes) {
+  const ya = await lista('Journal Entry', ['name', 'docstatus'], [['company', '=', CFG.empresa], ['user_remark', 'like', `Reparto mano de obra ${mes}%`], ['docstatus', '<', 2]], null, 5);
+  if (ya.length) throw new Error(`Ya existe el asiento ${ya[0].name} para ${mes}`);
+  const hs = (D.horas || []).filter(h => (h.from_time || '').slice(0, 7) === mes), porP = {}; hs.forEach(h => { porP[h.project] = (porP[h.project] || 0) + (h.costing_amount || 0); });
+  const tot = Math.round(Object.values(porP).reduce((a, b) => a + b, 0) * 100) / 100; if (!tot) throw new Error('Nada que imputar');
+  const cc = (await call('frappe.client.get_value', { doctype: 'Company', filters: { name: CFG.empresa }, fieldname: 'cost_center' }))?.cost_center;
+  const fin = iso(new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0));
+  const je = await crear({ doctype: 'Journal Entry', voucher_type: 'Journal Entry', company: CFG.empresa, posting_date: fin > hoy ? hoy : fin, user_remark: `Reparto mano de obra ${mes}: horas de los partes imputadas a cada obra`,
+    accounts: [...Object.entries(porP).map(([p, v]) => ({ account: CFG.cuentaSueldos, debit_in_account_currency: Math.round(v * 100) / 100, project: p, cost_center: cc })), { account: CFG.cuentaSueldos, credit_in_account_currency: tot, cost_center: cc }] });
+  await recargar(); toast(`Asiento ${je.name} creado en borrador: revísalo y confírmalo en ERPNext`);
+}
+function formTecnico() {
+  abrirCajon('Nuevo técnico', `<div class="dos"><label>Nombre<input name="nombre" required></label><label>Apellidos<input name="apellidos"></label></div>
+   <div class="dos"><label>Salario bruto anual €<input name="bruto" type="number" min="0" step="100"></label><label>Horas productivas al año<input name="horas" type="number" min="1" value="1600"></label></div>
+   <label>Coste por hora € <small>si lo dejas vacío se calcula: bruto × 1,32 (Seguridad Social) ÷ horas</small><input name="coste" type="number" min="0" step="0.5"></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear</button>`,
+  async f => { const coste = +f.coste.value || (+f.bruto.value ? Math.round(+f.bruto.value * 1.32 / (+f.horas.value || 1600) * 100) / 100 : 0);
+    const gen = (await lista('Gender', ['name'], [], null, 10)).map(g => g.name);
+    await crear({ doctype: 'Employee', first_name: f.nombre.value.trim(), last_name: f.apellidos.value.trim() || null, gender: gen[0], date_of_birth: '1990-01-01', date_of_joining: hoy, company: CFG.empresa, status: 'Active', coste_hora: coste });
+    await recargar(); toast(`Técnico creado · ${eur(coste)}/h`); });
 }
 
 // ---------------------------------------------------------------- CAJA POR OBRA Y DE LA COMPAÑÍA
@@ -2268,7 +2319,7 @@ async function crearPlan(so) {
 
 // Plan de compras desde la configuración vendida: el equipo (modelo + opciones de fábrica) a ON LEVEL y cada servicio a su subcontrata,
 // al coste de cada opción. Así el presupuesto de coste de cada partida sale de lo que se vendió.
-const PARTIDAS = ['Equipo y fabricación', 'Montaje e instalación', 'Proyecto y licencias', 'Albañilería', 'Pintura', 'Instalación eléctrica', 'Desmontaje', 'Otros'];
+const PARTIDAS = ['Mano de obra propia', 'Equipo y fabricación', 'Montaje e instalación', 'Proyecto y licencias', 'Albañilería', 'Pintura', 'Instalación eléctrica', 'Desmontaje', 'Otros'];
 function partidaDe(code, name = '') {
   // Por código de artículo (servicios TV-SRV-*, subcontratas OLQ-ALB / OLQ-MONT); el resto es equipo de fábrica.
   const c = String(code || '').toUpperCase(), n = norm(name);
@@ -2396,13 +2447,21 @@ function formParte(tid) {
   const t = D.tareas.find(x => x.name === tid), fab = !!t.orden_fabricacion || /fabricaci/i.test(t.subject);
   abrirCajon(`Parte · ${sinNum(t.subject)}`, `
    <div class="dos"><label>Fecha<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label><label>Hito<select name="hito"><option value="Avance">Avance</option><option>Inicio de producción</option><option>Fin de producción</option><option>Incidencia</option></select></label></div>
-   <div class="dos"><label>${fab ? 'Proveedor' : 'Quién'}<input name="quien" value="${fab ? esc(CFG.proveedorFabrica) : esc(t.tecnico || '')}"></label><label>Operario<input name="operario"></label></div>
+   ${fab ? `<div class="dos"><label>Proveedor<input name="quien" value="${esc(CFG.proveedorFabrica)}"></label><label>Operario<input name="operario"></label></div>`
+     : `<label>Técnico <small>su coste por hora va al coste de la obra</small><select name="empleado" required><option value="">—</option>${(D.empleados || []).map(e => `<option value="${esc(e.name)}" ${norm(e.employee_name).startsWith(norm(t.tecnico || '-')) ? 'selected' : ''}>${esc(sinDemo(e.employee_name))}${puede('costes') && e.coste_hora ? ' · ' + eur(e.coste_hora) + '/h' : ''}</option>`).join('')}</select></label>`}
    <div class="dos"><label>Horas<input name="horas" type="number" step="0.5" min="0" value="8"></label><label>Avance de la fase %<input name="avance" type="number" min="0" max="100" value="${t.progress || 0}"></label></div>
    <label>Descripción<textarea name="descripcion" rows="3" required></textarea></label>
    <label>Foto o PDF <small>opcional</small><input name="pdf" type="file" accept="application/pdf,image/*"></label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar parte</button>`,
   async f => { const d = Object.fromEntries(new FormData(f)); const prov = fab ? CFG.proveedorFabrica : null;
-    const g = await crear({ doctype: 'TV Parte', empresa: fab ? CFG.olq.empresa : CFG.empresa, proveedor: prov, orden_fabricacion: t.orden_fabricacion || null, proyecto: t.project, tarea: t.name, fecha: d.fecha, operario: d.operario || d.quien || null, horas: +d.horas || 0, avance: +d.avance || 0, hito: d.hito, descripcion: d.descripcion });
+    const emp = !fab && (D.empleados || []).find(e => e.name === d.empleado);
+    let ts = null;
+    if (emp && +d.horas > 0) {
+      const coste = emp.coste_hora || costeHoraMedio();
+      ts = await validar(await crear({ doctype: 'Timesheet', company: CFG.empresa, employee: emp.name, parent_project: t.project, note: d.descripcion,
+        time_logs: [{ activity_type: 'Trabajo en obra', from_time: d.fecha + ' 08:00:00', hours: +d.horas, to_time: d.fecha + ' ' + String(8 + Math.min(15, Math.ceil(+d.horas))).padStart(2, '0') + ':00:00', project: t.project, task: t.name, costing_rate: coste, is_billable: 0, description: d.descripcion }] })).catch(e => { toast('Parte guardado, pero no el parte de horas: ' + e.message, true); return null; });
+    }
+    const g = await crear({ doctype: 'TV Parte', empresa: fab ? CFG.olq.empresa : CFG.empresa, proveedor: prov, orden_fabricacion: t.orden_fabricacion || null, proyecto: t.project, tarea: t.name, fecha: d.fecha, operario: emp ? emp.employee_name : (d.operario || d.quien || null), empleado: emp ? emp.name : null, timesheet: ts?.name || null, horas: +d.horas || 0, avance: +d.avance || 0, hito: d.hito, descripcion: d.descripcion });
     if (f.pdf.files[0]) { const url = await subirArchivo(f.pdf.files[0], 'TV Parte', g.name, 'adjunto', true); await fijar('TV Parte', g.name, { adjunto: url }); }
     await recargar(); await sincronizarObras(); await recargar(); toast('Parte guardado: horas y avance actualizados en el Gantt'); });
 }
@@ -2866,7 +2925,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -2891,7 +2950,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-altodas],[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -2916,6 +2975,8 @@ function eventos() {
     else if (ds.act === 'nueva-visita') formVisita({});
     else if (ds.act === 'bot') { BOT.abierto = !BOT.abierto; botPintar(); }
     else if (ds.parte !== undefined && t.hasAttribute('data-parte')) formParte(ds.parte);
+    else if (ds.reparto) accion(() => crearReparto(ds.reparto));
+    else if (ds.act === 'nuevo-tecnico') formTecnico();
     else if (t.hasAttribute('data-altodas')) { st.alTodas = !st.alTodas; pintar(); }
     else if (ds.vfil) { st.vfil = ds.vfil; pintar(); }
     else if (ds.rper) { st.rper = ds.rper; pintar(); }
@@ -3007,6 +3068,8 @@ function eventos() {
     if (e.target.matches('[data-extracto]')) { const fl = e.target.files[0]; if (fl) accion(async () => { const r = await importarExtracto(fl); toast(`${r.total} movimientos leídos · ${r.nuevos} nuevos · ${r.casados} casados`); }); return; }
     if (e.target.matches('[data-casar]')) { const m = e.target.dataset.casar, pe = e.target.value; if (pe) accion(async () => { await fijar('Payment Entry', pe, { movimiento_banco: m }); const all = [...D.pedidos.flatMap(s => s.cobros), ...(D.pagos || [])].find(x => x.name === pe); if (all?.docstatus === 1) await conciliar(m, 'Payment Entry', pe, all.paid_amount).catch(() => 0); await recargar(); toast('Casado'); }); return; }
     if (e.target.matches('[data-leadst]')) { const n = e.target.dataset.leadst, v = e.target.value; accion(async () => { await fijar('Lead', n, { status: v }); await recargar(); toast(`Lead ${n}: ${ESTADO_LEAD[v]}`); }); return; }
+    if (e.target.matches('[data-costehora]')) { const n = e.target.dataset.costehora, v = +e.target.value; accion(async () => { await fijar('Employee', n, { coste_hora: v }); const x = D.empleados.find(y => y.name === n); if (x) x.coste_hora = v; toast('Coste por hora guardado'); }); return; }
+    if (e.target.matches('[data-mesreparto]')) { st.mesReparto = e.target.value; pintar(); return; }
     if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
