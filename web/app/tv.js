@@ -402,6 +402,7 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .bq-i{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer}#tv .bq-i:hover,#tv .bq-i:focus{background:var(--soft)}#tv .bq-i small{color:var(--mut);white-space:nowrap}
 #tv .fresco{margin-left:auto;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}#tv .fresco i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
 #tv .vh{position:absolute;left:-9999px}
+@media (max-width:700px){#tv .tabs{flex-wrap:nowrap!important;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}#tv .tabs button{flex:none}}
 #tv .aviso-pruebas{background:#fff3cd;border:1px solid #e0b400;color:#5c4500;border-radius:10px;padding:8px 14px;margin:0 0 12px;font-size:14px}
 #tv button.kpi{text-align:left;font:inherit;cursor:pointer;background:#fff}#tv button.kpi.sel{outline:2px solid var(--ink)}
 #tv .tabla{background:#fff;border:1px solid var(--rule);border-radius:12px;overflow-x:auto}#tv .tabla table{margin:0}#tv .tabla tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
@@ -1453,7 +1454,10 @@ async function facturarHito(so, p) {
   if (!prj) { const sod = await leer('Sales Order', so.name); prj = (await crear({ doctype: 'Project', project_name: `${(sod.items[0] || {}).item_name || 'Instalación'} · ${sod.customer_name || sod.customer} · ${sod.name}`, customer: sod.customer, company: sod.company, sales_order: sod.name, expected_start_date: hoy, project_template: CFG.plantillaProyecto })).name; }
   si.items.forEach(i => { i.project = prj; });
   Object.assign(si, { due_date: p.due_date && p.due_date > hoy ? p.due_date : hoy, project: prj, posting_date: hoy, set_posting_time: 1, tv_hito: p.name, remarks: `${nombreHito(p)} · pedido ${so.name}`, allocate_advances_automatically: 1, payment_terms_template: null, payment_schedule: [] });
-  return crear(si);
+  // Dos personas (o dos clics) a la vez: si al crear ya hay otra factura del mismo hito anterior a esta, se borra esta y se usa la primera.
+  const g = await crear(si), todas = await lista('Sales Invoice', ['name', 'creation'], [['tv_hito', '=', p.name], ['docstatus', '<', 2]], 'creation asc', 10);
+  if (todas.length > 1 && todas[0].name !== g.name) { await call('frappe.client.delete', { doctype: 'Sales Invoice', name: g.name }).catch(() => 0); return todas[0]; }
+  return g;
 }
 // Notas, incidencias y control de calidad de la obra: comentarios del proyecto en ERPNext (se ven también en el ERP).
 const TIPOS_NOTA = { nota: ['Nota', ''], incidencia: ['Incidencia', 'red'], 'calidad-ok': ['Control de calidad OK', 'ok'], 'calidad-ko': ['Control de calidad con defectos', 'red'], acuerdo: ['Acuerdo con el cliente', ''] };
@@ -4078,6 +4082,9 @@ setInterval(() => { const e = document.getElementById('tv-fresco'); if (e && D.a
 
 // ---------------------------------------------------------------- eventos
 async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || String(e), true); } }
+// Un botón de acción no admite un segundo clic mientras la primera acción sigue en marcha.
+const enCurso = new Set();
+async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurso.add(clave); if (boton) boton.disabled = true; try { await accion(fn); } finally { enCurso.delete(clave); if (boton && boton.isConnected) boton.disabled = false; } }
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
@@ -4127,10 +4134,10 @@ function eventos() {
     else if (ds.facmodo) { st.facModo = ds.facmodo; pintar(); }
     else if (ds.mvista) { st.mvista = ds.mvista; pintar(); }
     else if (ds.msem !== undefined) { st.msem = ds.msem === '0' ? 0 : (st.msem || 0) + +ds.msem; pintar(); }
-    else if (ds.mmini) accion(() => confirmarMontaje(ds.mmini, false));
+    else if (ds.mmini) unaVez('mmini|' + ds.mmini, t, () => confirmarMontaje(ds.mmini, false));
     else if (ds.mmfin) formAcabarMontaje(ds.mmfin);
     else if (ds.mmparte) formParteMontador(ds.mmparte);
-    else if (ds.reserva) { const [n, v] = ds.reserva.split('|'); accion(() => cambiarReserva(n, v === '1')); }
+    else if (ds.reserva) { const [n, v] = ds.reserva.split('|'); unaVez('reserva|' + n, t, () => cambiarReserva(n, v === '1')); }
     else if (ds.irped) { st.bqAbierto = false; ir('pedidos', { pedSel: ds.irped, pedf: '' }); }
     else if (t.hasAttribute('data-pedsel')) { st.pedSel = ds.pedsel || null; pintar(); }
     else if (t.hasAttribute('data-pedf')) { st.pedf = ds.pedf; pintar(); }
@@ -4155,15 +4162,15 @@ function eventos() {
     else if (ds.act === 'confirmar-sel') formConfirmarVarias(st.selFac || []);
     else if (ds.act === 'selfac-todas') { st.selFac = (D.facturas || []).filter(f => f.docstatus === 0).map(f => f.name); pintar(); }
     else if (t.hasAttribute('data-ffacv')) { st.ffacv = ds.ffacv; pintar(); }
-    else if (ds.cerrarprj) accion(async () => { const [n, est] = ds.cerrarprj.split('|');
+    else if (ds.cerrarprj) unaVez('prj|' + ds.cerrarprj, t, async () => { const [n, est] = ds.cerrarprj.split('|');
       if (est === 'Completed') { const pr = D.proyectos.find(p => p.name === n), sinRec = (pr?.compras || []).filter(po => (po.facturas || []).some(f => f.docstatus === 1) && !(po.recepciones || []).length), enAlm = pr && !pr.entrega && (pr.compras || []).some(po => (po.recepciones || []).length && esEquipo(po));
         if (sinRec.length || enAlm) throw new Error(`No se puede terminar ${n}: ${[sinRec.length ? `compras facturadas sin su recepción (${sinRec.map(po => po.name).join(', ')})` : '', enAlm ? 'equipo recibido y aún no entregado en obra' : ''].filter(Boolean).join(' y ')}. Regístralo primero para que el coste real de la obra sea completo.`); } await fijar('Project', n, { status: est }); await recargar(); toast(`Proyecto ${n}: ${ESTADO_PRJ[est]}`); });
-    else if (ds.entregar) accion(() => entregarEnObra(ds.entregar));
+    else if (ds.entregar) unaVez('entregar|' + ds.entregar, t, () => entregarEnObra(ds.entregar));
     else if (t.hasAttribute('data-rentp')) { st.rentP = ds.rentp || null; pintar(); }
     else if (ds.recibir) formRecibir(ds.recibir);
     else if (ds.cobro) formCobro(ds.cobro);
     else if (ds.validarcobro) formValidarCobro(ds.validarcobro);
-    else if (ds.facturar) accion(async () => { const [son, pl] = ds.facturar.split('|'), so = D.pedidos.find(x => x.name === son), p = plazosCobro(so).find(x => x.name === pl); const fa = await facturarHito(so, p); await recargar(); toast(`Factura ${fa.name} del hito en borrador`); });
+    else if (ds.facturar) unaVez('facturar|' + ds.facturar, t, async () => { const [son, pl] = ds.facturar.split('|'), so = D.pedidos.find(x => x.name === son), p = plazosCobro(so).find(x => x.name === pl); const fa = await facturarHito(so, p); await recargar(); toast(`Factura ${fa.name} del hito en borrador`); });
     else if (ds.confirmarpo) accion(async () => { await validar(await leer('Purchase Order', ds.confirmarpo)); await recargar(); toast('Pedido de compra confirmado'); });
     else if (ds.facprov) formFacturaProv(ds.facprov);
     else if (ds.validarfacprov) accion(() => validarSimple('Purchase Invoice', ds.validarfacprov, 'La factura'));
