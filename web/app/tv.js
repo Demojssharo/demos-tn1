@@ -277,6 +277,8 @@ const VISTAS = [
   ['entregas', 'Entregas', 'M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-.01M18 19a2 2 0 1 0 0-.01'],
   ['montajes', 'Tablero de montajes', ''],
   ['mismontajes', 'Mis montajes', ''],
+  ['circuito', 'Circuito (pizarra)', ''],
+  ['pruebas', 'Plan de pruebas y arranque', ''],
   ['catalogos', 'Montadores y parámetros', ''],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
   ['control', 'Previsto vs real', 'M4 19V9M10 19V5M16 19v-8M22 19H2'],
@@ -291,7 +293,7 @@ const GRUPOS = [
   ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'catalogos', 'comprobaciones', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
@@ -3275,6 +3277,17 @@ async function sincronizarAvisos(activo) {
     if (k && D.ajustes?.[k]) { const r = d.recipients.find(x => x.cc); if (r) r.cc = D.ajustes[k]; else d.recipients.push({ cc: D.ajustes[k] }); }
     await call('frappe.client.save', { doc: d }); }
 }
+// Enlaces a los artefactos de Claude del proyecto (pizarra y hoja). Son privados de quien los creó hasta que los comparte desde Claude.
+const ARTEFACTOS = { circuito: 'https://claude.ai/artifact/JRmXTzpeCCZe8YvfBvUA2t', pruebas: 'https://claude.ai/artifact/HP3DqTpTPjEhExLax4a8mz' };
+const nota_art = '<p class="lead" style="font-size:12px">Se abre en Claude, en otra pestaña. Solo lo ven las personas con las que se ha compartido desde Claude (botón Compartir).</p>';
+function vCircuito() {
+  return `<h1>Circuito (pizarra)</h1><p class="lead">Pizarra compartida con el recorrido completo, de la entrada del cliente a la obra cobrada: quién hace cada paso (comercial, administración, compras y fábrica, montaje), qué hace la app sola y las decisiones abiertas del documento de montajes, con una línea para responder cada una.</p>
+  <div class="bar"><a class="btn pri" href="${ARTEFACTOS.circuito}" target="_blank" rel="noopener">Abrir la pizarra ↗</a></div>${nota_art}`;
+}
+function vPruebas() {
+  return `<h1>Plan de pruebas y arranque</h1><p class="lead">Hoja compartida con dos pestañas: el <b>plan de pruebas</b> (los 4 ciclos y las comprobaciones, con resultado, fecha y quién) para repetirlo antes de cada versión, y los <b>datos para el arranque</b> (tarifa, montadores, festivos, IBAN…) con su estado.</p>
+  <div class="bar"><a class="btn pri" href="${ARTEFACTOS.pruebas}" target="_blank" rel="noopener">Abrir la hoja ↗</a><button data-v="comprobaciones">Ir a Comprobaciones</button><button data-v="versiones">Ir a Versiones</button></div>${nota_art}`;
+}
 function vMontajes() {
   if ((st.mvista || 'tablero') !== 'tablero') return `<h1>Montajes</h1>${pestMontajes()}${st.mvista === 'calendario' ? vCalendarioMontadores() : vIndicadoresMontaje()}`;
   const todos = montajesActivos(), com = st.mcom || '', xs = todos.filter(x => !com || comercialDe(x.pr) === com);
@@ -3571,7 +3584,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
