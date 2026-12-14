@@ -91,6 +91,12 @@ const crear = doc => call('frappe.client.insert', { doc });
 const validar = doc => call('frappe.client.submit', { doc });
 const fijar = (doctype, name, campos) => req(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(campos) }).then(j => j.data);
 async function subirArchivo(file, doctype, docname, fieldname, privado = false) {
+  // Solo PDF, imágenes y hojas o documentos de oficina, hasta 15 MB; el nombre se limpia para que no lleve rutas ni caracteres raros.
+  if (!file) throw new Error('Falta el archivo');
+  if (file.size > 15 * 1024 * 1024) throw new Error('El archivo pasa de 15 MB: redúcelo o haz una foto');
+  const ext = (file.name.match(/\.([a-z0-9]{1,5})$/i) || [])[1]?.toLowerCase() || '';
+  if (!/^(pdf|jpe?g|png|webp|heic|heif|gif|xlsx?|csv|docx?)$/.test(ext) || (file.type && !/^(application\/pdf|image\/|application\/vnd|text\/csv|application\/msword)/.test(file.type))) throw new Error('Solo se admiten PDF, fotos, Excel, CSV o Word');
+  file = new File([file], (file.name.replace(/\.[^.]+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'adjunto') + '.' + ext, { type: file.type });
   const fd = new FormData(); fd.append('file', file, file.name); fd.append('doctype', doctype); fd.append('docname', docname); if (fieldname) fd.append('fieldname', fieldname); fd.append('is_private', privado ? '1' : '0');
   const r = await fetch('/api/method/upload_file', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Frappe-CSRF-Token': csrf(), 'Accept': 'application/json' } });
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo subir la foto');
@@ -392,6 +398,7 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .bq-i{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer}#tv .bq-i:hover,#tv .bq-i:focus{background:var(--soft)}#tv .bq-i small{color:var(--mut);white-space:nowrap}
 #tv .fresco{margin-left:auto;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}#tv .fresco i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
 #tv .vh{position:absolute;left:-9999px}
+#tv .aviso-pruebas{background:#fff3cd;border:1px solid #e0b400;color:#5c4500;border-radius:10px;padding:8px 14px;margin:0 0 12px;font-size:14px}
 #tv button.kpi{text-align:left;font:inherit;cursor:pointer;background:#fff}#tv button.kpi.sel{outline:2px solid var(--ink)}
 #tv .tabla{background:#fff;border:1px solid var(--rule);border-radius:12px;overflow-x:auto}#tv .tabla table{margin:0}#tv .tabla tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 #tv .chip{border:1px solid var(--rule);background:#fff;border-radius:16px;padding:6px 12px;font:inherit;font-size:13px}#tv .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -2060,6 +2067,12 @@ async function comprobar() {
     u.searchParams.forEach((v, k) => { try { f[k] = /^\[/.test(v) ? JSON.parse(v) : v; } catch { f[k] = v; } }); if (f.period_start_date) { f.from_fiscal_year = f.period_start_date.slice(0, 4); f.to_fiscal_year = (f.period_end_date || f.period_start_date).slice(0, 4); }
     await call('frappe.desk.query_report.run', { report_name: rep, filters: f }).catch(e => fallos.push(`${rep}: ${e.message}`)); }));
   r.push({ id: 'enlaces', titulo: 'Los enlaces a informes de ERPNext abren sin error', ok: !fallos.length, nivel: 'error', detalle: fallos.length ? fallos.join(' | ') : `${enl.length} informes probados (PyG por obra y de compañía, mayor de bancos y de obras, antigüedad de clientes y proveedores)` });
+  // 15 · periodos cerrados: nada se ha contabilizado con fecha de un periodo ya cerrado después de cerrarlo
+  const [ajc, pcvs] = await Promise.all([leer('Accounts Settings', 'Accounts Settings').catch(() => ({})), lista('Period Closing Voucher', ['name', 'period_end_date', 'creation'], [['company', '=', E], ['docstatus', '=', 1]], 'period_end_date desc', 1).catch(() => [])]);
+  const congelado = f10(ajc.acc_frozen_upto), pcv = pcvs[0], cierre = [congelado, f10(pcv?.period_end_date)].filter(Boolean).sort().pop();
+  if (!cierre) r.push({ id: 'cierre', titulo: 'Los periodos revisados están cerrados en ERPNext', ok: false, nivel: 'aviso', detalle: 'No hay ningún cierre ni fecha de «Cuentas congeladas hasta» en ERPNext: una factura, un cobro o una fecha de un mes ya revisado se pueden cambiar sin que nada lo impida. Al cerrar cada mes, fija esa fecha en Configuración de contabilidad (lo hace dirección).' });
+  else { const desde = pcv?.creation || ajc.modified || '2000-01-01', tarde = await lista('GL Entry', ['voucher_type', 'voucher_no', 'posting_date', 'creation', 'owner'], [['company', '=', E], ['is_cancelled', '=', 0], ['posting_date', '<=', cierre], ['creation', '>', desde]], 'creation desc', 50).catch(() => []);
+    r.push({ id: 'cierre', titulo: `Nada contabilizado en periodos cerrados (hasta ${fmt(cierre)}) después de cerrarlos`, ok: !tarde.length, nivel: 'error', detalle: tarde.length ? [...new Set(tarde.map(e => `${e.voucher_no} (${fmt(e.posting_date)}, ${(e.owner || '').split('@')[0]})`))].slice(0, 6).join(' | ') : 'Correcto' }); }
   return { r, hora: new Date() };
 }
 function vComprobaciones() {
@@ -3473,6 +3486,8 @@ function formEnlaceParte(nombre) {
     async () => { try { await navigator.clipboard.writeText(enlace); toast('Enlace copiado'); } catch { toast('Copia el enlace del recuadro', true); } },
     cajon => cajon.querySelector('[data-enlacenuevo]').addEventListener('click', () => accion(async () => { await publicarEnlaceParte(nombre, true); cerrarCajon(); await recargar(); formEnlaceParte(nombre); toast('Enlace nuevo: el anterior ya no funciona'); }))); });
 }
+// La foto que llega sin usuario se vuelve a dibujar como JPEG nuevo: solo pasan píxeles, nunca el archivo original.
+function recodificarFoto(u) { return new Promise((ok, ko) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.8)); }; img.onerror = () => ko(new Error('foto no válida')); img.src = u; }); }
 const dataURLaArchivo = (u, nombre) => { const [cab, b64] = u.split(','), tipo = (cab.match(/data:([^;]+)/) || [])[1] || 'image/jpeg', bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new File([a], nombre, { type: tipo }); };
 // Lo enviado desde los enlaces entra como TV Parte Web; al abrir la app, gestión lo convierte en parte si la clave es la del montador (si no, lo rechaza).
 async function procesarPartesWeb() {
@@ -3483,7 +3498,8 @@ async function procesarPartesWeb() {
     if (vistos.has(x.name)) continue; vistos.add(x.name);
     const mon = (D.montadores || []).find(a => a.token && a.token === x.token), t = mon && D.proyectos.flatMap(p => p.tareas).find(tt => tt.name === x.tarea);
     if (!mon || !t || t.tecnico !== mon.nombre || !x.fecha || x.fecha > hoy || !(x.horas >= 0 && x.horas <= 16)) { await fijar('TV Parte Web', x.name, { estado: 'Rechazado', foto: null }); continue; }
-    const g = await crearParte({ t, mon, fecha: x.fecha, horas: x.horas, actividad: x.actividad, causa: (x.causa || '').slice(0, 140), nota: (x.nota || '').slice(0, 1000), archivo: /^data:image\//.test(x.foto || '') ? dataURLaArchivo(x.foto, `parte-${x.fecha}.jpg`) : null, origen: 'Enlace del montador' });
+    const foto = /^data:image\/(jpeg|png|webp);base64,/.test(x.foto || '') && x.foto.length < 6e6 ? await recodificarFoto(x.foto).catch(() => null) : null;
+    const g = await crearParte({ t, mon, fecha: x.fecha, horas: x.horas, actividad: (x.actividad || '').slice(0, 40), causa: (x.causa || '').slice(0, 140), nota: (x.nota || '').slice(0, 1000), archivo: foto ? dataURLaArchivo(foto, `parte-${x.fecha}.jpg`) : null, origen: 'Enlace del montador' });
     await fijar('TV Parte Web', x.name, { estado: 'Procesado', parte: g.name, foto: null }); n++;
   }
   return n;
@@ -3557,7 +3573,7 @@ function resultadosBusqueda(q) {
   return G.length ? G.join('') : `<div class="bq-g">Sin resultados para «${esc(q)}»</div>`;
 }
 const haceTxt = d => { if (!d) return ''; const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000)); return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); };
-const barraSuperior = () => `<div class="topb"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button>
+const barraSuperior = () => (CANAL === 'pruebas' ? `<div class="aviso-pruebas">Estás en la <b>versión de pruebas</b> de la app: lo que hagas se guarda en los datos reales de ERPNext. <a href="?canal=produccion">Volver a la versión normal</a></div>` : '') + `<div class="topb"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button>
   <div class="bq"><label for="tv-bq" class="vh">Buscar</label><input id="tv-bq" data-busca autocomplete="off" placeholder="Buscar cliente, pedido, factura u obra" value="${esc(st.bq || '')}"><span class="kbd">⌘K</span><div class="bq-res" ${st.bq && st.bqAbierto ? '' : 'hidden'}>${st.bqAbierto ? resultadosBusqueda(st.bq) : ''}</div></div>
   <span class="fresco"><i></i><span id="tv-fresco">Actualizado ${haceTxt(D.actualizado)}</span></span></div>`;
 // Detección de cambios: cada minuto mira la última modificación de los documentos clave; si algo cambió en ERPNext, recarga sin perder la vista.
@@ -3583,12 +3599,15 @@ function bandejaHoy() {
     D.pedidos.flatMap(so => plazosCobro(so)).filter(p => p.estado === 'Vencido' && p.factura?.docstatus === 1).forEach(p => add('Cobro vencido', 'red', `<b>${esc(nomP(p.so))}</b> — ${esc(nombreHito(p))}: ${eur(p.payment_amount)}`, fmt(p.due_date), `<button data-cobro="${esc(p.so.name + '|' + p.name)}">Registrar cobro</button>`, 0));
   }
   const vistos = new Set();
+  if (fin && st.comprob?.r) st.comprob.r.filter(c => !c.ok && c.nivel === 'error').forEach(c => add('Descuadre', 'red', `<b>${esc(c.titulo)}</b>${c.detalle ? ' — ' + esc(String(c.detalle).slice(0, 160)) : ''}`, st.comprob.hora ? st.comprob.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '', `<button data-v="comprobaciones">Ver</button>`, 0));
   if (mont) avisosMontaje(montajesActivos()).filter(a => !/^Facturar|Cobro vencido/.test(a.tipo) && !(a.tipo === 'Montador ocupado' && !['programar', 'programado', 'montando'].includes(estadoMontaje(a.pr).col)) && !vistos.has(a.txt) && vistos.add(a.txt)).forEach(a => add(a.tipo, a.nivel === 3 ? 'red' : '', esc(a.txt), '', a.tipo === 'Parte sin hacer' ? `<button data-v="catalogos">Enlaces de partes</button>` : `<button data-programar="${esc(a.pr.name)}">${a.tipo === 'Programar el montaje' ? 'Programar' : 'Abrir'}</button>`, a.nivel === 3 ? 1 : 2));
   if (com) expedientes().filter(e => e.alerta && !['Obra y cobros', 'Cerrado', 'Perdido'].includes(e.etapa)).forEach(e => add(e.etapa, '', `<b>${esc(e.nombre)}</b> — ${esc(e.alerta)}`, e.dias ? `${e.dias} d` : '', e.sig ? botonSig(e, '') : `<button data-exp="${esc(e.v.name)}">Abrir</button>`, 2));
   return out.sort((a, b) => a.orden - b.orden);
 }
 function vHoy() {
-  const xs = bandejaHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F), d = new Date();
+  if (puede('finanzas') && !st.comprob) { st.comprob = { cargando: true }; comprobar().then(x => { st.comprob = x; if (st.vista === 'hoy') pintar(); }).catch(e => { st.comprob = { error: e.message }; }); }
+  const xs = bandejaHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F), d = new Date(), C = st.comprob;
+  const estC = !puede('finanzas') ? '' : C?.cargando ? 'Comprobando la contabilidad…' : C?.error ? 'No se pudieron pasar las comprobaciones' : C?.r ? (C.r.some(c => !c.ok && c.nivel === 'error') ? `<span style="color:var(--red)">${C.r.filter(c => !c.ok && c.nivel === 'error').length} descuadre(s) con el libro mayor</span>` : '✓ La app cuadra con el libro mayor') + ` · ${C.r.length} comprobaciones a las ${C.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}` : '';
   const borr = (D.facturas || []).filter(f => f.docstatus === 0), mon = montajesActivos();
   const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-hoyf="${esc(f)}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
   return `<h1>Hoy, ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><p class="lead">Lo que te toca hacer, por urgencia. Cada acción se hace desde aquí.</p>
@@ -3596,6 +3615,15 @@ function vHoy() {
    ${K('', 'Montajes en curso', mon.filter(x => x.col === 'montando').length, 'según las fechas')}${K('Programar el montaje', 'Por programar', mon.filter(x => x.col === 'programar').length, 'equipo disponible o a punto')}</div>
   ${F ? `<p style="margin:0"><button class="lnk" data-hoyf="">Quitar el filtro «${esc(F)}»</button></p>` : ''}
   ${ver.length ? `<div class="tabla"><table><thead><tr><th style="width:16%">Tipo</th><th>Qué pasa</th><th style="width:12%">Desde</th><th style="width:20%" class="n">Acción</th></tr></thead><tbody>${ver.map(x => `<tr><td><span class="tag ${x.cls}">${esc(x.tipo)}</span></td><td>${x.txt}</td><td><small>${esc(x.desde || '')}</small></td><td class="n" style="white-space:nowrap">${x.boton}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Nada pendiente. 👍</p>'}
+  ${estC ? `<p class="lead" style="font-size:13px;margin:10px 0 0">${estC} · <button class="lnk" data-v="comprobaciones">Comprobaciones</button></p>` : ''}
+  <details style="margin-top:14px;font-size:14px"><summary style="cursor:pointer;font-weight:600">Cómo se decide qué sale aquí</summary><ul style="margin:8px 0 0;line-height:1.6">
+   <li><b>Confirmar</b>: toda factura de venta en borrador, venza cuando venza (en borrador no cuenta en ingresos ni en el IVA).</li>
+   <li><b>Facturar</b>: un hito con su fecha cumplida (firma, inicio y fin del montaje) sin factura; en rojo si pasan más de ${PARAM().reclamar} días.</li>
+   <li><b>Validar cobro</b>: cobros registrados con justificante y aún sin validar. <b>Cobro vencido</b>: hito facturado y vencido sin cobrar.</li>
+   <li><b>Montajes</b>: los avisos del tablero (programar, proveedor retrasado, montador ocupado, parte sin hacer, mantenedora, acabado sin cerrar).</li>
+   <li><b>Expedientes</b>: lead sin agendar, visita sin oferta, oferta sin validar o sin firmar, según los días de cada paso.</li>
+   <li><b>Descuadre</b>: Comprobaciones no crea tareas, solo compara la app con el libro mayor de ERPNext; si algo no cuadra, aparece aquí arriba en rojo hasta que se corrija.</li>
+   <li>Cada perfil ve lo suyo: administración lo de facturas y cobros, comerciales y jefes de proyecto lo de montajes y expedientes.</li></ul></details>
   <p class="lead" style="font-size:13px"><button class="lnk" data-v="panel">Ver el cuadro de mando</button></p>`;
 }
 
@@ -3734,10 +3762,18 @@ function formProgramar(nombre) {
       if (n === 'sinm') $('[data-motivo]', cajon).hidden = !f.sinm.checked;
       if (n === 'i1' && f.i1.value && !f.e1.value) f.e1.value = finLaborable(f.i1.value, (f.modo.value === 'En 2 fases' ? dl.dias_montaje_f1 : (dl.dias_montaje_f1 || 0) + (dl.dias_montaje_f2 || 0)) || 1);
       if (n === 'i2' && f.i2.value && !f.e2.value) f.e2.value = finLaborable(f.i2.value, dl.dias_montaje_f2 || 1); });
-    f.dataset.forzar = ''; });
+    f.dataset.forzar = ''; firmaDocs(refsProgramar(pr, x)).then(o => { f._firma = o; }).catch(() => 0); });
 }
+const refsProgramar = (pr, x) => [['Project', pr.name], ['Task', x.f1?.name], ['Task', x.f2?.name], ['Purchase Order', x.po?.name]].filter(r => r[1]);
+async function firmaDocs(refs) { const o = {}; for (const [dt, n] of refs) { const d = (await lista(dt, ['modified', 'modified_by'], [['name', '=', n]], null, 1))[0]; o[dt + '|' + n] = d ? d.modified + '|' + d.modified_by : ''; } return o; }
 async function guardarProgramacion(pr, x, f) {
   const P = PARAM(), dos = f.modo.value === 'En 2 fases';
+  // Si otra persona ha guardado la obra, sus fases o el pedido de compra desde que se abrió esta ventana, no se pisa sin avisar.
+  if (f._firma && f.dataset.forzarConc !== '1') { const ahora = await firmaDocs(refsProgramar(pr, x)), dif = Object.keys(ahora).filter(k => f._firma[k] !== undefined && ahora[k] !== f._firma[k]);
+    if (dif.length) { const [mod, por] = ahora[dif[0]].split('|'); f.dataset.forzarConc = '1'; throw new Error(`${(por || 'Otra persona').split('@')[0]} cambió ${dif.map(k => k.split('|')[1]).join(', ')} a las ${String(mod).slice(11, 16)} mientras tenías esto abierto. Cierra y vuelve a abrir para ver sus cambios, o pulsa «Guardar» otra vez para guardar lo tuyo encima.`); } }
+  // Fechas de montaje en el pasado: mueven los hitos del 40 % y del 10 % y disparan avisos; se confirma con un segundo «Guardar».
+  const retro = [f.i1?.value, dos && f.i2?.value].filter(Boolean).some(d => d < hoy && d !== f10(x.f1?.exp_start_date) && d !== f10(x.f2?.exp_start_date));
+  if (retro && f.dataset.forzarRetro !== '1') { f.dataset.forzarRetro = '1'; throw new Error('Pones un montaje en una fecha pasada: el hito del 40 % (y el del 10 % si acaba) pasará a tocar ya y saltarán sus avisos. Si es correcto, pulsa «Guardar» otra vez.'); }
   if (f.sinm.checked) { if (!f.motivo.value.trim()) throw new Error('Indica el motivo de «sin montaje»'); await fijar('Project', pr.name, { sin_montaje: 1, motivo_sin_montaje: f.motivo.value.trim() }); await recargar(); return toast('Marcado sin montaje'); }
   // Equipo: fecha prevista (guardando la original) y disponible
   if (x.po) { const cambios = {}; const fp = f.fp.value || null;
