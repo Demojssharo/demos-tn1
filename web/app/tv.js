@@ -124,7 +124,7 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
-  [D.montadores, D.mantenedoras, D.ajustes, D.recibos, D.plantillaPagos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000), leer('Payment Terms Template', CFG.plantillaPagos).catch(() => null)]);
+  [D.montadores, D.mantenedoras, D.ajustes, D.recibos, D.plantillaPagos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'empleado', 'proveedor'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000), leer('Payment Terms Template', CFG.plantillaPagos).catch(() => null)]);
   D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
@@ -132,7 +132,7 @@ async function cargar() {
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate', 'description'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['name', 'parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty', 'rate'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
     nombresSO.length ? seguro('Payment Schedule', ['name', 'idx', 'parent', 'payment_term', 'description', 'invoice_portion', 'payment_amount', 'due_date', 'paid_amount'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
-    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task', 'orden_fabricacion', 'act_start_date', 'act_end_date', 'aviso_email'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
+    nombresP.length ? seguro('Task', ['name', 'subject', 'project', 'exp_start_date', 'exp_end_date', 'status', 'progress', 'type', 'tecnico', 'expected_time', 'horas_reales', 'coste_previsto', 'coste_real', 'template_task', 'orden_fabricacion', 'act_start_date', 'act_end_date', 'aviso_email', 'causa_retraso', 'nota_retraso'], [['project', 'in', nombresP]], 'exp_start_date asc', 3000) : [],
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', '=', 'Sales Order']], 'modified desc', 3000, 'Payment Entry').catch(() => []),
   ]);
   const fNoCat = CFG.familiasProducto.concat(['Mantenimiento y servicios']);
@@ -179,7 +179,7 @@ async function cargar() {
     seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500),
     seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus', 'item_code', 'item_name', 'project', 'warehouse', 'qty', 'valuation_rate'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt'),
     seguro('Purchase Order Item', ['parent', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Order'),
-    seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto'], [], 'fecha desc', 2000),
+    seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto', 'montador', 'actividad', 'causa'], [], 'fecha desc', 2000),
     seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500),
     seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500),
     seguro('Employee', ['name', 'employee_name', 'coste_hora', 'status'], [['company', '=', CFG.empresa], ['status', '=', 'Active']], 'employee_name asc', 500),
@@ -278,6 +278,8 @@ const VISTAS = [
   ['montajes', 'Tablero de montajes', ''],
   ['mismontajes', 'Mis montajes', ''],
   ['circuito', 'Circuito (pizarra)', ''],
+  ['costes', 'Costes teóricos vs reales', ''],
+  ['margenes', 'Margen por producto', ''],
   ['pruebas', 'Plan de pruebas y arranque', ''],
   ['catalogos', 'Montadores y parámetros', ''],
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
@@ -290,7 +292,7 @@ const VISTAS = [
 const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
   ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
-  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad']],
+  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
   ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
   ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
@@ -298,11 +300,11 @@ const GRUPOS = [
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
+  administracion: { nombre: 'Administración', vistas: ['costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
   comercial: { nombre: 'Comercial', vistas: ['montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
   tecnico: { nombre: 'Técnico / obra', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
-  proyectos: { nombre: 'Jefe de proyectos', vistas: ['montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
-  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
+  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
 };
 function perfilesDe(roles) {
   const R = r => roles.includes(r), p = [];
@@ -3211,6 +3213,7 @@ function avisosMontaje(xs) {
     if (so && x.fin && x.fin < hoy && facturadoPct(so) < (acumHitos(so)[2] ?? 100) - P.margen) add(`Facturar el ${+(ordenPlazos(so)[2]?.invoice_portion ?? 10)} %`, 'Administración', `${n}: el montaje acabó el ${fmt(x.fin)}`, x.pr, 3);
     if (so) { const venc = (D.facturas || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5 && (f.pedido === so.name || so.plazos.some(p => p.name === f.tv_hito)) && f.due_date && f.due_date < hoy); if (venc.length) add('Cobro vencido', 'Administración', `${n}: ${eur(venc.reduce((t, f) => t + f.outstanding_amount, 0))} vencidos`, x.pr, 3); }
     if (x.ini && x.ini < hoy && !x.empezado && !x.acabadoReal && ['montando', 'acabado'].includes(x.col)) add('Montaje sin confirmar', 'Comercial', `${n}: tenía que empezar el ${fmt(x.ini)} (${x.f1.tecnico}) y el montador no lo ha confirmado en «Mis montajes»`, x.pr);
+    { const ay = (() => { let d = masDias(hoy, -1); while (!laborable(d)) d = masDias(d, -1); return d; })(); [x.f1, x.dos && x.f2].filter(t => t && t.tecnico && f10(t.exp_start_date) <= ay && (f10(t.act_end_date) || f10(t.exp_end_date)) >= ay && t.status !== 'Cancelled').forEach(t => { if (!(D.partes || []).some(p => p.tarea === t.name && f10(p.fecha) === ay)) add('Parte sin hacer', 'Comercial', `${n}: ${t.tecnico} no hizo el parte del ${fmt(ay)} en «Mis montajes»`, x.pr); }); }
     if (x.col === 'acabado') add('Acabado sin cerrar', 'Comercial', `${n}: montaje acabado el ${fmt(x.fin)}${x.tv ? ' · falta la entrega a la mantenedora' : ''}`, x.pr);
   });
   return out.sort((a, b) => b.nivel - a.nivel);
@@ -3223,7 +3226,7 @@ function tarjetaMontaje(x) {
 }
 const emailMontador = n => (D.montadores || []).find(a => a.nombre === n)?.email || null;
 const lunes = d => { const x = pd(d), w = (x.getDay() + 6) % 7; return masDias(d, -w); };
-function pestMontajes() { const V = st.mvista || 'tablero'; return `<div class="bar">${[['tablero', 'Tablero'], ['calendario', 'Calendario de montadores'], ['indicadores', 'Indicadores']].map(([k, t]) => `<button data-mvista="${k}" class="${V === k ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
+function pestMontajes() { const V = st.mvista || 'tablero'; return `<div class="bar">${[['tablero', 'Tablero'], ['calendario', 'Calendario de montadores'], ['ocupacion', 'Ocupación real'], ['estandar', 'Estándar vs real'], ['indicadores', 'Indicadores']].map(([k, t]) => `<button data-mvista="${k}" class="${V === k ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
 // Calendario: montadores en filas, 2 semanas en columnas. Gris = no laborable. Pulsa una obra para abrirla.
 function vCalendarioMontadores() {
   const ini = masDias(lunes(hoy), 7 * (st.msem || 0)), ds = Array.from({ length: 14 }, (_, k) => masDias(ini, k)), oc = ocupaciones(null);
@@ -3262,13 +3265,14 @@ function vMisMontajes() {
   <div class="mm">${ts.map(({ p, t }) => { const so = D.pedidos.find(s => s.name === p.sales_order), m = modeloDe(p), hecho = !!t.act_end_date, emp = !!t.act_start_date, hoyToca = f10(t.exp_start_date) <= hoy;
     return `<div class="mmc ${hecho ? 'ok' : emp ? 'en' : hoyToca ? 'toca' : ''}"><b>${esc(sinDemo(p.customer || p.name))}</b><small>${esc([poblacionDe(p), m?.item_code, so?.name].filter(Boolean).join(' · '))}</small>
      <span>${esc(t.subject.replace('Montaje · ', ''))}${nom ? '' : ' · ' + esc(t.tecnico)}</span><span>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</span>${p.nota_montaje ? `<em>${esc(p.nota_montaje)}</em>` : ''}
-     <div>${hecho ? `<span class="tag ok">✓ Acabado ${fmt(t.act_end_date)}</span>` : emp ? `<span class="tag">Empezado ${fmt(t.act_start_date)}</span> <button class="pri" data-mmfin="${esc(t.name)}">He acabado</button>` : `<button class="${hoyToca ? 'pri' : ''}" data-mmini="${esc(t.name)}">He empezado</button>`}</div></div>`; }).join('') || '<p class="vacio">No tienes montajes programados.</p>'}</div>`;
+     <div>${hecho ? `<span class="tag ok">✓ Acabado ${fmt(t.act_end_date)}</span>` : emp ? `<span class="tag">Empezado ${fmt(t.act_start_date)}</span> <button class="pri" data-mmfin="${esc(t.name)}">He acabado</button>` : `<button class="${hoyToca ? 'pri' : ''}" data-mmini="${esc(t.name)}">He empezado</button>`}
+     ${emp || hecho || hoyToca ? (() => { const ph = (D.partes || []).filter(x => x.tarea === t.name && f10(x.fecha) === hoy), h = ph.reduce((a, x) => a + (x.horas || 0), 0); return ph.length ? `<span class="tag ok">Parte de hoy: ${h} h${ph.some(x => x.causa) ? ' · incidencia' : ''}</span> <button class="lnk" data-mmparte="${esc(t.name)}">+ otro</button>` : `<button data-mmparte="${esc(t.name)}">Parte de hoy</button>`; })() : ''}</div></div>`; }).join('') || '<p class="vacio">No tienes montajes programados.</p>'}</div>`;
 }
-async function confirmarMontaje(nombre, fin) {
+async function confirmarMontaje(nombre, fin, extra = {}) {
   const t = D.proyectos.flatMap(p => p.tareas).find(x => x.name === nombre); if (!t) throw new Error('No encuentro el montaje');
   const c = fin ? { act_end_date: hoy, exp_end_date: hoy, status: 'Completed', progress: 100, completed_on: hoy } : { act_start_date: hoy, status: 'Working', exp_start_date: hoy, ...(f10(t.exp_end_date) < hoy ? { exp_end_date: hoy } : {}) };
   if (fin && !t.act_start_date) Object.assign(c, { act_start_date: f10(t.exp_start_date) <= hoy ? f10(t.exp_start_date) : hoy }); if (fin && f10(t.exp_start_date) > hoy) c.exp_start_date = hoy;
-  await fijar('Task', nombre, c); await tras(t.project); toast(fin ? 'Montaje acabado: administración ya puede facturar' : 'Inicio confirmado');
+  Object.assign(c, extra); await fijar('Task', nombre, c); await tras(t.project); toast(fin ? 'Montaje acabado: administración ya puede facturar' : 'Inicio confirmado');
 }
 // Avisos por email: notificaciones de ERPNext (diarias, por fecha). Se activan aquí; los destinatarios fijos salen de los parámetros.
 const NOTIF = { 'TV · Montaje mañana': null, 'TV · Montaje sin confirmar': null, 'TV · Facturar al empezar el montaje': 'email_administracion', 'TV · Facturar al acabar el montaje': 'email_administracion', 'TV · Proveedor retrasado': 'email_compras' };
@@ -3277,6 +3281,141 @@ async function sincronizarAvisos(activo) {
     if (k && D.ajustes?.[k]) { const r = d.recipients.find(x => x.cc); if (r) r.cc = D.ajustes[k]; else d.recipients.push({ cc: D.ajustes[k] }); }
     await call('frappe.client.save', { doc: d }); }
 }
+// ---------------------------------------------------------------- ETAPA 4 · parte diario del montador y pantallas de control (costes, márgenes, ocupación, estándares)
+const ACTIVIDADES = ['Mecánica', 'Puertas', 'Cabina', 'Eléctrica', 'Puesta en marcha', 'Revisión', 'Desplazamiento', 'Espera'];
+const NO_PRODUCTIVAS = ['Desplazamiento', 'Espera'];
+const causasRetraso = () => String(D.ajustes?.causas_retraso || 'Falta material o pieza\nObra no preparada (hueco u obra civil)\nCliente ausente o cambia algo\nDefecto de fábrica\nError de medida\nClimatología\nOtro montaje urgente\nOtra').split('\n').map(x => x.trim()).filter(Boolean);
+const diasLab = (a, b) => { if (!a || !b || b < a) return 0; let n = 0, d = a; while (d <= b) { if (laborable(d)) n++; d = masDias(d, 1); } return n; };
+const partesDe = (montador, a, b) => (D.partes || []).filter(x => (x.montador || x.operario) === montador && (!a || f10(x.fecha) >= a) && (!b || f10(x.fecha) <= b));
+const montadorDe = nombre => (D.montadores || []).find(a => a.nombre === nombre);
+const costeHoraMontador = m => { const e = m?.empleado && (D.empleados || []).find(x => x.name === m.empleado); return e?.coste_hora || costeHoraMedio(); };
+const mediana = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+const barra = (v, max, color = '#4a6fa5') => `<span style="display:inline-block;height:10px;width:${max ? Math.max(2, Math.round(Math.abs(v) / max * 160)) : 0}px;background:${color};border-radius:2px;vertical-align:middle"></span>`;
+
+// Montaje real frente a estándar: días laborables de cada fase (real si el montador confirmó, si no previsto) y la causa si se alargó.
+function montajeReal(pr) {
+  const { f1, f2 } = fasesDe(pr), dos = pr.fases_montaje === 'En 2 fases', m = modeloDe(pr); if (!f1 || !f1.exp_start_date) return null;
+  const fs = [f1, dos && f2].filter(t => t && t.exp_start_date), ult = fs[fs.length - 1];
+  const dur = t => diasLab(f10(t.act_start_date) || f10(t.exp_start_date), f10(t.act_end_date) || f10(t.exp_end_date) || f10(t.exp_start_date));
+  const reales = fs.map(dur), real = reales.reduce((a, b) => a + b, 0);
+  const estF = [+(m?.dias_montaje_f1 || 0), +(m?.dias_montaje_f2 || 0)], est = estF[0] + estF[1] || null;
+  const fin = f10(ult.act_end_date) || f10(ult.exp_end_date), acabado = !!ult.act_end_date || ult.status === 'Completed' || (fin && fin < hoy);
+  const causa = ult.causa_retraso || f1.causa_retraso || '', nota = ult.nota_retraso || f1.nota_retraso || '';
+  const incid = (D.partes || []).filter(x => x.proyecto === pr.name && x.causa);
+  return { pr, m, dos, f1, f2, ult, ini: f10(f1.act_start_date) || f10(f1.exp_start_date), fin, real, reales, est, estF, desv: est ? real - est : null, acabado, confirmado: !!ult.act_end_date, causa, nota, incid, montador: f1.tecnico || '' };
+}
+// Parte diario desde el móvil: horas, actividad e incidencia con su causa. Si el montador es propio y tiene empleado, sus horas van a ERPNext como parte de horas (coste de la obra).
+function formParteMontador(tid) {
+  const t = D.proyectos.flatMap(p => p.tareas).find(x => x.name === tid), pr = D.proyectos.find(p => p.name === t.project), mon = montadorDe(t.tecnico), emp = mon?.empleado && (D.empleados || []).find(e => e.name === mon.empleado);
+  const hoyYa = (D.partes || []).filter(x => x.tarea === tid && f10(x.fecha) === hoy);
+  abrirCajon(`Parte de hoy · ${sinDemo(pr.customer || pr.name)}`, `
+   <p class="lead" style="margin:0">${esc(t.tecnico || '')} · ${esc(t.subject.replace('Montaje · ', ''))}${hoyYa.length ? ` · ya hay ${hoyYa.reduce((a, x) => a + (x.horas || 0), 0)} h hoy` : ''}</p>
+   <div class="dos"><label>Fecha<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label><label>Horas<input name="horas" type="number" step="0.5" min="0" max="16" required value="8"></label></div>
+   <label>Qué has hecho<select name="actividad">${ACTIVIDADES.map(a => `<option>${a}</option>`).join('')}</select></label>
+   <label>¿Alguna incidencia?<select name="causa"><option value="">No, todo normal</option>${causasRetraso().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+   <label>Nota <small>opcional, obligatoria si hay incidencia</small><textarea name="nota" rows="2"></textarea></label>
+   <p class="lead" style="margin:0;font-size:12px">${emp ? 'Tus horas suman al coste de la obra en ERPNext.' : mon?.tipo === 'Externo' ? 'Montador externo: el coste va por su factura; el parte cuenta para la ocupación y los plazos.' : 'Este montador no está enlazado a un empleado: el parte cuenta para la ocupación, pero sus horas no suman coste en ERPNext. Enlázalo en Montadores y parámetros.'}</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar parte</button>`,
+  async f => { const d = Object.fromEntries(new FormData(f)), h = +d.horas || 0; if (d.causa && !d.nota.trim()) throw new Error('Cuenta brevemente la incidencia en la nota');
+    const desc = [d.actividad, d.causa ? 'Incidencia: ' + d.causa : '', d.nota.trim()].filter(Boolean).join(' · ');
+    let ts = null;
+    if (emp && h > 0) ts = await validar(await crear({ doctype: 'Timesheet', company: CFG.empresa, employee: emp.name, parent_project: t.project, note: desc,
+      time_logs: [{ activity_type: 'Trabajo en obra', from_time: d.fecha + ' 08:00:00', hours: h, to_time: d.fecha + ' ' + String(8 + Math.min(15, Math.ceil(h))).padStart(2, '0') + ':00:00', project: t.project, task: t.name, costing_rate: emp.coste_hora || costeHoraMedio(), is_billable: 0, description: desc }] })).catch(e => { toast('Parte guardado, pero no el parte de horas: ' + e.message, true); return null; });
+    await crear({ doctype: 'TV Parte', empresa: CFG.empresa, proyecto: t.project, tarea: t.name, fecha: d.fecha, montador: t.tecnico, operario: t.tecnico, empleado: emp ? emp.name : null, timesheet: ts?.name || null, horas: h, avance: t.progress || 0, hito: d.causa ? 'Incidencia' : 'Avance', actividad: d.actividad, causa: d.causa || null, descripcion: desc });
+    await recargar(); toast(d.causa ? 'Parte guardado con incidencia' : 'Parte guardado'); });
+}
+// Al acabar: si el montaje dura más que el estándar del modelo, se pide la causa (queda en la fase, para la pantalla de desviaciones).
+function formAcabarMontaje(tid) {
+  const t = D.proyectos.flatMap(p => p.tareas).find(x => x.name === tid), pr = D.proyectos.find(p => p.name === t.project), x = montajeReal(pr);
+  const esUltima = x && x.ult.name === tid, realHoy = x ? x.real - x.reales[x.reales.length - 1] + diasLab(f10(t.act_start_date) || f10(t.exp_start_date), hoy) : 0;
+  if (!esUltima || !x.est || realHoy <= x.est) return accion(() => confirmarMontaje(tid, true));
+  abrirCajon(`Montaje acabado · ${sinDemo(pr.customer || pr.name)}`, `
+   <p class="lead" style="margin:0">El ${esc(x.m?.item_code || 'modelo')} tiene un estándar de <b>${x.est} días</b> y este montaje ha llevado <b>${realHoy}</b> (+${realHoy - x.est}). ¿Por qué?</p>
+   <label>Causa principal<select name="causa" required><option value="">Elige…</option>${causasRetraso().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+   <label>Nota<textarea name="nota" rows="2"></textarea></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Acabado</button>`,
+  async f => confirmarMontaje(tid, true, { causa_retraso: f.causa.value, nota_retraso: f.nota.value.trim() || null }));
+}
+
+// Pantalla 4 · duraciones estándar por modelo frente a las reales, por montador, y las causas.
+function vEstandar() {
+  const xs = D.proyectos.filter(p => p.sales_order && !p.sin_montaje && p.status !== 'Cancelled').map(montajeReal).filter(Boolean), ac = xs.filter(x => x.acabado), dir = puede('ajustes');
+  const porModelo = {}; ac.forEach(x => { const k = x.m?.item_code || 'Sin modelo'; (porModelo[k] = porModelo[k] || []).push(x); });
+  const porMont = {}; ac.forEach(x => { (porMont[x.montador || '—'] = porMont[x.montador || '—'] || []).push(x); });
+  const causas = {}; ac.filter(x => x.causa).forEach(x => { causas[x.causa] = (causas[x.causa] || { n: 0, dias: 0, partes: 0 }); causas[x.causa].n++; causas[x.causa].dias += Math.max(0, x.desv || 0); });
+  (D.partes || []).filter(p => p.causa).forEach(p => { causas[p.causa] = (causas[p.causa] || { n: 0, dias: 0, partes: 0 }); causas[p.causa].partes++; });
+  const cmax = Math.max(1, ...Object.values(causas).map(c => c.n + c.partes)), med = a => a.length ? Math.round(a.reduce((s, v) => s + v, 0) / a.length * 10) / 10 : '—';
+  const enPlazo = a => { const c = a.filter(x => x.est); return c.length ? Math.round(c.filter(x => x.desv <= 0).length / c.length * 100) + ' %' : '—'; };
+  return `<p class="lead">Cada modelo tiene unos días estándar de montaje (Montadores y parámetros). Aquí se comparan con los reales, en días laborables, de los montajes acabados: los confirmados por el montador en «Mis montajes» y, si no, los programados.</p>
+  <div class="kpis"><div class="kpi"><small>Montajes acabados</small><b>${ac.length}</b><span>${ac.filter(x => x.confirmado).length} confirmados por el montador</span></div>
+   <div class="kpi"><small>En plazo</small><b>${enPlazo(ac)}</b><span>real ≤ estándar</span></div>
+   <div class="kpi"><small>Desviación media</small><b>${med(ac.filter(x => x.est).map(x => x.desv))} d</b><span>días sobre el estándar</span></div>
+   <div class="kpi"><small>Días perdidos</small><b style="color:var(--red)">${ac.reduce((t, x) => t + Math.max(0, x.desv || 0), 0)}</b><span>sobre el estándar</span></div></div>
+  <h2>Por modelo</h2><table style="font-size:13px"><tr><th>Modelo</th><th class="n">Estándar</th><th class="n">Montajes</th><th class="n">Real medio</th><th class="n">Desviación media</th><th class="n">En plazo</th><th class="n">Sugerido</th><th></th></tr>${Object.entries(porModelo).map(([k, a]) => { const e = a[0].est, f1 = mediana(a.map(x => x.reales[0])), f2 = mediana(a.filter(x => x.dos).map(x => x.reales[1] || 0)), sug = Math.round(f1 || 0) + Math.round(f2 || 0);
+    return `<tr><td>${esc(k)}${a[0].m ? `<br><small>${esc(a[0].m.item_name)}</small>` : ''}</td><td class="n">${e ? e + ' d' + (a[0].estF[1] ? ` <small>(${a[0].estF[0]} + ${a[0].estF[1]})</small>` : '') : '—'}</td><td class="n">${a.length}</td><td class="n">${med(a.map(x => x.real))} d</td><td class="n" style="${a.some(x => x.desv > 0) ? 'color:var(--red)' : ''}">${med(a.filter(x => x.est).map(x => x.desv))}</td><td class="n">${enPlazo(a)}</td>
+     <td class="n">${a.length >= 3 ? sug + ' d' : '<small>con 3 o más</small>'}</td><td>${dir && a.length >= 3 && a[0].m && sug && sug !== e ? `<button class="lnk" data-usarest="${esc(k)}|${Math.round(f1 || 0)}|${Math.round(f2 || 0)}">usar como estándar</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="vacio">Aún no hay montajes acabados.</td></tr>'}</table>
+  <h2>Por montador</h2><table style="font-size:13px"><tr><th>Montador</th><th class="n">Montajes</th><th class="n">Real medio</th><th class="n">Desviación media</th><th class="n">En plazo</th><th class="n">Incidencias en partes</th></tr>${Object.entries(porMont).map(([k, a]) => `<tr><td>${esc(k)}</td><td class="n">${a.length}</td><td class="n">${med(a.map(x => x.real))} d</td><td class="n">${med(a.filter(x => x.est).map(x => x.desv))}</td><td class="n">${enPlazo(a)}</td><td class="n">${partesDe(k).filter(p => p.causa).length}</td></tr>`).join('') || '<tr><td colspan="6" class="vacio">—</td></tr>'}</table>
+  <h2>Causas</h2><p class="lead" style="font-size:13px;margin:0">Montajes que se alargaron (causa al pulsar «He acabado») e incidencias anotadas en los partes diarios.</p>
+  <table style="font-size:13px"><tr><th>Causa</th><th class="n">Montajes retrasados</th><th class="n">Días perdidos</th><th class="n">Partes con incidencia</th><th></th></tr>${Object.entries(causas).sort((a, b) => (b[1].n + b[1].partes) - (a[1].n + a[1].partes)).map(([k, c]) => `<tr><td>${esc(k)}</td><td class="n">${c.n}</td><td class="n">${c.dias}</td><td class="n">${c.partes}</td><td>${barra(c.n + c.partes, cmax, '#c62828')}</td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin causas registradas todavía.</td></tr>'}</table>
+  <h2>Detalle</h2><table style="font-size:13px"><tr><th>Obra</th><th>Modelo</th><th>Montador</th><th>Fechas</th><th class="n">Estándar</th><th class="n">Real</th><th class="n">Desv.</th><th>Causa</th></tr>${xs.sort((a, b) => (b.fin || '').localeCompare(a.fin || '')).map(x => `<tr><td><button class="lnk" data-programar="${esc(x.pr.name)}">${esc(sinDemo(x.pr.customer || x.pr.name))}</button></td><td>${esc(x.m?.item_code || '—')}</td><td>${esc(x.montador)}</td><td><small>${fmt(x.ini)} → ${fmt(x.fin)}${x.acabado ? '' : ' · en curso'}${x.confirmado ? ' ✓' : ''}</small></td><td class="n">${x.est || '—'}</td><td class="n">${x.real}</td><td class="n" style="${x.desv > 0 ? 'color:var(--red);font-weight:600' : ''}">${x.desv == null ? '—' : (x.desv > 0 ? '+' : '') + x.desv}</td><td><small>${esc(x.causa || (x.desv > 0 && x.acabado ? 'sin causa' : ''))}${x.nota ? ' · ' + esc(x.nota) : ''}${x.incid.length ? ` · ${x.incid.length} incidencia(s) en partes` : ''}</small></td></tr>`).join('')}</table>`;
+}
+// Pantalla 3 · ocupación real de los montadores: días con parte frente a días laborables, horas productivas y coste.
+function rangoOcup() { const k = st.ocper || 'mes', d = pd(hoy), y = d.getFullYear(), mth = d.getMonth(), z = n => String(n).padStart(2, '0');
+  if (k === 'mesant') { const a = new Date(y, mth - 1, 1), b = new Date(y, mth, 0); return [iso(a), iso(b), 'Mes anterior']; }
+  if (k === '3m') return [iso(new Date(y, mth - 2, 1)), hoy, 'Últimos 3 meses']; if (k === 'ano') return [`${y}-01-01`, hoy, 'Este año'];
+  return [`${y}-${z(mth + 1)}-01`, hoy, 'Este mes']; }
+function vOcupacion() {
+  const [a, b, tit] = rangoOcup(), hasta = b > hoy ? hoy : b, labs = []; for (let d = a; d <= hasta; d = masDias(d, 1)) if (laborable(d)) labs.push(d);
+  const oc = ocupaciones(null), ms = (D.montadores || []).filter(m => m.activo);
+  const filas = ms.map(m => { const ps = partesDe(m.nombre, a, hasta), dP = new Set(ps.map(p => f10(p.fecha))), prog = labs.filter(d => oc.some(o => o.quien === m.nombre && o.ini <= d && o.fin >= d));
+    const h = ps.reduce((t, p) => t + (p.horas || 0), 0), hp = ps.filter(p => !NO_PRODUCTIVAS.includes(p.actividad)).reduce((t, p) => t + (p.horas || 0), 0), sinParte = prog.filter(d => d < hoy && !dP.has(d)).length;
+    return { m, dP: dP.size, prog: prog.length, h, hp, sinParte, inc: ps.filter(p => p.causa).length, coste: m.tipo === 'Propio' ? h * costeHoraMontador(m) : null, obras: new Set(ps.map(p => p.proyecto)).size }; });
+  const L = labs.length || 1, T = k => filas.reduce((t, f) => t + (f[k] || 0), 0), pct = (x, y) => y ? Math.round(x / y * 100) + ' %' : '—';
+  return `<p class="lead">Ocupación real a partir de los partes diarios de «Mis montajes»: días con parte frente a días laborables del periodo. «Programados» son los días que el tablero les tenía asignados.</p>
+  <div class="bar">${[['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['3m', 'Últimos 3 meses'], ['ano', 'Este año']].map(([k, t]) => `<button data-ocper="${k}" class="${(st.ocper || 'mes') === k ? 'on' : ''}">${t}</button>`).join('')}<small style="color:var(--mut);margin-left:auto">${tit}: ${fmt(a)} → ${fmt(hasta)} · ${labs.length} días laborables</small></div>
+  <div class="kpis"><div class="kpi"><small>Ocupación real</small><b>${pct(T('dP'), L * (ms.length || 1))}</b><span>días con parte / laborables</span></div>
+   <div class="kpi"><small>Programado</small><b>${pct(T('prog'), L * (ms.length || 1))}</b><span>según el tablero</span></div>
+   <div class="kpi"><small>Horas productivas</small><b>${pct(T('hp'), T('h'))}</b><span>${T('h')} h registradas · sin desplazamiento ni espera</span></div>
+   <div class="kpi"><small>Días programados sin parte</small><b style="${T('sinParte') ? 'color:var(--red)' : ''}">${T('sinParte')}</b><span>el montador no ha hecho el parte</span></div></div>
+  <table style="font-size:13px"><tr><th>Montador</th><th>Tipo</th><th class="n">Días con parte</th><th class="n">Ocupación</th><th class="n">Programados</th><th class="n">Sin parte</th><th class="n">Horas</th><th class="n">Productivas</th><th class="n">Incidencias</th><th class="n">Obras</th>${puede('costes') ? '<th class="n">Coste horas</th>' : ''}</tr>
+  ${filas.map(f => `<tr><td>${esc(f.m.nombre)}</td><td><small>${esc(f.m.tipo || '')}</small></td><td class="n">${f.dP} / ${labs.length}</td><td class="n">${barra(f.dP, L)} ${pct(f.dP, L)}</td><td class="n">${f.prog}</td><td class="n" style="${f.sinParte ? 'color:var(--red)' : ''}">${f.sinParte}</td><td class="n">${f.h}</td><td class="n">${pct(f.hp, f.h)}</td><td class="n">${f.inc}</td><td class="n">${f.obras}</td>${puede('costes') ? `<td class="n">${f.coste == null ? '<small>por factura</small>' : eur(f.coste)}</td>` : ''}</tr>`).join('')}</table>
+  <p class="lead" style="font-size:12px">El coste de los propios es horas × coste/hora de su empleado (o el medio si no está enlazado). El de los externos va por la factura de su pedido de montaje.</p>`;
+}
+// Pantalla 2 · margen por tipo de producto: familia, modelo o canal.
+function vMargenes() {
+  const G = st.mgr || 'familia', E = st.mest || 'todas', obras = D.proyectos.filter(p => p.sales_order && p.status !== 'Cancelled' && (E === 'todas' || (E === 'abiertas' ? p.status === 'Open' : p.status === 'Completed'))).map(p => { const r = rentabilidad(p), m = modeloDe(p), so = r.so;
+    return { p, m, venta: r.T.venta, pres: r.T.previsto, cierre: r.T.cierre, k: G === 'modelo' ? (m ? m.item_code + ' · ' + m.item_name : 'Sin modelo') : G === 'canal' ? (so ? canalDePedido(so) : '—') || 'Sin origen' : (m?.item_group || 'Sin familia') }; }).filter(o => o.venta > 0);
+  const g = {}; obras.forEach(o => (g[o.k] = g[o.k] || []).push(o));
+  const fil = Object.entries(g).map(([k, a]) => { const V = a.reduce((t, o) => t + o.venta, 0), C = a.reduce((t, o) => t + o.cierre, 0), P = a.reduce((t, o) => t + o.pres, 0), pm = o => (o.venta - o.cierre) / o.venta * 100, s = [...a].sort((x, y) => pm(y) - pm(x));
+    return { k, a, V, M: V - C, pct: V ? (V - C) / V * 100 : 0, pPres: V ? (V - P) / V * 100 : 0, desv: P - C, mejor: s[0], peor: s[s.length - 1], pm }; }).sort((x, y) => y.V - x.V);
+  const TV = fil.reduce((t, f) => t + f.V, 0), TM = fil.reduce((t, f) => t + f.M, 0), obj = CFG.margenObjetivo;
+  return `<h1>Margen por producto</h1><p class="lead">Margen al cierre (venta − coste real o previsto al cierre, sin IVA) agrupado por tipo de producto. La línea de objetivo es el ${obj} %. Pulsa una obra para ver su detalle.</p>
+  <div class="bar">${[['familia', 'Por familia'], ['modelo', 'Por modelo'], ['canal', 'Por canal']].map(([k, t]) => `<button data-mgr="${k}" class="${G === k ? 'on' : ''}">${t}</button>`).join('')}<span style="width:16px"></span>${[['todas', 'Todas'], ['abiertas', 'En curso'], ['cerradas', 'Terminadas']].map(([k, t]) => `<button data-mest="${k}" class="${E === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="kpis"><div class="kpi"><small>Venta</small><b>${eur(TV)}</b><span>${obras.length} obra(s)</span></div><div class="kpi"><small>Margen al cierre</small><b style="${TV && TM / TV * 100 < obj ? 'color:var(--red)' : ''}">${eur(TM)}</b><span>${TV ? pc(TM / TV * 100) : '—'} · objetivo ${obj} %</span></div></div>
+  <table style="font-size:13px"><tr><th>${G === 'modelo' ? 'Modelo' : G === 'canal' ? 'Canal' : 'Familia'}</th><th class="n">Obras</th><th class="n">Venta</th><th class="n">Margen</th><th>Margen % (│ objetivo)</th><th class="n">Presupuestado</th><th class="n">Desviación</th><th>Mejor · peor obra</th></tr>
+  ${fil.map(f => `<tr><td><b>${esc(f.k)}</b></td><td class="n">${f.a.length}</td><td class="n">${eur(f.V)}</td><td class="n" style="${f.M < 0 ? 'color:var(--red)' : ''}">${eur(f.M)}</td>
+   <td><span style="position:relative;display:inline-block;width:170px;height:12px;background:var(--soft);vertical-align:middle"><span style="position:absolute;left:0;top:0;bottom:0;width:${Math.max(0, Math.min(100, f.pct / 50 * 100))}%;background:${f.pct < obj ? '#c62828' : '#2e7d4f'}"></span><span style="position:absolute;left:${obj / 50 * 100}%;top:-2px;bottom:-2px;border-left:2px solid #111"></span></span> ${pc(f.pct)}</td>
+   <td class="n">${pc(f.pPres)}</td><td class="n" style="${f.desv < 0 ? 'color:var(--red)' : ''}">${eur(f.desv)}</td>
+   <td><small><button class="lnk" data-v="rentabilidad" data-rentp="${esc(f.mejor.p.name)}">${esc(sinDemo(f.mejor.p.customer || f.mejor.p.name))}</button> ${pc(f.pm(f.mejor))}${f.a.length > 1 ? ` · <button class="lnk" data-v="rentabilidad" data-rentp="${esc(f.peor.p.name)}">${esc(sinDemo(f.peor.p.customer || f.peor.p.name))}</button> ${pc(f.pm(f.peor))}` : ''}</small></td></tr>`).join('') || '<tr><td colspan="8" class="vacio">Sin obras.</td></tr>'}</table>`;
+}
+// Pantalla 1 · costes teóricos (escandallo del presupuesto por partida) frente a reales, pedido a pedido.
+function vCostes() {
+  const obras = D.proyectos.filter(p => p.sales_order && p.status !== 'Cancelled').map(p => ({ p, r: rentabilidad(p), m: modeloDe(p) })).filter(o => o.r.T.venta > 0).map(o => ({ ...o, desv: o.r.T.previsto - o.r.T.cierre })).sort((a, b) => a.desv - b.desv);
+  const T = k => obras.reduce((t, o) => t + (o.r.T[k] || 0), 0), ab = st.costesExp;
+  return `<h1>Costes teóricos vs reales</h1><p class="lead">Por pedido: el coste <b>teórico</b> es el escandallo del presupuesto (pedidos de compra del plan y horas previstas de nuestro equipo); el <b>real</b>, lo recibido, facturado y las horas de los partes; la <b>previsión al cierre</b> suma lo que falta por recibir. Primero los que más se desvían. Pulsa un pedido para ver sus partidas.</p>
+  <div class="kpis"><div class="kpi"><small>Coste teórico</small><b>${eur(T('previsto'))}</b><span>${obras.length} pedido(s)</span></div><div class="kpi"><small>Real a hoy</small><b>${eur(T('real'))}</b><span>recibido, facturado y horas</span></div>
+   <div class="kpi"><small>Previsión al cierre</small><b>${eur(T('cierre'))}</b><span>real + pendiente</span></div><div class="kpi"><small>Desviación</small><b style="${T('previsto') - T('cierre') < 0 ? 'color:var(--red)' : ''}">${eur(T('previsto') - T('cierre'))}</b><span>negativa = cuesta más de lo previsto</span></div></div>
+  <table style="font-size:13px"><tr><th>Pedido</th><th>Modelo</th><th class="n">Venta</th><th class="n">Teórico</th><th class="n">Real a hoy</th><th class="n">Al cierre</th><th class="n">Desviación</th><th class="n">%</th><th class="n">Horas prev. / reales</th></tr>
+  ${obras.map(o => { const mo = o.r.filas.find(f => f.p === 'Mano de obra propia'), hP = o.p.tareas.reduce((t, x) => t + (x.expected_time || 0), 0), hR = (D.horas || []).filter(h => h.project === o.p.name).reduce((t, h) => t + (h.hours || 0), 0) || (D.partes || []).filter(x => x.proyecto === o.p.name).reduce((t, x) => t + (x.horas || 0), 0);
+    return `<tr><td><button class="lnk" data-costesexp="${esc(o.p.name)}">${ab === o.p.name ? '▾' : '▸'} <b>${esc(sinDemo(o.p.customer || o.p.name))}</b></button><br><small>${esc(o.p.sales_order)}</small></td><td>${esc(o.m?.item_code || '—')}</td><td class="n">${eur(o.r.T.venta)}</td><td class="n">${eur(o.r.T.previsto)}</td><td class="n">${eur(o.r.T.real)}</td><td class="n">${eur(o.r.T.cierre)}</td>
+     <td class="n" style="${o.desv < -0.5 ? 'color:var(--red);font-weight:600' : ''}">${eur(o.desv)}</td><td class="n">${o.r.T.previsto ? pc(-o.desv / o.r.T.previsto * 100) : '—'}</td><td class="n">${Math.round(hP)} / ${Math.round(hR)} h</td></tr>
+    ${ab === o.p.name ? `<tr><td colspan="9" style="background:var(--soft)"><table style="font-size:12px;margin:4px 0"><tr><th>Partida</th><th class="n">Venta</th><th class="n">Teórico</th><th class="n">Comprometido</th><th class="n">Real</th><th class="n">Al cierre</th><th class="n">Desviación</th><th>Documentos</th></tr>
+      ${o.r.filas.map(f => `<tr><td>${esc(f.p)}${f.horas ? ` <small>${f.horas} h</small>` : ''}</td><td class="n">${eur(f.venta)}</td><td class="n">${eur(f.previsto)}</td><td class="n">${eur(f.comprometido || 0)}</td><td class="n">${eur(f.real)}</td><td class="n">${eur(f.cierre)}</td><td class="n" style="${f.previsto - f.cierre < -0.5 ? 'color:var(--red)' : ''}">${eur(f.previsto - f.cierre)}</td><td><small>${(f.docs || []).slice(0, 4).map(([dt, n]) => erpDoc(dt, n)).join(' ')}</small></td></tr>`).join('')}
+      ${o.r.extras.map(e => `<tr><td colspan="8"><small>Adicional de ${esc(sinDemo(e.po.supplier))}: ${esc(e.extra_concepto || '')} · ${eur(e.extra_importe)}${e.extra_repercutido ? ' · repercutido' : ' · no repercutido'}</small></td></tr>`).join('')}
+      </table><button class="lnk" data-v="rentabilidad" data-rentp="${esc(o.p.name)}">ver la obra completa en Rentabilidad</button></td></tr>` : ''}`; }).join('') || '<tr><td colspan="9" class="vacio">Sin pedidos.</td></tr>'}</table>
+  <p class="lead" style="font-size:12px">El escandallo va por partidas. Para bajar a cada componente del equipo (cabina, puertas, maniobra, horas de fábrica) hace falta que ON LEVEL cargue el coste de cada componente en sus listas de materiales.</p>`;
+}
+
 // Enlaces a los artefactos de Claude del proyecto (pizarra y hoja). Son privados de quien los creó hasta que los comparte desde Claude.
 const ARTEFACTOS = { circuito: 'https://claude.ai/artifact/JRmXTzpeCCZe8YvfBvUA2t', pruebas: 'https://claude.ai/artifact/HP3DqTpTPjEhExLax4a8mz' };
 const nota_art = '<p class="lead" style="font-size:12px">Se abre en Claude, en otra pestaña. Solo lo ven las personas con las que se ha compartido desde Claude (botón Compartir).</p>';
@@ -3289,7 +3428,7 @@ function vPruebas() {
   <div class="bar"><a class="btn pri" href="${ARTEFACTOS.pruebas}" target="_blank" rel="noopener">Abrir la hoja ↗</a><button data-v="comprobaciones">Ir a Comprobaciones</button><button data-v="versiones">Ir a Versiones</button></div>${nota_art}`;
 }
 function vMontajes() {
-  if ((st.mvista || 'tablero') !== 'tablero') return `<h1>Montajes</h1>${pestMontajes()}${st.mvista === 'calendario' ? vCalendarioMontadores() : vIndicadoresMontaje()}`;
+  if ((st.mvista || 'tablero') !== 'tablero') return `<h1>Montajes</h1>${pestMontajes()}${st.mvista === 'calendario' ? vCalendarioMontadores() : st.mvista === 'ocupacion' ? vOcupacion() : st.mvista === 'estandar' ? vEstandar() : vIndicadoresMontaje()}`;
   const todos = montajesActivos(), com = st.mcom || '', xs = todos.filter(x => !com || comercialDe(x.pr) === com);
   const coms = [...new Set(todos.map(x => comercialDe(x.pr)).filter(Boolean))];
   const prov = xs.filter(x => x.col === 'proveedor'), av = avisosMontaje(xs), mios = st.mmios ? av.filter(a => (USUARIO.perfiles.includes('comercial') && a.quien === 'Comercial') || (puede('finanzas') && ['Administración', 'Compras'].includes(a.quien))) : av;
@@ -3369,7 +3508,7 @@ function vCatalogos() {
   const num = (k, v, w = 70) => `<input type="number" data-param="${k}" value="${v}" style="width:${w}px" ${dir ? '' : 'disabled'}>`;
   return `<h1>Montadores y parámetros</h1><p class="lead">Catálogos del tablero de montajes, editables sin programador. Los cambios se guardan al salir de cada casilla y quedan en el historial de ERPNext.</p>
   <h2>Montadores <button class="lnk" data-addmontador>+ añadir</button></h2>
-  <table><tr><th>Nombre</th><th>Email (avisos)</th><th>Usuario de la app</th><th>Tipo</th><th>Activo</th><th>Montajes programados</th></tr>${(D.montadores || []).map(a => `<tr><td>${esc(a.nombre)}</td><td><input type="email" data-mont="${esc(a.name)}|email" value="${esc(a.email || '')}" style="width:190px" ${dir ? '' : 'disabled'}></td><td><input data-mont="${esc(a.name)}|usuario" value="${esc(a.usuario || '')}" placeholder="email de acceso" style="width:190px" ${dir ? '' : 'disabled'}></td><td><select data-mont="${esc(a.name)}|tipo"><option ${a.tipo === 'Propio' ? 'selected' : ''}>Propio</option><option ${a.tipo === 'Externo' ? 'selected' : ''}>Externo</option></select></td><td><input type="checkbox" data-mont="${esc(a.name)}|activo" ${a.activo ? 'checked' : ''} style="width:auto"></td><td><small>${ocupaciones(null).filter(o => o.quien === a.nombre && o.fin >= hoy).map(o => `${fmt(o.ini)}–${fmt(o.fin)} ${esc(sinDemo(o.p.customer || ''))}`).join(' · ') || '—'}</small></td></tr>`).join('')}</table>
+  <table><tr><th>Nombre</th><th>Email (avisos)</th><th>Usuario de la app</th><th>Empleado <small>(coste/hora)</small></th><th>Tipo</th><th>Activo</th><th>Montajes programados</th></tr>${(D.montadores || []).map(a => `<tr><td>${esc(a.nombre)}</td><td><input type="email" data-mont="${esc(a.name)}|email" value="${esc(a.email || '')}" style="width:190px" ${dir ? '' : 'disabled'}></td><td><input data-mont="${esc(a.name)}|usuario" value="${esc(a.usuario || '')}" placeholder="email de acceso" style="width:190px" ${dir ? '' : 'disabled'}></td><td><select data-mont="${esc(a.name)}|empleado" ${dir ? '' : 'disabled'} style="max-width:180px"><option value="">${a.tipo === 'Externo' ? '— (externo)' : '—'}</option>${(D.empleados || []).map(e => `<option value="${esc(e.name)}" ${e.name === a.empleado ? 'selected' : ''}>${esc(sinDemo(e.employee_name))}</option>`).join('')}</select></td><td><select data-mont="${esc(a.name)}|tipo"><option ${a.tipo === 'Propio' ? 'selected' : ''}>Propio</option><option ${a.tipo === 'Externo' ? 'selected' : ''}>Externo</option></select></td><td><input type="checkbox" data-mont="${esc(a.name)}|activo" ${a.activo ? 'checked' : ''} style="width:auto"></td><td><small>${ocupaciones(null).filter(o => o.quien === a.nombre && o.fin >= hoy).map(o => `${fmt(o.ini)}–${fmt(o.fin)} ${esc(sinDemo(o.p.customer || ''))}`).join(' · ') || '—'}</small></td></tr>`).join('')}</table>
   <h2>Empresas mantenedoras <button class="lnk" data-addmant>+ añadir</button></h2><p>${(D.mantenedoras || []).map(m => `<span class="tag">${esc(m.name)}</span>`).join(' ') || '—'} <small style="color:var(--mut)">por defecto: ${esc(P.mantenedora)}</small></p>
   <h2>Modelos</h2><table style="font-size:13px"><tr><th>Modelo</th><th>Familia</th><th>Entrega a mantenedora</th><th class="n">Días fase 1</th><th class="n">Días fase 2</th></tr>${mods.map(p => `<tr><td>${esc(p.item_code)} · ${esc(p.item_name)}</td><td><small>${esc(p.item_group)}</small></td><td><input type="checkbox" data-modelo="${esc(p.item_code)}|requiere_mantenedora" ${p.requiere_mantenedora ? 'checked' : ''} style="width:auto" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f1" value="${p.dias_montaje_f1 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f2" value="${p.dias_montaje_f2 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td></tr>`).join('')}</table>
   <p class="lead" style="font-size:12px">Días orientativos: proponen la fecha de fin al programar. Valores iniciales provisionales: revísalos.</p>
@@ -3377,6 +3516,9 @@ function vCatalogos() {
   <table><tr><td>Pasar a «Por programar» antes de la fecha del proveedor</td><td>${num('aviso_proveedor_dias', P.aviso)} días</td></tr><tr><td>Equipo parado: disponible sin fecha de montaje</td><td>${num('parado_dias', P.parado)} días</td></tr><tr><td>Reclamar la factura del 40 % tras empezar el montaje</td><td>${num('reclamar_40_dias', P.reclamar)} días</td></tr><tr><td>Margen para dar un hito por facturado</td><td>${num('margen_puntos', P.margen)} puntos</td></tr><tr><td>Sobrecoste que hace crítica una obra aunque el margen siga por encima del objetivo (0 = no aplicar)</td><td>${num('sobrecoste_critico', P.sobrecoste, 90)} €</td></tr></table>
   <h2>Hitos de facturación por defecto ${dir ? '' : '<small style="font-weight:400">(los cambia dirección)</small>'}</h2>
   ${D.plantillaPagos ? `<p class="lead" style="font-size:13px;margin:0">Se aplican a los pedidos nuevos. Cada pedido se puede cambiar en Facturación (botón %).</p><table data-plantilla><tr><th>Hito</th><th class="n">%</th><th class="n">Acumulado</th></tr>${D.plantillaPagos.terms.map((r, k, a) => `<tr><td>${esc(r.payment_term)}</td><td class="n"><input type="number" step="0.01" min="0" max="100" data-plantpct="${k}" value="${+r.invoice_portion}" style="width:70px" ${dir ? '' : 'disabled'}></td><td class="n">${a.slice(0, k + 1).reduce((t, x) => t + +x.invoice_portion, 0)} %</td></tr>`).join('')}</table>${dir ? '<button data-act="guardar-plantilla">Guardar % por defecto</button>' : ''}` : '<p class="vacio">No encuentro la plantilla de cobros.</p>'}
+  <h2>Causas de retraso e incidencias ${dir ? '' : '<small style="font-weight:400">(las cambia dirección)</small>'}</h2>
+  <p class="lead" style="font-size:13px;margin:0">Las que elige el montador en su parte diario y al acabar un montaje que se ha alargado. Una por línea.</p>
+  <textarea data-param="causas_retraso" rows="6" style="max-width:460px" ${dir ? '' : 'disabled'}>${esc(causasRetraso().join('\n'))}</textarea>
   <h2>Avisos por email ${dir ? '' : '<small style="font-weight:400">(los cambia dirección)</small>'}</h2>
   <p class="lead" style="font-size:13px;margin:0">Cada día ERPNext revisa las fechas y envía: «Montaje mañana» al montador y a quien lo programó, «Montaje sin confirmar» si nadie pulsó «He empezado», «Toca facturar» al empezar y al acabar el montaje (a administración) y «Proveedor retrasado» (a compras).</p>
   <table><tr><td>Avisos activos</td><td><label class="chk"><input type="checkbox" data-avisos ${D.ajustes?.avisos_email ? 'checked' : ''} ${dir ? '' : 'disabled'}> ${D.ajustes?.avisos_email ? 'Sí, se envían' : 'No, desactivados'}</label></td></tr>
@@ -3584,7 +3726,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -3609,7 +3751,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3656,7 +3798,13 @@ function eventos() {
     else if (ds.mvista) { st.mvista = ds.mvista; pintar(); }
     else if (ds.msem !== undefined) { st.msem = ds.msem === '0' ? 0 : (st.msem || 0) + +ds.msem; pintar(); }
     else if (ds.mmini) accion(() => confirmarMontaje(ds.mmini, false));
-    else if (ds.mmfin) accion(() => confirmarMontaje(ds.mmfin, true));
+    else if (ds.mmfin) formAcabarMontaje(ds.mmfin);
+    else if (ds.mmparte) formParteMontador(ds.mmparte);
+    else if (ds.ocper) { st.ocper = ds.ocper; pintar(); }
+    else if (ds.mgr) { st.mgr = ds.mgr; pintar(); }
+    else if (ds.mest) { st.mest = ds.mest; pintar(); }
+    else if (ds.costesexp) { st.costesExp = st.costesExp === ds.costesexp ? null : ds.costesexp; pintar(); }
+    else if (ds.usarest) { const [it, a, b] = ds.usarest.split('|'); accion(async () => { await fijar('Item', it, { dias_montaje_f1: +a, dias_montaje_f2: +b }); await recargar(); toast(`Estándar de ${it}: ${a}${+b ? ' + ' + b : ''} días`); }); }
     else if (ds.ffped) { st.ffped = ds.ffped; pintar(); }
     else if (ds.editpct) formPctPedido(ds.editpct);
     else if (ds.act === 'guardar-plantilla') accion(async () => { const v = [...document.querySelectorAll('[data-plantpct]')].map(i => +i.value); if (Math.abs(v.reduce((a, b) => a + b, 0) - 100) > 0.001) throw new Error('Los % tienen que sumar 100');
