@@ -195,7 +195,7 @@ async function cargar() {
   D.proyectos.forEach(pr => { pr.entrega = salidas.find(x => x.project === pr.name) || null; });
   D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
     po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
-  st.pyg = null; st.pygObra = {}; st.saldos = null; st.cuadro = null;
+  st.pyg = null; st.pygObra = {}; st.saldos = null; st.cuadro = null; D.balance = null;
   D.tecnicos = [...new Set(tareas.filter(t => t.type === 'Montaje' && t.tecnico).map(t => t.tecnico))].sort();
   D.cargado = true;
 }
@@ -251,7 +251,10 @@ async function publicarHome() {
 
 // ---------------------------------------------------------------- estado y navegación
 const VISTAS = [
-  ['panel', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z'],
+  ['hoy', 'Bandeja de hoy', ''],
+  ['pedidos', 'Pedidos', ''],
+  ['balance', 'Balance', ''],
+  ['panel', 'Cuadro de mando', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z'],
   ['clientes', 'Expedientes', ''],
   ['configurador', 'Configurador', ''],
   ['opciones', 'Opciones del configurador', ''],
@@ -290,21 +293,22 @@ const VISTAS = [
 ];
 // Menú por el recorrido del cliente: cada grupo agrupa varias vistas en pestañas.
 const GRUPOS = [
-  ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['panel']],
-  ['clientes', 'Clientes', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads'], ['expediente']],
-  ['obras', 'Obras', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
-  ['facturacion', 'Facturación', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', ['facturacion', 'compras', 'banco', 'pyg', 'caja']],
-  ['catalogo', 'Catálogo', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', ['catalogo', 'home']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['captacion', 'equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['hoy', 'panel']],
+  ['clientes', 'Clientes y ventas', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'captacion', 'catalogo', 'home'], ['expediente']],
+  ['pedidos', 'Pedidos', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8', ['pedidos']],
+  ['obras', 'Obras y montajes', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
+  ['compras', 'Compras', 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01', ['compras']],
+  ['finanzas', 'Finanzas', 'M4 19V9M10 19V5M16 19v-8M22 19H2', ['facturacion', 'balance', 'pyg', 'caja', 'banco']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
-  comercial: { nombre: 'Comercial', vistas: ['montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
+  administracion: { nombre: 'Administración', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
+  comercial: { nombre: 'Comercial', vistas: ['hoy', 'pedidos', 'montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
   tecnico: { nombre: 'Técnico / obra', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
-  proyectos: { nombre: 'Jefe de proyectos', vistas: ['costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
-  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
+  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['pedidos', 'balance', 'costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
 };
 function perfilesDe(roles) {
   const R = r => roles.includes(r), p = [];
@@ -319,7 +323,7 @@ function perfilesDe(roles) {
 const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v));
 const puede = c => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].capac.includes(c));
 // Comerciales y técnicos entran al tablero de montajes; dirección y administración, al panel.
-const vistaInicial = () => ((USUARIO.perfiles || []).some(p => ['direccion', 'administracion'].includes(p)) ? ['panel'] : (USUARIO.perfiles || []).every(p => p === 'tecnico') ? ['mismontajes', 'montajes'] : ['montajes', 'panel', 'montaje', 'gantt']).find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
+const vistaInicial = () => ((USUARIO.perfiles || []).some(p => ['direccion', 'administracion'].includes(p)) ? ['hoy', 'panel'] : (USUARIO.perfiles || []).every(p => p === 'tecnico') ? ['mismontajes', 'montajes'] : ['hoy', 'montajes', 'panel', 'montaje', 'gantt']).find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
 const grupoDe = v => (GRUPOS.find(g => g[3].includes(v) || (g[4] || []).includes(v)) || GRUPOS[0]);
 const USUARIO = { id: '', nombre: '', empleado: false };
 const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
@@ -380,6 +384,22 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv td.n,#tv th.n{text-align:right;font-variant-numeric:tabular-nums}
 #tv .tag{display:inline-block;font-size:12px;border:1px solid var(--ink);border-radius:4px;padding:0 6px;white-space:nowrap}
 #tv .tag.red{border-color:var(--red);color:var(--red)} #tv .tag.ok{border-color:var(--ok);color:var(--ok)} #tv .tag.mut{border-color:var(--rule);color:var(--mut)} #tv .tag.amb{border-color:#b26a00;color:#b26a00}
+#tv .topb{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 18px}
+#tv .bq{position:relative;flex:1 1 320px;max-width:560px}#tv .bq input{width:100%;box-sizing:border-box;padding:10px 54px 10px 14px;border:1px solid var(--rule);border-radius:10px;font:inherit;background:#fff}
+#tv .bq input:focus{border-color:var(--ink);outline:none;box-shadow:0 0 0 3px rgba(0,0,0,.06)}#tv .bq .kbd{position:absolute;right:10px;top:9px;font-size:11px;color:var(--mut);border:1px solid var(--rule);border-radius:5px;padding:2px 6px;pointer-events:none}
+#tv .bq-res{position:absolute;left:0;right:0;top:46px;z-index:20;background:#fff;border:1px solid var(--rule);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.14);padding:6px;max-height:60vh;overflow:auto}
+#tv .bq-g{font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:8px 10px 4px}
+#tv .bq-i{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer}#tv .bq-i:hover,#tv .bq-i:focus{background:var(--soft)}#tv .bq-i small{color:var(--mut);white-space:nowrap}
+#tv .fresco{margin-left:auto;font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}#tv .fresco i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+#tv .vh{position:absolute;left:-9999px}
+#tv button.kpi{text-align:left;font:inherit;cursor:pointer;background:#fff}#tv button.kpi.sel{outline:2px solid var(--ink)}
+#tv .tabla{background:#fff;border:1px solid var(--rule);border-radius:12px;overflow-x:auto}#tv .tabla table{margin:0}#tv .tabla tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+#tv .chip{border:1px solid var(--rule);background:#fff;border-radius:16px;padding:6px 12px;font:inherit;font-size:13px}#tv .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#tv .ped-lay{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}#tv tr.clic{cursor:pointer}#tv tr.clic:hover td{background:#fafaf8}#tv tr.sel td{background:#fff5f6}#tv tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+#tv .pbar{height:6px;background:#eee;border-radius:3px;margin-top:4px}#tv .pbar i{display:block;height:6px;background:var(--ok);border-radius:3px}
+#tv .ped-panel{flex:1 1 360px;max-width:440px;box-sizing:border-box;background:#fff;border:1px solid var(--rule);border-radius:12px;padding:18px;display:grid;gap:12px;position:sticky;top:0}
+#tv .mini3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}#tv .mini3>div{background:var(--soft);border-radius:8px;padding:8px;display:grid}#tv .mini3 small{font-size:11px;color:var(--mut)}#tv .mini3 .mal{background:#fdecee}#tv .mini3 .mal b{color:var(--red)}
+#tv .hist-t{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.04em;text-transform:uppercase}#tv ol.hist{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--rule);display:grid;gap:8px;font-size:13px}#tv ol.hist li.rojo{color:var(--red)}
 #tv table.cal{font-size:12px} #tv table.cal th,#tv table.cal td{text-align:center;padding:3px;min-width:64px;vertical-align:top} #tv table.cal td:first-child,#tv table.cal th:first-child{text-align:left;min-width:110px}
 #tv table.cal .nolab{background:var(--soft)} #tv table.cal .hoy{box-shadow:inset 0 0 0 2px var(--ink)} #tv table.cal td.doble{background:#fde8ec}
 #tv .ocu{display:block;width:100%;margin:1px 0;padding:2px 4px;font-size:11px;border:0;border-radius:3px;background:#e8eefc;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px}
@@ -644,7 +664,7 @@ function vPanel() {
   const nombre = { dia: 'Hoy', mes: 'Este mes', ytd: 'Este año (YTD)' }[st.periodo];
   const abiertas = D.ofertas.filter(q => q.docstatus === 0 || q.status === 'Open');
   const ent = entregas().filter(e => e.fecha >= hoy && e.estado !== 'Completed').slice(0, 5);
-  return `<h1>Hoy</h1><p class="lead">Lo que toca hacer y cómo va el negocio. Datos en directo de ERPNext · ${D.actualizado.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</p>
+  return `<h1>Cuadro de mando</h1><p class="lead">Lo que toca hacer y cómo va el negocio. Datos en directo de ERPNext · ${D.actualizado.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}.</p>
   ${bloqueHoy()}
   ${puede('finanzas') ? `<h2 style="margin-top:22px">Negocio · ${nombre} frente al año anterior</h2>
   <div class="bar">${[['dia', 'Día'], ['mes', 'Mes'], ['ytd', 'YTD']].map(([k, t]) => `<button data-per="${k}" class="${st.periodo === k ? 'on' : ''}">${t}</button>`).join('')}<button data-act="recargar">↻ Actualizar</button></div>
@@ -3519,6 +3539,148 @@ function tablaPartes(a, b) {
   ${ps.length ? `<table style="font-size:13px"><tr><th>Fecha</th><th>Montador</th><th>Obra</th><th class="n">Horas</th><th>Actividad</th><th>Incidencia</th><th>Origen</th><th></th></tr>${ps.map(x => `<tr><td>${fmt(x.fecha)}</td><td>${esc(x.montador)}</td><td>${esc(nomP(x.proyecto))}</td><td class="n">${x.horas || 0}</td><td>${esc(x.actividad || '')}</td><td>${x.causa ? `<span class="tag red">${esc(x.causa)}</span>` : ''}</td><td><small>${esc(x.origen || 'App')}</small></td><td>${x.adjunto ? `<a href="${esc(x.adjunto)}" target="_blank" rel="noopener">${/\.(jpe?g|png|webp|heic|gif)$/i.test(x.adjunto) ? 'foto' : 'PDF'}</a>` : ''} ${erpDoc('TV Parte', x.name)}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin partes en este periodo.</p>'}`;
 }
 
+// ---------------------------------------------------------------- UX BASE: buscador global, bandeja de Hoy, Pedidos con panel lateral y Balance
+const nomP = so => sinDemo(so?.customer || '');
+const pedidoDeFactura = f => f.pedido || (D.pedidos.find(so => so.plazos.some(p => p.name === f.tv_hito)) || {}).name || null;
+// Buscador: clientes y expedientes, pedidos, obras, facturas, compras y leads. Máx. 12 resultados agrupados.
+function resultadosBusqueda(q) {
+  const n = norm(q || ''); if (n.length < 2) return '';
+  const hay = (...xs) => norm(xs.filter(Boolean).join(' ')).includes(n), G = [];
+  const add = (grupo, xs) => { if (xs.length) G.push(`<div class="bq-g">${grupo}</div>` + xs.slice(0, 4).join('')); };
+  const it = (data, izq, der) => `<button class="bq-i" ${data}><span>${izq}</span><small>${der || ''}</small></button>`;
+  add('Pedidos', D.pedidos.filter(so => hay(so.customer, so.name, (D.proyectos.find(p => p.sales_order === so.name) || {}).name)).map(so => it(`data-irped="${esc(so.name)}"`, `<b>${esc(nomP(so))}</b> · ${esc(so.name)}`, `${eur(so.net_total)} · ${Math.round((so.cobrado || 0) / (so.grand_total || 1) * 100)} % cobrado`)));
+  add('Clientes y expedientes', (D.visitas || []).filter(v => hay(v.nombre, v.telefono, v.email, v.poblacion, v.name)).map(v => it(`data-exp="${esc(v.name)}"`, `<b>${esc(sinDemo(v.nombre))}</b>${v.poblacion ? ' · ' + esc(v.poblacion) : ''}`, esc(v.estado || ''))));
+  add('Obras', D.proyectos.filter(p => hay(p.name, p.customer, p.project_name)).map(p => it(p.sales_order ? `data-irped="${esc(p.sales_order)}"` : `data-v="proyectos"`, `${esc(p.name)} · ${esc(sinDemo(p.customer || p.project_name))}`, p.sales_order ? esc(({ proveedor: 'Con el proveedor', programar: 'Por programar', programado: 'Programado', montando: 'Montando', acabado: 'Acabado', fuera: 'Entregado', sin: 'Sin montaje' })[estadoMontaje(p).col] || '') : '')));
+  add('Facturas', (D.facturas || []).filter(f => hay(f.name, f.customer)).map(f => { const so = pedidoDeFactura(f); return it(so ? `data-irped="${esc(so)}"` : `data-v="facturacion"`, `${esc(f.name)} · ${esc(sinDemo(f.customer))}`, `${eur(f.grand_total)} · ${f.docstatus === 0 ? 'borrador' : f.outstanding_amount > 0.5 ? 'pendiente' : 'cobrada'}`); }));
+  add('Compras', D.proyectos.flatMap(p => p.compras.map(po => ({ po, p }))).filter(({ po, p }) => hay(po.name, po.supplier, p.customer)).map(({ po, p }) => it(`data-v="compras"`, `${esc(po.name)} · ${esc(sinDemo(po.supplier))}`, `${eur(po.grand_total)} · ${esc(sinDemo(p.customer || ''))}`)));
+  add('Leads', (D.leads || []).filter(l => hay(l.lead_name, l.company_name, l.name)).map(l => it(`data-v="leads"`, `${esc(sinDemo(l.company_name || l.lead_name))}`, esc(l.name))));
+  return G.length ? G.join('') : `<div class="bq-g">Sin resultados para «${esc(q)}»</div>`;
+}
+const haceTxt = d => { if (!d) return ''; const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000)); return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }); };
+const barraSuperior = () => `<div class="topb"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button>
+  <div class="bq"><label for="tv-bq" class="vh">Buscar</label><input id="tv-bq" data-busca autocomplete="off" placeholder="Buscar cliente, pedido, factura u obra" value="${esc(st.bq || '')}"><span class="kbd">⌘K</span><div class="bq-res" ${st.bq && st.bqAbierto ? '' : 'hidden'}>${st.bqAbierto ? resultadosBusqueda(st.bq) : ''}</div></div>
+  <span class="fresco"><i></i><span id="tv-fresco">Actualizado ${haceTxt(D.actualizado)}</span></span></div>`;
+// Detección de cambios: cada minuto mira la última modificación de los documentos clave; si algo cambió en ERPNext, recarga sin perder la vista.
+const DOCS_VIGILADOS = ['Sales Order', 'Sales Invoice', 'Payment Entry', 'Purchase Order', 'Purchase Invoice', 'Purchase Receipt', 'Project', 'Task', 'TV Parte', 'TV Visita', 'Quotation', 'Lead'];
+async function marcaCambios() { const xs = await Promise.all(DOCS_VIGILADOS.map(dt => lista(dt, ['modified'], [], 'modified desc', 1).then(r => r[0]?.modified || '').catch(() => ''))); return xs.join('|'); }
+async function vigilarCambios() {
+  if (!USUARIO.empleado || !D.cargado || document.hidden) return;
+  const m = await marcaCambios().catch(() => null); if (!m) return;
+  if (!D.marca) { D.marca = m; return; }
+  if (m !== D.marca) { const enUso = document.querySelector('.cajon') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || ''); if (enUso) return; D.marca = m; await refrescar('cambio'); }
+}
+
+// Bandeja de Hoy: lo que toca hacer, con su botón. Cada perfil ve lo suyo.
+function tareasHoy() {
+  const fin = puede('finanzas'), mont = USUARIO.perfiles.some(p => ['direccion', 'comercial', 'proyectos', 'tecnico'].includes(p)), com = USUARIO.perfiles.some(p => ['direccion', 'comercial'].includes(p)), out = [];
+  const add = (tipo, cls, txt, desde, boton, orden) => out.push({ tipo, cls, txt, desde, boton, orden });
+  if (fin) {
+    const borr = (D.facturas || []).filter(f => f.docstatus === 0), porPed = {};
+    borr.forEach(f => { const k = pedidoDeFactura(f) || f.customer; (porPed[k] = porPed[k] || []).push(f); });
+    Object.entries(porPed).forEach(([k, fs]) => { const so = D.pedidos.find(s => s.name === k); add('Confirmar', 'amb', `<b>${esc(so ? nomP(so) : sinDemo(fs[0].customer))}</b> — ${fs.length} factura(s) en borrador · ${eur(fs.reduce((t, f) => t + (f.net_total || 0), 0))} sin IVA`, fmt(fs.map(f => f.posting_date).sort()[0]), fs.length > 1 ? `<button class="pri" data-confirmarvarias="${esc(fs.map(f => f.name).join(','))}">Confirmar las ${fs.length}</button>` : `<button class="pri" data-confirmarfac="${esc(fs[0].name)}">Confirmar</button>`, 1); });
+    D.pedidos.filter(so => so.docstatus === 1 && so.plazos.length).map(facturacionPedido).filter(r => ['VENCIDO', 'FALTA'].includes(r.estado) && r.sig && !r.sig.borrador && r.sig.toca).forEach(r => add('Facturar', 'red', `<b>${esc(nomP(r.so))}</b> — toca el ${r.sig.pct} % (${['firma', 'inicio del montaje', 'fin del montaje'][r.sig.k] || 'hito'}) · ${eur(r.debe)}`, r.sig.dias ? `hace ${r.sig.dias} d` : 'hoy', `<button class="pri" data-facturar="${esc(r.so.name + '|' + r.sig.p.name)}">Facturar ${r.sig.pct} %</button>`, r.estado === 'VENCIDO' ? 0 : 1));
+    D.pedidos.forEach(so => (so.cobros || []).filter(c => c.docstatus === 0).forEach(c => add('Validar cobro', 'amb', `<b>${esc(nomP(so))}</b> — cobro de ${eur(c.paid_amount)} registrado`, fmt(c.posting_date), `<button class="pri" data-validarcobro="${esc(c.name)}">Validar</button>`, 1)));
+    D.pedidos.flatMap(so => plazosCobro(so)).filter(p => p.estado === 'Vencido' && p.factura?.docstatus === 1).forEach(p => add('Cobro vencido', 'red', `<b>${esc(nomP(p.so))}</b> — ${esc(nombreHito(p))}: ${eur(p.payment_amount)}`, fmt(p.due_date), `<button data-cobro="${esc(p.so.name + '|' + p.name)}">Registrar cobro</button>`, 0));
+  }
+  if (mont) avisosMontaje(montajesActivos()).filter(a => !/^Facturar|Cobro vencido/.test(a.tipo)).forEach(a => add(a.tipo, a.nivel === 3 ? 'red' : '', esc(a.txt), '', a.tipo === 'Parte sin hacer' ? `<button data-v="catalogos">Enlaces de partes</button>` : `<button data-programar="${esc(a.pr.name)}">${a.tipo === 'Programar el montaje' ? 'Programar' : 'Abrir'}</button>`, a.nivel === 3 ? 1 : 2));
+  if (com) expedientes().filter(e => e.alerta && !['Obra y cobros', 'Cerrado', 'Perdido'].includes(e.etapa)).forEach(e => add(e.etapa, '', `<b>${esc(e.nombre)}</b> — ${esc(e.alerta)}`, e.dias ? `${e.dias} d` : '', e.sig ? botonSig(e, '') : `<button data-exp="${esc(e.v.name)}">Abrir</button>`, 2));
+  return out.sort((a, b) => a.orden - b.orden);
+}
+function vHoy() {
+  const xs = tareasHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F), d = new Date();
+  const borr = (D.facturas || []).filter(f => f.docstatus === 0), mon = montajesActivos();
+  const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-hoyf="${esc(f)}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
+  return `<h1>Hoy, ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><p class="lead">Lo que te toca hacer, por urgencia. Cada acción se hace desde aquí.</p>
+  <div class="kpis">${puede('finanzas') ? K('Confirmar', 'Facturas por confirmar', borr.length, eur(borr.reduce((t, f) => t + (f.net_total || 0), 0)) + ' sin IVA', borr.length) + K('Facturar', 'Toca facturar', xs.filter(x => x.tipo === 'Facturar').length, 'hitos con su fecha cumplida') : ''}
+   ${K('', 'Montajes en curso', mon.filter(x => x.col === 'montando').length, 'según las fechas')}${K('Programar el montaje', 'Por programar', mon.filter(x => x.col === 'programar').length, 'equipo disponible o a punto')}</div>
+  ${F ? `<p style="margin:0"><button class="lnk" data-hoyf="">Quitar el filtro «${esc(F)}»</button></p>` : ''}
+  ${ver.length ? `<div class="tabla"><table><thead><tr><th style="width:16%">Tipo</th><th>Qué pasa</th><th style="width:12%">Desde</th><th style="width:20%" class="n">Acción</th></tr></thead><tbody>${ver.map(x => `<tr><td><span class="tag ${x.cls}">${esc(x.tipo)}</span></td><td>${x.txt}</td><td><small>${esc(x.desde || '')}</small></td><td class="n" style="white-space:nowrap">${x.boton}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Nada pendiente. 👍</p>'}
+  <p class="lead" style="font-size:13px"><button class="lnk" data-v="panel">Ver el cuadro de mando</button></p>`;
+}
+
+// Pedidos: una fila por pedido con su estado y el siguiente paso; al pulsar, panel lateral con el historial completo.
+const COL_TXT = { proveedor: 'Con el proveedor', programar: 'Por programar', programado: 'Programado', montando: 'Montando', acabado: 'Acabado', fuera: 'Entregado', sin: 'Sin montaje' };
+function filaPedido(so) {
+  const pr = D.proyectos.find(p => p.sales_order === so.name), x = pr ? estadoMontaje(pr) : null, fp = so.plazos.length ? facturacionPedido(so) : null, cob = so.grand_total ? (so.cobrado || 0) / so.grand_total * 100 : 0;
+  const r = pr && puede('costes') ? rentabilidad(pr) : null, margen = r && r.T.venta ? (r.T.venta - r.T.cierre) / r.T.venta * 100 : null;
+  const borr = (D.facturas || []).filter(f => f.docstatus === 0 && pedidoDeFactura(f) === so.name), porVal = (so.cobros || []).find(c => c.docstatus === 0), venc = plazosCobro(so).find(p => p.estado === 'Vencido');
+  const estado = !pr ? 'Pendiente del anticipo' : COL_TXT[x.col] || '—';
+  let paso = '', pasoTxt = '';
+  if (puede('finanzas') && borr.length) paso = borr.length > 1 ? `<button class="pri" data-confirmarvarias="${esc(borr.map(f => f.name).join(','))}">Confirmar ${borr.length}</button>` : `<button class="pri" data-confirmarfac="${esc(borr[0].name)}">Confirmar ${Math.round((borr[0].net_total || 0) / (so.net_total || 1) * 100)} %</button>`;
+  else if (puede('finanzas') && porVal) paso = `<button class="pri" data-validarcobro="${esc(porVal.name)}">Validar cobro</button>`;
+  else if (puede('finanzas') && fp?.sig?.toca && ['VENCIDO', 'FALTA'].includes(fp.estado)) paso = `<button class="pri" data-facturar="${esc(so.name + '|' + fp.sig.p.name)}">Facturar ${fp.sig.pct} %</button>`;
+  else if (pr && x.col === 'programar') paso = `<button data-programar="${esc(pr.name)}">Programar</button>`;
+  else if (puede('finanzas') && venc) paso = `<button data-cobro="${esc(so.name + '|' + venc.name)}">Registrar cobro</button>`;
+  else pasoTxt = !pr ? 'Esperando el cobro del 50 %' : x.col === 'proveedor' ? (x.fp ? `Llega el ${fmt(x.fp)}` : 'Sin fecha del proveedor') : x.col === 'programado' ? `Montaje el ${fmt(x.ini)}` : cob >= 99.5 ? 'Cobrado' : '';
+  return { so, pr, x, fp, cob, fac: fp ? fp.fac : 0, margen, estado, paso, pasoTxt, borr, r, riesgo: margen != null && margen < CFG.margenObjetivo };
+}
+function vPedidos() {
+  const todos = D.pedidos.filter(so => so.docstatus === 1).map(filaPedido), F = st.pedf || '', Q = norm(st.pedq || '');
+  const filtros = { '': () => true, facturar: r => r.paso && /data-(facturar|confirmar)/.test(r.paso), cobro: r => r.fp && r.cob < 99.5 && r.fp.hs.some(h => h.toca), riesgo: r => r.riesgo, proveedor: r => r.x?.col === 'proveedor' || !r.pr, montaje: r => ['programar', 'programado', 'montando'].includes(r.x?.col), acabados: r => ['acabado', 'fuera'].includes(r.x?.col) && r.cob < 99.5 };
+  const xs = todos.filter(filtros[F] || filtros['']).filter(r => !Q || norm([r.so.customer, r.so.name, r.pr?.name, poblacionDe(r.pr || {})].join(' ')).includes(Q));
+  const pend = todos.reduce((t, r) => t + Math.max(0, r.so.grand_total - (r.so.cobrado || 0)), 0), sel = st.pedSel && todos.find(r => r.so.name === st.pedSel);
+  const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-pedf="${f}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
+  const chip = (f, t) => `<button class="chip ${F === f ? 'on' : ''}" data-pedf="${f}">${t}</button>`;
+  return `<div class="bar" style="margin:0"><h1 style="margin:0">Pedidos</h1><input data-pedq placeholder="Filtrar cliente, pedido o población" value="${esc(st.pedq || '')}" style="max-width:280px;margin-left:auto"></div>
+  <div class="kpis">${K('', 'Pedidos', todos.length, eur(todos.reduce((t, r) => t + (r.so.net_total || 0), 0)) + ' sin IVA')}${K('facturar', 'Por facturar o confirmar', todos.filter(filtros.facturar).length, 'con el botón listo', todos.some(filtros.facturar))}${K('cobro', 'Pendiente de cobro', eur(pend), 'con IVA')}${puede('costes') ? K('riesgo', 'Margen en riesgo', todos.filter(filtros.riesgo).length, `bajo el ${CFG.margenObjetivo} %`, todos.some(filtros.riesgo)) : ''}</div>
+  <div class="bar" style="margin:0">${chip('', 'Todos')}${chip('proveedor', 'Con el proveedor')}${chip('montaje', 'En montaje')}${chip('acabados', 'Acabados sin cobrar')}</div>
+  <div class="ped-lay"><div class="tabla" style="flex:999 1 520px;min-width:0"><table><thead><tr><th style="width:30%">Cliente y pedido</th><th>Estado</th><th class="n">Base</th><th style="width:16%">Facturado · cobrado</th>${puede('costes') ? '<th class="n">Margen</th>' : ''}<th class="n">Siguiente paso</th></tr></thead><tbody>
+  ${xs.map(r => `<tr class="clic ${sel && sel.so.name === r.so.name ? 'sel' : ''}" data-pedsel="${esc(r.so.name)}"><td><b>${esc(nomP(r.so))}</b><br><small>${esc(r.so.name)}${r.pr ? ' · ' + esc(poblacionDe(r.pr) || '') : ''}${r.pr && modeloDe(r.pr) ? ' · ' + esc(modeloDe(r.pr).item_code) : ''}</small></td><td>${esc(r.estado)}</td><td class="n">${eur(r.so.net_total)}</td>
+   <td><small>${Math.round(r.fac)} % · ${Math.round(r.cob)} %</small><div class="pbar"><i style="width:${Math.min(100, r.cob)}%"></i></div></td>${puede('costes') ? `<td class="n" style="${r.riesgo ? 'color:var(--red);font-weight:700' : ''}">${r.margen == null ? '—' : pc(r.margen)}</td>` : ''}<td class="n" style="white-space:nowrap">${r.paso || `<small>${esc(r.pasoTxt)}</small>`}</td></tr>`).join('') || `<tr><td colspan="6" class="vacio">Ningún pedido en este filtro.</td></tr>`}</tbody></table></div>
+  ${sel ? panelPedido(sel) : ''}</div>`;
+}
+function panelPedido(r) {
+  const { so, pr, x } = r, q = D.ofertas.find(o => o.pedido === so.name), v = q && (D.visitas || []).find(y => y.oferta === q.name), ev = [];
+  const e = (f, txt, rojo) => { if (f) ev.push({ f: f10(f), txt, rojo }); };
+  if (v) e(v.creation || v.fecha, `Lead y visita${v.tecnico ? ' · ' + esc(v.tecnico) : ''}`);
+  if (q) e(q.transaction_date, `Oferta ${esc(q.name)} · ${eur(q.grand_total)}${q.estado_firma === 'Firmada' ? ' · firmada' : ''}`);
+  e(so.transaction_date, `Pedido ${esc(so.name)} · ${eur(so.grand_total)} con IVA · plan ${ordenPlazos(so).map(p => +p.invoice_portion).join(' / ')}`);
+  (so.cobros || []).forEach(c => e(c.posting_date, `Cobro ${eur(c.paid_amount)} · ${c.docstatus === 1 ? 'validado' : 'por validar'}`, c.docstatus === 0));
+  (D.facturas || []).filter(f => pedidoDeFactura(f) === so.name).forEach(f => e(f.posting_date, `Factura ${esc(f.name)} · ${eur(f.grand_total)} · ${f.docstatus === 0 ? 'en borrador' : f.outstanding_amount > 0.5 ? 'pendiente de cobro' : 'cobrada'}`, f.docstatus === 0));
+  (pr?.compras || []).forEach(po => { e(po.transaction_date, `Compra ${esc(sinDemo(po.supplier))} · ${eur(po.grand_total)}${po.docstatus === 0 ? ' · borrador' : ''}`); (po.recepciones || []).forEach(n => { const rc = (D.recibos || []).find(y => y.name === n); if (rc) e(rc.posting_date, `Recibido de ${esc(sinDemo(po.supplier))}`); }); (po.facturas || []).forEach(f => e(f.posting_date, `Factura de ${esc(sinDemo(po.supplier))} · ${eur(f.grand_total)}${f.extra_importe ? ` · adicional ${eur(f.extra_importe)}` : ''}`, f.extra_importe > 0 && !f.extra_repercutido)); });
+  if (pr?.entrega) e(pr.entrega_fecha || so.transaction_date, 'Equipo entregado en obra');
+  if (x?.f1?.exp_start_date) e(x.ini, `Montaje${x.dos ? ' en 2 fases' : ''} · ${esc(x.f1.tecnico || '')}${x.empezado ? ' · confirmado' : ''}`);
+  if (x?.fin && (x.acabadoReal || x.fin < hoy)) e(x.fin, `Montaje acabado${x.ult?.causa_retraso ? ' · ' + esc(x.ult.causa_retraso) : ''}`);
+  if (pr?.entrega_mantenedora) e(pr.entrega_mantenedora, `Entrega a ${esc(pr.mantenedora || 'la mantenedora')}`);
+  const np = (D.partes || []).filter(p => p.proyecto === pr?.name); if (np.length) e(np.map(p => p.fecha).sort().pop(), `${np.length} parte(s) · ${np.reduce((t, p) => t + (p.horas || 0), 0)} h${np.some(p => p.causa) ? ' · con incidencias' : ''}`, np.some(p => p.causa));
+  ev.sort((a, b) => a.f.localeCompare(b.f));
+  const m = r.r ? r.r.T.venta - r.r.T.cierre : null;
+  return `<aside class="ped-panel" aria-label="Detalle del pedido"><div style="display:flex;gap:8px;align-items:flex-start"><div><small>${esc(so.name)}${pr ? ' · ' + esc(poblacionDe(pr) || '') : ''}</small><h2 style="margin:2px 0 0">${esc(nomP(so))}</h2><small>${esc(r.estado)}</small></div><button class="lnk" data-pedsel="" aria-label="Cerrar panel" style="margin-left:auto;font-size:20px">×</button></div>
+   ${r.r ? `<div class="mini3"><div><small>Venta</small><b>${eur(r.r.T.venta)}</b></div><div><small>Coste al cierre</small><b>${eur(r.r.T.cierre)}</b></div><div class="${m < 0 || r.riesgo ? 'mal' : ''}"><small>Margen</small><b>${eur(m)}</b><small>${pc(r.margen)}</small></div></div>` : ''}
+   <div class="mini3"><div><small>Facturado</small><b>${Math.round(r.fac)} %</b></div><div><small>Cobrado</small><b>${eur(so.cobrado || 0)}</b></div><div><small>Pendiente</small><b>${eur(Math.max(0, so.grand_total - (so.cobrado || 0)))}</b></div></div>
+   <div class="bar" style="margin:0">${r.paso || ''}${pr ? `<button data-programar="${esc(pr.name)}">Montaje</button>` : ''}${v ? `<button data-exp="${esc(v.name)}">Expediente</button>` : ''}${pr && puede('costes') ? `<button data-v="rentabilidad" data-rentp="${esc(pr.name)}">Rentabilidad</button>` : ''}${puede('finanzas') ? `<button data-editpct="${esc(so.name)}">% hitos</button>` : ''}</div>
+   <div class="hist-t">Historial</div><ol class="hist">${ev.map(y => `<li class="${y.rojo ? 'rojo' : ''}"><b>${fmt(y.f)}</b> · ${y.txt}</li>`).join('')}</ol>
+   <small>${erpDoc('Sales Order', so.name, 'Pedido en ERPNext')}${pr ? ' · ' + erpDoc('Project', pr.name, 'Obra en ERPNext') : ''}</small></aside>`;
+}
+
+// Balance de situación desde el libro mayor, comparado con el fin del mes anterior o el mismo día del año anterior.
+async function cargarBalance() {
+  const E = CFG.empresa, [cuentas, gl] = await Promise.all([lista('Account', ['name', 'root_type', 'account_type'], [['company', '=', E], ['is_group', '=', 0]], null, 3000), lista('GL Entry', ['account', 'debit', 'credit', 'posting_date'], [['company', '=', E], ['is_cancelled', '=', 0]], 'posting_date asc', 200000)]);
+  D.balance = { cuentas: Object.fromEntries(cuentas.map(c => [c.name, c])), gl };
+}
+function saldosA(fecha) { const s = {}; (D.balance?.gl || []).forEach(e => { if (f10(e.posting_date) <= fecha) s[e.account] = (s[e.account] || 0) + e.debit - e.credit; }); return s; }
+function vBalance() {
+  if (!D.balance) { cargarBalance().then(pintar).catch(e => { D.balance = { cuentas: {}, gl: [], error: e.message }; pintar(); }); return '<h1>Balance de situación</h1><p class="vacio">Leyendo el libro mayor…</p>'; }
+  const A = st.balF || hoy, d = pd(A), B = st.balC === 'ano' ? iso(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate())) : iso(new Date(d.getFullYear(), d.getMonth(), 0));
+  const sa = saldosA(A), sb = saldosA(B), C = D.balance.cuentas, rt = n => C[n]?.root_type, nombreC = n => n.replace(/ - [A-Z]+$/, '');
+  const filas = tipo => [...new Set([...Object.keys(sa), ...Object.keys(sb)])].filter(n => rt(n) === tipo).map(n => ({ n, a: (tipo === 'Asset' ? 1 : -1) * (sa[n] || 0), b: (tipo === 'Asset' ? 1 : -1) * (sb[n] || 0) })).filter(f => Math.abs(f.a) > 0.5 || Math.abs(f.b) > 0.5).sort((x, y) => x.n.localeCompare(y.n));
+  const res = s => -Object.entries(s).filter(([n]) => ['Income', 'Expense'].includes(rt(n))).reduce((t, [, v]) => t + v, 0);
+  const act = filas('Asset'), pas = [...filas('Liability'), ...filas('Equity')], rA = res(sa), rB = res(sb), sum = (xs, k) => xs.reduce((t, f) => t + f[k], 0);
+  const tA = sum(act, 'a'), tP = sum(pas, 'a'), banc = act.filter(f => ['Bank', 'Cash'].includes(C[f.n]?.account_type)).reduce((t, f) => t + f.a, 0), pasC = filas('Liability').reduce((t, f) => t + f.a, 0);
+  const lnk = n => linkRep('General Ledger', `&account=${encodeURIComponent(JSON.stringify([n]))}&from_date=2000-01-01&to_date=${A}&group_by=Group%20by%20Voucher%20(Consolidated)`, esc(nombreC(n)));
+  const tabla = (tit, xs, extra) => `<div class="tabla" style="flex:1 1 420px;min-width:0"><table><thead><tr><th>${tit}</th><th class="n">${fmt(A)}</th><th class="n">${fmt(B)}</th></tr></thead><tbody>${xs.map(f => `<tr><td>${lnk(f.n)}</td><td class="n">${eur(f.a)}</td><td class="n" style="color:var(--mut)">${eur(f.b)}</td></tr>`).join('')}${extra || ''}</tbody></table></div>`;
+  const nota = (re, txt) => { const f = [...act, ...pas].find(x => re.test(x.n)); return f && Math.abs(f.a) > 0.5 ? `<p style="margin:0"><b>${eur(f.a)}</b> ${txt}</p>` : ''; };
+  const notas = [nota(/^2210\b|recibido pero no facturado/i, 'de material recibido sin factura del proveedor: al llegar la factura pasa a Proveedores.'), nota(/^2130\b|anticipo/i, 'cobrados por adelantado sin factura confirmada: confirma las facturas en borrador.'), nota(/^VAT|IVA/i, 'de IVA a liquidar en el próximo modelo 303.'), nota(/^1310\b|deudores/i, 'pendientes de cobro de clientes.')].filter(Boolean).join('');
+  return `<div class="bar" style="margin:0;align-items:flex-end"><div><h1 style="margin:0">Balance de situación</h1><p class="lead" style="margin:4px 0 0">${esc(CFG.empresa)} · desde el libro mayor de ERPNext · pulsa una cuenta para ver sus asientos</p></div>
+   <label style="margin-left:auto">A fecha<input type="date" data-balf value="${A}"></label><label>Comparar con<select data-balc><option value="mes" ${st.balC !== 'ano' ? 'selected' : ''}>Fin del mes anterior</option><option value="ano" ${st.balC === 'ano' ? 'selected' : ''}>Mismo día del año anterior</option></select></label></div>
+  ${D.balance.error ? `<p class="vacio">No se pudo leer el libro mayor: ${esc(D.balance.error)}</p>` : ''}
+  <div class="kpis"><div class="kpi"><small>Activo</small><b>${eur(tA)}</b><span>${fmt(B)}: ${eur(sum(act, 'b'))}</span></div><div class="kpi"><small>Pasivo</small><b>${eur(pasC)}</b><span>deudas</span></div><div class="kpi"><small>Resultado del ejercicio</small><b style="color:${rA < 0 ? 'var(--red)' : 'var(--ok)'}">${eur(rA)}</b><span>${fmt(B)}: ${eur(rB)}</span></div><div class="kpi"><small>Liquidez inmediata</small><b>${pasC ? (banc / pasC).toFixed(2).replace('.', ',') : '—'}</b><span>bancos / deudas a corto</span></div></div>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">${tabla('Activo', act, `<tr class="tot"><td>Total activo</td><td class="n">${eur(tA)}</td><td class="n">${eur(sum(act, 'b'))}</td></tr>`)}
+   ${tabla('Pasivo y patrimonio', pas, `<tr><td>Resultado del ejercicio</td><td class="n">${eur(rA)}</td><td class="n" style="color:var(--mut)">${eur(rB)}</td></tr><tr class="tot"><td>Total pasivo y patrimonio</td><td class="n">${eur(tP + rA)}</td><td class="n">${eur(sum(pas, 'b') + rB)}</td></tr>`)}</div>
+  <p class="lead" style="font-size:13px">${Math.abs(tA - tP - rA) < 1 ? '✓ Cuadra: activo = pasivo + patrimonio + resultado.' : `<span style="color:var(--red)">Descuadre de ${eur(tA - tP - rA)}: revisa los asientos de apertura.</span>`} ${linkRep('Balance Sheet', `&period_start_date=${A.slice(0, 4)}-01-01&period_end_date=${A}&periodicity=Monthly&filter_based_on=Date%20Range`, 'Balance en ERPNext ↗')}</p>
+  ${notas ? `<div class="tabla" style="padding:16px 20px;display:grid;gap:8px"><b>Para tener en cuenta</b>${notas}</div>` : ''}`;
+}
+
 // Enlaces a los artefactos de Claude del proyecto (pizarra y hoja). Son privados de quien los creó hasta que los comparte desde Claude.
 const ARTEFACTOS = { circuito: 'https://claude.ai/artifact/JRmXTzpeCCZe8YvfBvUA2t', pruebas: 'https://claude.ai/artifact/HP3DqTpTPjEhExLax4a8mz' };
 const nota_art = '<p class="lead" style="font-size:12px">Se abre en Claude, en otra pestaña. Solo lo ven las personas con las que se ha compartido desde Claude (botón Compartir).</p>';
@@ -3830,11 +3992,11 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
-  m.innerHTML = `<span class="bar" style="margin:0"><button class="hamb" data-act="menu">☰ Menú</button><button class="hamb" data-act="bot">💬 Asistente</button></span>` + tabs + f();
+  m.innerHTML = barraSuperior() + tabs + f();
   const nb = $('#tv nav a[data-g=clientes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length + (D.visitas || []).filter(v => v.estado === 'Pendiente de agendar').length;
   if (nb) nb.dataset.badge = nuevas || '';
 }
@@ -3848,14 +4010,15 @@ async function refrescar(motivo) {
   try { await cargar(); pintar(); window.scrollTo(0, y); } catch (e) { console.warn('Refresco', e); } finally { refrescando = false; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refrescar('volver'); });
-setInterval(() => refrescar('reloj'), 5 * 60000);
+setInterval(() => vigilarCambios().catch(() => 0), 60000);
+setInterval(() => { const e = document.getElementById('tv-fresco'); if (e && D.actualizado) e.textContent = 'Actualizado ' + haceTxt(D.actualizado); }, 10000);
 
 // ---------------------------------------------------------------- eventos
 async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || String(e), true); } }
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-irped],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3904,6 +4067,10 @@ function eventos() {
     else if (ds.mmini) accion(() => confirmarMontaje(ds.mmini, false));
     else if (ds.mmfin) formAcabarMontaje(ds.mmfin);
     else if (ds.mmparte) formParteMontador(ds.mmparte);
+    else if (ds.irped) { st.bqAbierto = false; ir('pedidos', { pedSel: ds.irped, pedf: '' }); }
+    else if (t.hasAttribute('data-pedsel')) { st.pedSel = ds.pedsel || null; pintar(); }
+    else if (t.hasAttribute('data-pedf')) { st.pedf = ds.pedf; pintar(); }
+    else if (t.hasAttribute('data-hoyf')) { st.hoyf = ds.hoyf; pintar(); }
     else if (ds.enlaceparte) formEnlaceParte(ds.enlaceparte);
     else if (ds.enlacenuevo) accion(async () => { await publicarEnlaceParte(ds.enlacenuevo, true); cerrarCajon(); await recargar(); formEnlaceParte(ds.enlacenuevo); toast('Enlace nuevo: el anterior ya no funciona'); });
     else if (t.hasAttribute('data-parteext')) formParteExterno(ds.parteext || null);
@@ -4004,8 +4171,14 @@ function eventos() {
     else if (ds.copiar) accion(async () => { await navigator.clipboard.writeText(resumenDia()); toast('Copiado'); });
   });
   arrastreGantt(root);
-  root.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
+  document.addEventListener('mousedown', e => { if (!e.target.closest('.bq')) { const r = $('.bq-res'); if (r && !r.hidden) { r.hidden = true; st.bqAbierto = false; } } });
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K') && USUARIO.empleado) { const i = $('#tv-bq'); if (i) { e.preventDefault(); i.focus(); i.select(); } } });
+  root.addEventListener('focusin', e => { if (e.target.matches('[data-busca]') && (st.bq || '').length >= 2) { st.bqAbierto = true; const r = $('.bq-res'); if (r) { r.innerHTML = resultadosBusqueda(st.bq); r.hidden = false; } } });
+  root.addEventListener('keydown', e => { if (e.target.matches('[data-busca]')) { if (e.key === 'Escape') { const r = $('.bq-res'); if (r) r.hidden = true; e.target.blur(); return; } if (e.key === 'Enter') { e.preventDefault(); $('.bq-res .bq-i')?.click(); return; } } if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
   root.addEventListener('change', e => {
+    if (e.target.matches('[data-pedq]')) { st.pedq = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-balf]')) { st.balF = e.target.value || hoy; pintar(); return; }
+    if (e.target.matches('[data-balc]')) { st.balC = e.target.value; pintar(); return; }
     if (false) {}
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
     if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
@@ -4044,6 +4217,7 @@ function eventos() {
     accion(async () => { await fijar('Task', t.name, { [k]: v }); t[k] = v; const pr = D.proyectos.find(p => p.name === t.project)?.tareas.find(x => x.name === t.name); if (pr) pr[k] = v; pintar(); toast('Guardado en ERPNext'); });
   });
   root.addEventListener('input', e => {
+    if (e.target.matches('[data-busca]')) { st.bq = e.target.value; st.bqAbierto = true; const r = $('.bq-res'); if (r) { r.innerHTML = resultadosBusqueda(st.bq); r.hidden = !st.bq || st.bq.length < 2; } return; }
     const cfgIn = e.target.closest('[data-cfgval],[data-cfgimp],[data-cfgdto],[data-cfgcli]');
     if (cfgIn && st.cfg) { const ds = cfgIn.dataset, v = cfgIn.value;
       if (ds.cfgval) { st.cfg.val[ds.cfgval] = +v; const lb = document.querySelector(`[data-cfgvalv="${CSS.escape(ds.cfgval)}"]`); if (lb) lb.textContent = fmtN(+v) + ' ' + (UNIDAD_PARAM[ds.cfgval] || ''); }
