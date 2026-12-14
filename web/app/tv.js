@@ -4432,6 +4432,7 @@ async function iniciar() {
   document.querySelector('[data-vercomo]')?.addEventListener('change', e => { try { sessionStorage.setItem('tv-vercomo', e.target.value); } catch {} location.hash = ''; location.reload(); });
   const h = location.hash.slice(1);
   st.vista = (h && VISTAS.some(v => v[0] === h)) ? h : (location.pathname.replace(/\/$/, '') === '/home' ? 'home' : 'panel');
+  if (!h && USUARIO.empleado && location.pathname.replace(/\/$/, '') !== '/home') st.vista = vistaInicial();
   if (!puedeVer(st.vista)) st.vista = vistaInicial();
   pintar();
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
