@@ -90,6 +90,16 @@ const leer = (doctype, name) => call('frappe.client.get', { doctype, name });
 const crear = doc => call('frappe.client.insert', { doc });
 const validar = doc => call('frappe.client.submit', { doc });
 const fijar = (doctype, name, campos) => req(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(campos) }).then(j => j.data);
+// Los PDF de facturas, justificantes, albaranes y ofertas firmadas se guardan ordenados: Facturas/AAAA/Ventas|Compras|Cobros|Pagos|Albaranes.
+async function carpetaArchivo(doctype, docname) {
+  let raiz = 'Facturas', sub = { 'Sales Invoice': 'Ventas', 'Purchase Invoice': 'Compras', 'Purchase Receipt': 'Albaranes' }[doctype];
+  if (doctype === 'Payment Entry') sub = (await call('frappe.client.get_value', { doctype, filters: { name: docname }, fieldname: 'payment_type' }))?.payment_type === 'Receive' ? 'Cobros' : 'Pagos';
+  if (doctype === 'Quotation') { raiz = 'Ofertas firmadas'; sub = ''; }
+  if (!sub && raiz === 'Facturas') return null;
+  const y = String(HOY.getFullYear()), ruta = ['Home', raiz, y, sub].filter(Boolean);
+  for (let i = 1; i < ruta.length; i++) { const n = ruta.slice(0, i + 1).join('/'); if (!(await call('frappe.client.get_count', { doctype: 'File', filters: { name: n, is_folder: 1 } }))) await call('frappe.core.api.file.create_new_folder', { file_name: ruta[i], folder: ruta.slice(0, i).join('/') }); }
+  return ruta.join('/');
+}
 async function subirArchivo(file, doctype, docname, fieldname, privado = false) {
   // Solo PDF, imágenes y hojas o documentos de oficina, hasta 15 MB; el nombre se limpia para que no lleve rutas ni caracteres raros.
   if (!file) throw new Error('Falta el archivo');
@@ -102,6 +112,7 @@ async function subirArchivo(file, doctype, docname, fieldname, privado = false) 
   file = new File([file], (file.name.replace(/\.[^.]+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'adjunto') + '.' + ext, { type: file.type });
   }
   const fd = new FormData(); fd.append('file', file, file.name); fd.append('doctype', doctype); fd.append('docname', docname); if (fieldname) fd.append('fieldname', fieldname); fd.append('is_private', privado ? '1' : '0');
+  const carpeta = await carpetaArchivo(doctype, docname).catch(() => null); if (carpeta) fd.append('folder', carpeta);
   const r = await fetch('/api/method/upload_file', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Frappe-CSRF-Token': csrf(), 'Accept': 'application/json' } });
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo subir la foto');
   return j.message.file_url;
@@ -270,7 +281,9 @@ const VISTAS = [
   ['opciones', 'Opciones del configurador', ''],
   ['expediente', 'Expediente', '', true],
   ['facturacion', 'Cobros y facturas', ''],
-  ['compras', 'Compras y pagos', ''],
+  ['compras', 'Pedidos a proveedor', ''],
+  ['facturasprov', 'Facturas de proveedor', ''],
+  ['pagos', 'Pagos', ''],
   ['pyg', 'Cuenta de resultados', ''],
   ['caja', 'Caja', ''],
   ['proyectos', 'Proyectos', ''],
@@ -307,17 +320,17 @@ const GRUPOS = [
   ['clientes', 'Clientes y ventas', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'captacion', 'catalogo', 'home'], ['expediente']],
   ['pedidos', 'Pedidos', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8', ['pedidos']],
   ['obras', 'Obras y montajes', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
-  ['compras', 'Compras', 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01', ['compras']],
+  ['compras', 'Compras', 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01', ['compras', 'facturasprov', 'pagos']],
   ['finanzas', 'Finanzas', 'M4 19V9M10 19V5M16 19v-8M22 19H2', ['facturacion', 'balance', 'pyg', 'caja', 'banco']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 const PERFILES = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
+  administracion: { nombre: 'Administración', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'facturasprov', 'pagos', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
   comercial: { nombre: 'Comercial', vistas: ['hoy', 'pedidos', 'montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
   tecnico: { nombre: 'Técnico / obra', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
-  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'ayuda'], capac: ['costes'] },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'facturasprov', 'pagos', 'ayuda'], capac: ['costes'] },
   consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['pedidos', 'balance', 'costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
 };
 function perfilesDe(roles) {
@@ -1651,13 +1664,43 @@ function vCompras() {
   const pend = D.facturasProv.filter(f => f.docstatus === 1).reduce((t, f) => t + f.outstanding_amount, 0), sinF = pos.filter(filtros.sinfactura);
   const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-fcompras="${f}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
   const chip = (f, t) => `<button class="chip ${F === f ? 'on' : ''}" data-fcompras="${f}">${t}</button>`;
-  return `<div class="bar" style="margin:0"><h1 style="margin:0">Compras y pagos</h1><input data-comq placeholder="Filtrar proveedor, obra o pedido" value="${esc(st.comq || '')}" style="max-width:280px;margin-left:auto"></div>
+  return `<div class="bar" style="margin:0"><h1 style="margin:0">Pedidos a proveedor</h1><input data-comq placeholder="Filtrar proveedor, obra o pedido" value="${esc(st.comq || '')}" style="max-width:280px;margin-left:auto"></div>
   <div class="kpis">${K('pagar', 'Pendiente de pagar', eur(pend), 'facturas validadas', pend > 0.5)}${K('validar', 'Por validar', pos.filter(filtros.validar).length, 'facturas o pagos', pos.some(filtros.validar))}${K('sinfactura', 'Pedidos sin factura', sinF.length, eur(sinF.reduce((t, po) => t + (po.grand_total || 0), 0)))}${K('pagadas', 'Pagado', eur(D.pagos.filter(p => p.docstatus === 1).reduce((t, p) => t + p.paid_amount, 0)), D.pagos.filter(p => p.docstatus === 1).length + ' pago(s)')}</div>
   <div class="bar" style="margin:0">${chip('pendientes', 'Pendientes')}${chip('todas', 'Todas')}</div>
   <div class="ped-lay"><div class="tabla" style="flex:999 1 520px;min-width:0"><table><thead><tr><th style="width:30%">Proveedor y pedido</th><th>Obra</th><th class="n">Importe</th><th>Estado</th><th class="n">Siguiente paso</th></tr></thead><tbody>
   ${xs.map(po => { const fa = (po.facturas || [])[0], pr = obra(po); return `<tr class="clic ${sel && sel.name === po.name ? 'sel' : ''}" data-comsel="${esc(po.name)}"><td><b>${esc(sinDemo(po.supplier))}</b><br><small>${esc(po.name)}${fa ? ' · factura ' + esc(fa.bill_no || fa.name) : ''}</small></td><td>${pr ? esc(sinDemo(pr.customer || pr.project_name)) + '<br><small>' + esc(poblacionDe(pr) || pr.name) + '</small>' : '<small>sin obra</small>'}</td><td class="n">${eur(fa ? fa.grand_total : po.grand_total)}</td><td>${tagEstado(E.get(po.name))}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${accionesCompra(po)}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="vacio">Nada en este filtro.</td></tr>'}</tbody></table></div>
   ${sel ? panelCompra(sel) : ''}</div>
   ${bandejaSinObra()}`;
+}
+// Facturas de proveedor y pagos: cada uno en su pestaña, filtrables por obra, proveedor y mes, con su PDF.
+function filtrosCompras(xs, obraDe, fecha, quien) {
+  const O = st.cmpObra || '', M = st.cmpMes || '', Q = norm(st.comq || ''), meses = [...new Set(xs.map(x => f10(fecha(x) || '').slice(0, 7)).filter(Boolean))].sort().reverse();
+  const obras = [...new Set(xs.map(obraDe).filter(Boolean))], nomObra = n => { const p = D.proyectos.find(x => x.name === n); return p ? sinDemo(p.customer || p.project_name) : n; };
+  const ys = xs.filter(x => (!O || obraDe(x) === O) && (!M || f10(fecha(x) || '').startsWith(M)) && (!Q || norm(sinDemo(quien(x) || '') + ' ' + JSON.stringify(x)).includes(Q)));
+  const barra = `<div class="bar" style="margin:0"><input data-comq placeholder="Filtrar proveedor, nº o referencia" value="${esc(st.comq || '')}" style="max-width:260px"><select data-cmpobra><option value="">Todas las obras</option>${obras.map(o => `<option value="${esc(o)}" ${o === O ? 'selected' : ''}>${esc(nomObra(o))}</option>`).join('')}</select><select data-cmpmes><option value="">Todos los meses</option>${meses.map(m => `<option value="${m}" ${m === M ? 'selected' : ''}>${new Date(m + '-01T12:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</option>`).join('')}</select>${O || M || Q ? '<button class="lnk" data-cmplimpiar>Quitar filtros</button>' : ''}</div>`;
+  return { ys, barra, nomObra };
+}
+function vFacturasProv() {
+  const obraDe = f => f.proyecto || buscarPO(f.pedidoCompra || '')?.project || '';
+  const { ys, barra, nomObra } = filtrosCompras(D.facturasProv.filter(f => f.docstatus < 2), obraDe, f => f.bill_date || f.posting_date, f => f.supplier);
+  const est = f => f.docstatus === 0 ? 'Por validar' : f.outstanding_amount > 0.5 ? 'Pendiente de pago' : 'Pagada';
+  const T = k => ys.filter(f => f.docstatus === 1).reduce((t, f) => t + (f[k] || 0), 0);
+  return `<h1>Facturas de proveedor</h1><p class="lead">Cada factura con su PDF, ordenadas por fecha. Los PDF también están en el ERP, en Archivos › Facturas › año › Compras.</p>
+  <div class="kpis"><div class="kpi"><small>Facturado</small><b>${eur(T('grand_total'))}</b><span>${ys.filter(f => f.docstatus === 1).length} factura(s) validadas, con IVA</span></div><div class="kpi"><small>Pendiente de pago</small><b style="${T('outstanding_amount') > 0.5 ? 'color:var(--red)' : ''}">${eur(T('outstanding_amount'))}</b><span>con IVA</span></div><div class="kpi"><small>Por validar</small><b>${ys.filter(f => f.docstatus === 0).length}</b><span>en borrador</span></div></div>
+  ${barra}
+  <div class="tabla"><table><thead><tr><th>Fecha</th><th>Proveedor y nº</th><th>Obra</th><th class="n">Base</th><th class="n">Total</th><th class="n">Pendiente</th><th>Estado</th><th class="n"></th></tr></thead><tbody>
+  ${ys.sort((a, b) => (b.bill_date || b.posting_date || '').localeCompare(a.bill_date || a.posting_date || '')).map(f => `<tr><td>${fmt(f.bill_date || f.posting_date)}</td><td><b>${esc(sinDemo(f.supplier))}</b><br><small>${esc(f.bill_no || '')} · ${erpDoc('Purchase Invoice', f.name)}</small></td><td>${obraDe(f) ? esc(nomObra(obraDe(f))) : '<small>sin obra</small>'}</td><td class="n">${eur(f.net_total)}</td><td class="n">${eur(f.grand_total)}</td><td class="n">${f.docstatus === 1 ? eur(f.outstanding_amount) : '—'}</td><td>${tagEstado(est(f))}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${verPdf(f.factura_pdf)}${f.docstatus === 0 ? `<button class="pri" data-validarfacprov="${esc(f.name)}">Validar</button>` : f.outstanding_amount > 0.5 ? `<button class="pri" data-pagoprov="${esc(f.name)}">Registrar pago</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="8" class="vacio">Ninguna factura en este filtro.</td></tr>'}</tbody></table></div>`;
+}
+function vPagosProv() {
+  const facDe = Object.fromEntries(D.facturasProv.flatMap(f => (f.pagos || []).map(p => [p.name, f])));
+  const obraDe = p => { const f = facDe[p.name]; return f ? (f.proyecto || buscarPO(f.pedidoCompra || '')?.project || '') : ''; };
+  const { ys, barra, nomObra } = filtrosCompras((D.pagos || []).filter(p => p.docstatus < 2), obraDe, p => p.posting_date, p => p.party);
+  const ok = ys.filter(p => p.docstatus === 1), T = ok.reduce((t, p) => t + p.paid_amount, 0);
+  return `<h1>Pagos a proveedores</h1><p class="lead">Cada pago con su justificante y la factura que salda. Los justificantes también están en el ERP, en Archivos › Facturas › año › Pagos.</p>
+  <div class="kpis"><div class="kpi"><small>Pagado</small><b>${eur(T)}</b><span>${ok.length} pago(s) validados</span></div><div class="kpi"><small>Por validar</small><b>${ys.filter(p => p.docstatus === 0).length}</b><span>${eur(ys.filter(p => p.docstatus === 0).reduce((t, p) => t + p.paid_amount, 0))}</span></div><div class="kpi"><small>Sin casar con el banco</small><b>${ok.filter(p => !p.movimiento_banco).length}</b><span>importa el extracto en Banco</span></div></div>
+  ${barra}
+  <div class="tabla"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Factura</th><th>Obra</th><th class="n">Importe</th><th>Estado</th><th class="n"></th></tr></thead><tbody>
+  ${ys.sort((a, b) => (b.posting_date || '').localeCompare(a.posting_date || '')).map(p => { const f = facDe[p.name]; return `<tr><td>${fmt(p.posting_date)}</td><td><b>${esc(sinDemo(p.party || ''))}</b><br><small>ref. ${esc(p.reference_no || '—')} · ${erpDoc('Payment Entry', p.name)}</small></td><td>${f ? esc(f.bill_no || f.name) : '—'}</td><td>${obraDe(p) ? esc(nomObra(obraDe(p))) : '—'}</td><td class="n">${eur(p.paid_amount)}</td><td>${tagEstado(p.docstatus === 1 ? 'Pagado' : 'Pago por validar')}${p.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${verPdf(p.justificante)}${p.docstatus === 0 ? `<button class="pri" data-validarpago="${esc(p.name)}">Validar</button>` : ''}</div></td></tr>`; }).join('') || '<tr><td colspan="7" class="vacio">Todavía no hay pagos a proveedores.</td></tr>'}</tbody></table></div>`;
 }
 function panelCompra(po) {
   const pr = D.proyectos.find(x => x.name === po.project), ev = [], e = (f, txt, rojo) => { if (f) ev.push({ f: f10(f), txt, rojo }); };
@@ -4146,7 +4189,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
-  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -4175,7 +4218,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4226,6 +4269,7 @@ function eventos() {
     else if (ds.mmparte) formParteMontador(ds.mmparte);
     else if (ds.reserva) { const [n, v] = ds.reserva.split('|'); unaVez('reserva|' + n, t, () => cambiarReserva(n, v === '1')); }
     else if (ds.irped) { st.bqAbierto = false; ir('pedidos', { pedSel: ds.irped, pedf: '' }); }
+    else if (t.hasAttribute('data-cmplimpiar')) { st.cmpObra = st.cmpMes = st.comq = ''; pintar(); }
     else if (ds.cfgok) unaVez('cfgok', t, async () => { await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: ds.cfgok, value: 1 }); st.pendCfg = null; pidePendientesCfg(); toast('Marcado como hecho'); });
     else if (t.hasAttribute('data-comsel')) { st.comSel = ds.comsel || null; pintar(); }
     else if (t.hasAttribute('data-cajsel')) { st.cajSel = ds.cajsel || null; pintar(); }
@@ -4341,6 +4385,8 @@ function eventos() {
   root.addEventListener('change', e => {
     if (e.target.matches('[data-pedq]')) { st.pedq = e.target.value; pintar(); return; }
     if (e.target.matches('[data-comq]')) { st.comq = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-cmpobra]')) { st.cmpObra = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-cmpmes]')) { st.cmpMes = e.target.value; pintar(); return; }
     if (e.target.matches('[data-balf]')) { st.balF = e.target.value || hoy; pintar(); return; }
     if (e.target.matches('[data-balc]')) { st.balC = e.target.value; pintar(); return; }
     if (false) {}
