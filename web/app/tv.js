@@ -115,12 +115,12 @@ async function cargar() {
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
     seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
-    seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign', 'owner'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
+    seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign', 'owner', 'reserva'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'tv_hito', 'movimiento_banco', 'payment_type', 'mode_of_payment'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito', 'project', 'status', 'due_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
-    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date', 'fases_montaje', 'sin_montaje', 'motivo_sin_montaje', 'reserva', 'mantenedora', 'entrega_mantenedora', 'montador_entrega', 'nota_montaje'], [['company', '=', E]], 'expected_start_date asc', 200),
+    seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date', 'fases_montaje', 'sin_montaje', 'motivo_sin_montaje', 'reserva', 'mantenedora', 'entrega_mantenedora', 'montador_entrega', 'nota_montaje', 'espera_acordada'], [['company', '=', E]], 'expected_start_date asc', 200),
     seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica', 'fecha_prevista', 'fecha_prevista_original', 'disponible_fecha', 'disponible_por', 'transaction_date'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
@@ -1053,7 +1053,7 @@ function plazosCobro(so) {
   let acum = 0;
   return [...so.plazos].sort((a, b) => (a.due_date || '').localeCompare(b.due_date || '')).map(p => { acum += p.payment_amount || 0; const cobrado = so.cobrado + 0.5 >= acum;
     const pe = (so.cobros || []).find(c => c.tv_hito === p.name), factura = (D.facturas || []).find(f => f.tv_hito === p.name);
-    const estado = pe?.docstatus === 1 || (!pe && cobrado) ? 'Cobrado' : pe ? 'Por validar' : p.due_date && p.due_date < hoy ? 'Vencido' : 'Pendiente';
+    const estado = pe?.docstatus === 1 || (!pe && cobrado) ? 'Cobrado' : pe ? 'Por validar' : so.reserva ? 'Reserva' : p.due_date && p.due_date < hoy ? 'Vencido' : 'Pendiente';
     return { ...p, so, pe, factura, estado }; });
 }
 function expedientes() {
@@ -1136,7 +1136,7 @@ function vFacturacion() {
   const suma = fn => P.filter(fn).reduce((s, p) => s + (p.payment_amount || 0), 0);
   const borr = (D.facturas || []).filter(f => f.docstatus === 0), pendFac = (D.facturas || []).filter(f => f.docstatus === 1 && f.outstanding_amount > 0.5);
   const M = st.facModo || 'pedido', modos = `<div class="bar">${[['pedido', 'Por pedido: qué facturar'], ['hito', 'Por hito: cobros']].map(([k, t]) => `<button data-facmodo="${k}" class="${M === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-  if (M === 'pedido') return `<h1>Facturación</h1><p class="lead">Un pedido por fila con sus tres hitos: firma, inicio y fin del montaje (por defecto 50 / 90 / 100 % acumulado). Las fechas de montaje salen del tablero. Primero lo vencido (más de ${PARAM().reclamar} días), luego lo que toca hoy.</p>${modos}${bloqueFacturacionPedidos()}`;
+  if (M === 'pedido') return `<h1>Facturación</h1><p class="lead">Un pedido por fila con sus tres hitos: firma, inicio y fin del montaje (por defecto 50 / 90 / 100 % acumulado). Las fechas de montaje salen del tablero. Primero lo vencido (más de ${PARAM().reclamar} días), luego lo que toca hoy.</p>${modos}${bloqueFacturacionPedidos()}${avisosAdministracion()}`;
   return `<h1>Facturación</h1><p class="lead">Cobros por hito de todos los pedidos (50 % al firmar, 40 % al empezar el montaje, 10 % al acabarlo, salvo que el pedido tenga otros %) y facturas. Las facturas se quedan en borrador hasta confirmar IVA y VeriFactu con la asesoría.</p>${modos}
   <div class="kpis"><div class="kpi"><small>Vencido sin cobrar</small><b style="color:var(--red)">${eur(suma(p => p.estado === 'Vencido'))}</b><span>${P.filter(p => p.estado === 'Vencido').length} hito(s)</span></div>
    <div class="kpi"><small>Pendiente por vencer</small><b>${eur(suma(p => p.estado === 'Pendiente'))}</b><span>${P.filter(p => p.estado === 'Pendiente').length} hito(s)</span></div>
@@ -2067,6 +2067,9 @@ async function comprobar() {
     u.searchParams.forEach((v, k) => { try { f[k] = /^\[/.test(v) ? JSON.parse(v) : v; } catch { f[k] = v; } }); if (f.period_start_date) { f.from_fiscal_year = f.period_start_date.slice(0, 4); f.to_fiscal_year = (f.period_end_date || f.period_start_date).slice(0, 4); }
     await call('frappe.desk.query_report.run', { report_name: rep, filters: f }).catch(e => fallos.push(`${rep}: ${e.message}`)); }));
   r.push({ id: 'enlaces', titulo: 'Los enlaces a informes de ERPNext abren sin error', ok: !fallos.length, nivel: 'error', detalle: fallos.length ? fallos.join(' | ') : `${enl.length} informes probados (PyG por obra y de compañía, mayor de bancos y de obras, antigüedad de clientes y proveedores)` });
+  // 15b · toda compra facturada lleva su recepción (si no, su coste puede quedar contado a medias)
+  const sinRecep = D.proyectos.flatMap(p => (p.compras || []).filter(po => (po.facturas || []).some(f => f.docstatus === 1) && !(po.recepciones || []).length).map(po => `${po.name} (${p.name})`));
+  r.push({ id: 'recepcion', titulo: 'Toda compra facturada tiene su recepción registrada', ok: !sinRecep.length, nivel: 'aviso', detalle: sinRecep.length ? sinRecep.slice(0, 8).join(' | ') + '. Registra «Recibido / trabajo hecho» en Compras.' : 'Correcto' });
   // 15 · periodos cerrados: nada se ha contabilizado con fecha de un periodo ya cerrado después de cerrarlo
   const [ajc, pcvs] = await Promise.all([leer('Accounts Settings', 'Accounts Settings').catch(() => ({})), lista('Period Closing Voucher', ['name', 'period_end_date', 'creation'], [['company', '=', E], ['docstatus', '=', 1]], 'period_end_date desc', 1).catch(() => [])]);
   const congelado = f10(ajc.acc_frozen_upto), pcv = pcvs[0], cierre = [congelado, f10(pcv?.period_end_date)].filter(Boolean).sort().pop();
@@ -2634,6 +2637,7 @@ function aceptarOferta(nombre) {
    <ul style="margin:0 0 4px 18px;padding:0"><li>el <b>pedido de venta</b> con cobros 50 % · 40 % · 10 %,</li><li>la <b>orden de cobro del anticipo</b> (transferencia).</li></ul>
    <p class="lead" style="margin:0;font-size:13px">La producción (proyecto, Gantt y pedidos de compra a ON LEVEL, albañil, pintor y montaje) se lanza al <b>validar el cobro del 50 %</b>.</p>
    <label>Fecha de entrega prevista<input type="date" name="fecha" required value="${iso(addD(HOY, 45))}" min="${hoy}"></label>
+   <label class="chk"><input type="checkbox" name="reserva"> Es una <b>reserva</b>: aún no se pide al proveedor y el 50 % no es exigible hasta confirmar el pedido</label>
    <label>Aceptación del cliente <small>adjúntala después al pedido en ERPNext (email, WhatsApp o PDF firmado)</small><select name="via"><option>Email</option><option>WhatsApp</option><option>PDF firmado</option><option>Teléfono (confirmar por escrito)</option></select></label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear pedido y plan</button>`,
   async f => {
@@ -2651,6 +2655,7 @@ function aceptarOferta(nombre) {
     const so = await call('erpnext.selling.doctype.quotation.quotation.make_sales_order', { source_name: nombre });
     so.delivery_date = fecha; so.transaction_date = hoy; (so.items || []).forEach(i => i.delivery_date = fecha);
     so.payment_terms_template = CFG.plantillaPagos; so.payment_schedule = [];
+    if (f.reserva?.checked) so.reserva = 1;
     so.po_no = `Aceptación ${nombre} · ${f.via.value}`; so.po_date = hoy;
     if (q) ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(k => { if (!so[k] && q[k]) so[k] = q[k]; });
     let soG; try { soG = await crear(so); } catch (e) { so.payment_terms_template = null; so.payment_schedule = []; soG = await crear(so); toast('Pedido creado sin plantilla 50/40/10: ' + e.message, true); }
@@ -3158,18 +3163,20 @@ const acumHitos = so => { let a = 0; return ordenPlazos(so).map(p => (a += +(p.i
 function facturacionPedido(so) {
   const P = PARAM(), pr = D.proyectos.find(p => p.sales_order === so.name), x = pr && !pr.sin_montaje ? estadoMontaje(pr) : null, fac = facturadoPct(so), base = so.net_total || 0;
   const ps = ordenPlazos(so), ac = acumHitos(so);
-  const hs = ps.map((p, k) => { const cuando = k === 0 ? f10(so.transaction_date) : k === 1 && x?.ini ? x.ini : k === 2 && x?.fin ? sigLaborable(x.fin) : f10(p.due_date);
-    const borrador = (D.facturas || []).find(f => f.docstatus === 0 && f.tv_hito === p.name), hecho = fac + 0.001 >= ac[k] - P.margen, toca = !!cuando && cuando <= hoy;
+  const hs = ps.map((p, k) => { const cuando = k === 0 ? (so.reserva ? null : f10(so.transaction_date)) : k === 1 && x?.ini ? x.ini : k === 2 && x?.fin ? sigLaborable(x.fin) : f10(p.due_date);
+    const borrador = (D.facturas || []).find(f => f.docstatus === 0 && f.tv_hito === p.name), hecho = fac + 0.001 >= ac[k] - P.margen || base * (ac[k] - fac) / 100 <= 1, toca = !!cuando && cuando <= hoy;
     const estado = hecho ? 'facturado' : !toca ? (cuando ? 'pendiente' : 'sin fecha') : diasDesde(cuando) >= P.reclamar ? 'vencido' : 'falta';
     return { p, k, pct: +(p.invoice_portion || 0), acum: ac[k], cuando, toca, estado, borrador, dias: toca ? diasDesde(cuando) : 0 }; });
   const debePct = Math.max(0, ...hs.filter(h => h.toca).map(h => h.acum - fac)), sig = hs.find(h => h.estado !== 'facturado');
-  const estado = fac >= 100 - P.margen ? 'FACTURADO' : hs.some(h => h.estado === 'vencido') ? 'VENCIDO' : hs.some(h => h.estado === 'falta') ? 'FALTA' : 'AL DÍA';
+  const cobradoTodo = (so.grand_total || 0) - (so.cobrado || 0) <= 1, facTodo = fac >= 100 - P.margen || base * (100 - fac) / 100 <= 1;
+  const estado = so.reserva ? 'RESERVA' : facTodo ? (cobradoTodo ? 'CERRADO' : 'POR COBRAR') : hs.some(h => h.estado === 'vencido') ? 'VENCIDO' : hs.some(h => h.estado === 'falta') ? 'FALTA' : 'AL DÍA';
   return { so, pr, x, fac, base, hs, sig, estado, debe: debePct > P.margen ? base * debePct / 100 : 0, resto: Math.max(0, base * (100 - fac) / 100), antig: Math.max(0, ...hs.filter(h => h.toca && h.estado !== 'facturado').map(h => h.dias)) };
 }
-const ORDEN_FP = { VENCIDO: 0, FALTA: 1, 'AL DÍA': 2, FACTURADO: 3 }, CLS_FP = { VENCIDO: 'red', FALTA: 'amb', 'AL DÍA': 'ok', FACTURADO: 'mut' };
+const ORDEN_FP = { VENCIDO: 0, FALTA: 1, 'POR COBRAR': 2, 'AL DÍA': 3, RESERVA: 4, CERRADO: 5, FACTURADO: 5 }, CLS_FP = { VENCIDO: 'red', FALTA: 'amb', 'POR COBRAR': 'amb', 'AL DÍA': 'ok', RESERVA: 'mut', CERRADO: 'mut', FACTURADO: 'mut' };
+function avisosAdministracion() { const av = avisosMontaje(montajesActivos()).filter(a => a.quien === 'Administración' && !/^Facturar|Cobro vencido/.test(a.tipo)); return av.length ? `<h2 style="margin-top:18px">Avisos</h2><table style="font-size:13px">${av.map(a => `<tr><td>${a.nivel === 3 ? `<span class="tag red">${esc(a.tipo)}</span>` : esc(a.tipo)}</td><td><button class="lnk" data-programar="${esc(a.pr.name)}">${esc(a.txt)}</button></td></tr>`).join('')}</table>` : ''; }
 function bloqueFacturacionPedidos() {
   const todos = D.pedidos.filter(so => so.docstatus === 1 && so.status !== 'Closed' && so.plazos.length).map(facturacionPedido), F = st.ffped || 'pendientes';
-  const xs = todos.filter(r => F === 'todos' || (F === 'pendientes' ? ['VENCIDO', 'FALTA'].includes(r.estado) : F === 'aldia' ? r.estado === 'AL DÍA' : r.estado === 'FACTURADO')).sort((a, b) => ORDEN_FP[a.estado] - ORDEN_FP[b.estado] || b.antig - a.antig || b.debe - a.debe);
+  const xs = todos.filter(r => F === 'todos' ? r.estado !== 'CERRADO' : F === 'pendientes' ? ['VENCIDO', 'FALTA'].includes(r.estado) : F === 'cobro' ? r.estado === 'POR COBRAR' : F === 'aldia' ? ['AL DÍA', 'RESERVA'].includes(r.estado) : r.estado === 'CERRADO').sort((a, b) => ORDEN_FP[a.estado] - ORDEN_FP[b.estado] || b.antig - a.antig || b.debe - a.debe);
   const S = (fn, k = 'debe') => todos.filter(fn).reduce((t, r) => t + r[k], 0), n = fn => todos.filter(fn).length, fin = puede('finanzas');
   const celda = h => { const t = { facturado: `<span class="tag ok">✓ ${h.acum} %</span>`, vencido: `<span class="tag red">${h.acum} % · hace ${h.dias} d</span>`, falta: `<span class="tag amb">${h.acum} % · toca</span>`, pendiente: `<small>${h.acum} % · ${fmt(h.cuando)}</small>`, 'sin fecha': `<small>${h.acum} % · sin fecha</small>` }[h.estado];
     return `${t}${h.borrador ? `<br><small>${erpDoc('Sales Invoice', h.borrador.name)} en borrador</small>` : ''}`; };
@@ -3179,19 +3186,22 @@ function bloqueFacturacionPedidos() {
   return `<div class="kpis"><div class="kpi"><small>Vencido por facturar</small><b style="color:var(--red)">${eur(S(r => r.estado === 'VENCIDO'))}</b><span>${n(r => r.estado === 'VENCIDO')} pedido(s) · más de ${PARAM().reclamar} días</span></div>
    <div class="kpi"><small>Toca facturar</small><b>${eur(S(r => r.estado === 'FALTA'))}</b><span>${n(r => r.estado === 'FALTA')} pedido(s)</span></div>
    <div class="kpi"><small>Al día</small><b>${n(r => r.estado === 'AL DÍA')}</b><span>pedido(s) sin nada pendiente hoy</span></div>
-   <div class="kpi"><small>Queda por facturar</small><b>${eur(S(r => r.estado !== 'FACTURADO', 'resto'))}</b><span>base imponible, todos los hitos</span></div></div>
-  <div class="bar">${[['pendientes', 'Por facturar'], ['aldia', 'Al día'], ['facturados', 'Facturados'], ['todos', 'Todos']].map(([k, t]) => `<button data-ffped="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}<small style="color:var(--mut);margin-left:auto">Base imponible · % acumulado facturado sobre el pedido</small></div>
+   <div class="kpi"><small>Queda por facturar</small><b>${eur(S(r => !['CERRADO', 'POR COBRAR'].includes(r.estado), 'resto'))}</b><span>base imponible, todos los hitos</span></div></div>
+  <div class="bar">${[['pendientes', 'Por facturar'], ['cobro', 'Por cobrar'], ['aldia', 'Al día y reservas'], ['todos', 'En curso'], ['facturados', 'Cerrados (100 % facturado y cobrado)']].map(([k, t]) => `<button data-ffped="${k}" class="${F === k ? 'on' : ''}">${t}</button>`).join('')}<small style="color:var(--mut);margin-left:auto">Base imponible · % acumulado facturado sobre el pedido</small></div>
   ${xs.length ? `<table style="font-size:13px"><tr><th>Pedido</th><th>Estado</th><th class="n">Facturado</th>${[0, 1, 2].map(k => `<th>${['Firma', 'Inicio montaje', 'Fin montaje'][k]}</th>`).join('')}<th class="n">Falta facturar hoy</th><th></th></tr>${xs.map(r => `<tr>
    <td><b>${esc(sinDemo(r.so.customer))}</b><br><small>${erpDoc('Sales Order', r.so.name)} · ${eur(r.base)}${r.x?.col && r.x.col !== 'proveedor' ? ` · <button class="lnk" data-programar="${esc(r.pr.name)}">montaje</button>` : ''}</small></td>
    <td><span class="tag ${CLS_FP[r.estado]}">${r.estado}</span></td><td class="n">${Math.round(r.fac)} %<br><small>${eur(r.base * r.fac / 100)}</small></td>
    ${[0, 1, 2].map(k => `<td>${r.hs[k] ? celda(r.hs[k]) : '—'}</td>`).join('')}${r.hs.length > 3 ? '' : ''}
-   <td class="n">${r.debe ? `<b>${eur(r.debe)}</b>` : '—'}</td><td class="n" style="white-space:nowrap">${accion(r)} ${fin ? `<button class="lnk" data-editpct="${esc(r.so.name)}" title="Cambiar los % de este pedido">%</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="vacio">Nada en esta lista.</p>'}`;
+   <td class="n">${r.debe ? `<b>${eur(r.debe)}</b>` : '—'}</td><td class="n" style="white-space:nowrap">${accion(r)} ${puedePct() ? `<button class="lnk" data-editpct="${esc(r.so.name)}" title="Cambiar los % de este pedido (dirección o jefe de proyectos)">%</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="vacio">Nada en esta lista.</p>'}`;
 }
+const puedePct = () => (USUARIO.perfiles || []).some(p => ['direccion', 'proyectos'].includes(p));
 function formPctPedido(son) {
+  if (!puedePct()) return toast('Solo dirección o el jefe de proyectos pueden autorizar otros porcentajes', true);
   const so = D.pedidos.find(x => x.name === son), ps = ordenPlazos(so), fijo = p => p.paid_amount > 0 || (D.facturas || []).some(f => f.docstatus < 2 && f.tv_hito === p.name);
   abrirCajon(`% de facturación · ${sinDemo(so.customer)}`, `<p class="lead" style="margin:0">${esc(so.name)} · ${eur(so.grand_total)} con IVA. Los hitos ya cobrados o facturados no se pueden cambiar. Tienen que sumar 100 %.</p>
    <table><tr><th>Hito</th><th class="n">%</th><th class="n">Importe</th></tr>${ps.map((p, k) => `<tr><td>${esc(p.payment_term || nombreHito(p))}<br><small>${esc(p.description || '')}</small></td><td class="n"><input type="number" name="pct${k}" step="0.01" min="0" max="100" value="${+p.invoice_portion}" style="width:80px" ${fijo(p) ? 'readonly title="Ya cobrado o facturado"' : ''}></td><td class="n" data-imp="${k}">${eur(p.payment_amount)}</td></tr>`).join('')}
-   <tr><td><b>Total</b></td><td class="n"><b data-suma>100 %</b></td><td></td></tr></table>`,
+   <tr><td><b>Total</b></td><td class="n"><b data-suma>100 %</b></td><td></td></tr></table>
+   <label>Motivo <small>queda en el historial del pedido</small><input name="motivo" required placeholder="p. ej. acordado con el cliente por obra en dos fases"></label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
   async f => { const v = ps.map((p, k) => +f['pct' + k].value); if (Math.abs(v.reduce((a, b) => a + b, 0) - 100) > 0.001) throw new Error('Los % tienen que sumar 100');
     const doc = await leer('Sales Order', so.name), gt = doc.rounded_total || doc.grand_total;
@@ -3199,7 +3209,9 @@ function formPctPedido(son) {
       r.invoice_portion = v[k]; r.payment_amount = Math.round(gt * v[k]) / 100; r.base_payment_amount = r.payment_amount; r.outstanding = r.payment_amount - (r.paid_amount || 0); r.base_outstanding = r.outstanding;
       if (r.description) r.description = r.description.replace(/\d+(?:[.,]\d+)?\s?%/, String(v[k]).replace('.', ',') + '%'); });
     const dif = Math.round((gt - doc.payment_schedule.reduce((t, r) => t + r.payment_amount, 0)) * 100) / 100; if (dif) { const r = doc.payment_schedule[doc.payment_schedule.length - 1]; r.payment_amount += dif; r.base_payment_amount = r.payment_amount; r.outstanding = r.payment_amount - (r.paid_amount || 0); r.base_outstanding = r.outstanding; }
-    await call('frappe.client.save', { doc }); await recargar(); toast('% del pedido guardados'); },
+    if (!f.motivo.value.trim()) throw new Error('Indica el motivo del cambio de porcentajes');
+    await call('frappe.client.save', { doc }); await call('frappe.desk.form.utils.add_comment', { reference_doctype: 'Sales Order', reference_name: so.name, content: `Porcentajes de facturación cambiados a ${v.join(' / ')} por ${USUARIO.nombre || USUARIO.id}. Motivo: ${f.motivo.value.trim()}`, comment_email: USUARIO.id, comment_by: USUARIO.nombre || USUARIO.id }).catch(() => 0);
+    await recargar(); toast('% del pedido guardados y anotados en su historial'); },
   cajon => { const f = $('form', cajon); cajon.addEventListener('input', () => { const v = ps.map((p, k) => +f['pct' + k].value || 0), t = v.reduce((a, b) => a + b, 0); $('[data-suma]', cajon).textContent = String(Math.round(t * 100) / 100).replace('.', ',') + ' %'; $('[data-suma]', cajon).style.color = Math.abs(t - 100) > 0.001 ? 'var(--red)' : ''; v.forEach((x, k) => { $(`[data-imp="${k}"]`, cajon).textContent = eur((so.grand_total) * x / 100); }); }); });
 }
 function estadoMontaje(pr) {
@@ -3226,7 +3238,7 @@ function estadoMontaje(pr) {
   if (po && po.docstatus === 1 && !fp) r.sinFecha = true;
   if (disp || (fp && dias(hoy, fp) <= P.aviso)) {
     r.col = 'programar';
-    if (disp && diasDesde(disp) >= P.parado) rojos.push(`Parado ${diasDesde(disp)} días · mirar de facturar el 40 %`);
+    if (disp && diasDesde(disp) >= P.parado && !pr.espera_acordada) rojos.push(`Parado ${diasDesde(disp)} días · mirar de facturar el 40 %`);
     if (!disp && fp && fp < hoy) rojos.push(`Proveedor retrasado ${diasDesde(fp)} días`);
   }
   return r;
@@ -3238,7 +3250,7 @@ function avisosMontaje(xs) {
     if (x.col === 'programar') add('Programar el montaje', 'Comercial', `${n}: equipo ${x.disp ? 'disponible desde ' + fmt(x.disp) : 'del proveedor el ' + fmt(x.fp)} y sin fecha de montaje`, x.pr);
     if (!x.ini && x.fp && x.fp < hoy && !x.disp) add('Proveedor retrasado', 'Compras', `${n}: el proveedor tenía que tenerlo el ${fmt(x.fp)} (${diasDesde(x.fp)} días)`, x.pr, 3);
     if (x.sinFecha) add('Sin fecha del proveedor', 'Compras', `${n}: pedido ${x.po.name} sin fecha prevista de entrega`, x.pr);
-    if (x.col === 'programar' && x.disp && diasDesde(x.disp) >= P.parado) add('Equipo parado', 'Administración', `${n}: disponible hace ${diasDesde(x.disp)} días sin fecha de montaje · mirar de facturar el 40 %`, x.pr, 3);
+    if (x.col === 'programar' && x.disp && diasDesde(x.disp) >= P.parado && !x.pr.espera_acordada) add('Equipo parado', 'Administración', `${n}: disponible hace ${diasDesde(x.disp)} días sin fecha de montaje · mirar de facturar el 40 %`, x.pr, 3);
     if (['programado', 'montando'].includes(x.col) && x.rojos.some(t => /^Falta (el día|fecha de la fase|el montador)/.test(t))) add('Programación incompleta', 'Comercial', `${n}: ${x.rojos.filter(t => /^Falta (el día|fecha de la fase|el montador)/.test(t)).join(', ').toLowerCase()}`, x.pr);
     if (x.ini && x.tv && !x.pr.entrega_mantenedora) add('Falta la entrega a la mantenedora', 'Comercial', `${n}: modelo con mantenedora sin día de entrega`, x.pr);
     x.rojos.filter(t => / ocupado /.test(t)).forEach(t => add('Montador ocupado', 'Comercial', `${n}: ${t}`, x.pr, 3));
@@ -3633,14 +3645,14 @@ function filaPedido(so) {
   const pr = D.proyectos.find(p => p.sales_order === so.name), x = pr ? estadoMontaje(pr) : null, fp = so.plazos.length ? facturacionPedido(so) : null, cob = so.grand_total ? (so.cobrado || 0) / so.grand_total * 100 : 0;
   const r = pr && puede('costes') ? rentabilidad(pr) : null, margen = r && r.T.venta ? (r.T.venta - r.T.cierre) / r.T.venta * 100 : null;
   const borr = (D.facturas || []).filter(f => f.docstatus === 0 && pedidoDeFactura(f) === so.name), porVal = (so.cobros || []).find(c => c.docstatus === 0), venc = plazosCobro(so).find(p => p.estado === 'Vencido');
-  const estado = !pr ? 'Pendiente del anticipo' : COL_TXT[x.col] || '—';
+  const estado = so.reserva ? 'Reserva' : !pr ? 'Pendiente del anticipo' : COL_TXT[x.col] || '—';
   let paso = '', pasoTxt = '';
   if (puede('finanzas') && borr.length) paso = borr.length > 1 ? `<button class="pri" data-confirmarvarias="${esc(borr.map(f => f.name).join(','))}">Confirmar ${borr.length}</button>` : `<button class="pri" data-confirmarfac="${esc(borr[0].name)}">Confirmar ${Math.round((borr[0].net_total || 0) / (so.net_total || 1) * 100)} %</button>`;
   else if (puede('finanzas') && porVal) paso = `<button class="pri" data-validarcobro="${esc(porVal.name)}">Validar cobro</button>`;
   else if (puede('finanzas') && fp?.sig?.toca && ['VENCIDO', 'FALTA'].includes(fp.estado)) paso = `<button class="pri" data-facturar="${esc(so.name + '|' + fp.sig.p.name)}">Facturar ${fp.sig.pct} %</button>`;
   else if (pr && x.col === 'programar') paso = `<button data-programar="${esc(pr.name)}">Programar</button>`;
   else if (puede('finanzas') && venc) paso = `<button data-cobro="${esc(so.name + '|' + venc.name)}">Registrar cobro</button>`;
-  else pasoTxt = !pr ? 'Esperando el cobro del 50 %' : x.col === 'proveedor' ? (x.fp ? `Llega el ${fmt(x.fp)}` : 'Sin fecha del proveedor') : x.col === 'programado' ? `Montaje el ${fmt(x.ini)}` : cob >= 99.5 ? 'Cobrado' : '';
+  else pasoTxt = so.reserva ? 'Reserva: 50 % aún no exigible' : !pr ? 'Esperando el cobro del 50 %' : x.col === 'proveedor' ? (x.fp ? `Llega el ${fmt(x.fp)}` : 'Sin fecha del proveedor') : x.col === 'programado' ? `Montaje el ${fmt(x.ini)}` : cob >= 99.5 ? 'Cobrado' : '';
   return { so, pr, x, fp, cob, fac: fp ? fp.fac : 0, margen, estado, paso, pasoTxt, borr, r, riesgo: margen != null && margen < CFG.margenObjetivo };
 }
 function vPedidos() {
@@ -3657,6 +3669,13 @@ function vPedidos() {
   ${xs.map(r => `<tr class="clic ${sel && sel.so.name === r.so.name ? 'sel' : ''}" data-pedsel="${esc(r.so.name)}"><td><b>${esc(nomP(r.so))}</b><br><small>${esc(r.so.name)}${r.pr ? ' · ' + esc(poblacionDe(r.pr) || '') : ''}${r.pr && modeloDe(r.pr) ? ' · ' + esc(modeloDe(r.pr).item_code) : ''}</small></td><td>${esc(r.estado)}</td><td class="n">${eur(r.so.net_total)}</td>
    <td><small>${Math.round(r.fac)} % · ${Math.round(r.cob)} %</small><div class="pbar"><i style="width:${Math.min(100, r.cob)}%"></i></div></td>${puede('costes') ? `<td class="n" style="${r.riesgo ? 'color:var(--red);font-weight:700' : ''}">${r.margen == null ? '—' : pc(r.margen)}</td>` : ''}<td class="n" style="white-space:nowrap">${r.paso || `<small>${esc(r.pasoTxt)}</small>`}</td></tr>`).join('') || `<tr><td colspan="6" class="vacio">Ningún pedido en este filtro.</td></tr>`}</tbody></table></div>
   ${sel ? panelPedido(sel) : ''}</div>`;
+}
+const puedeReserva = () => (USUARIO.perfiles || []).some(p => ['direccion', 'comercial', 'administracion', 'proyectos'].includes(p));
+async function cambiarReserva(son, on) {
+  await call('frappe.client.set_value', { doctype: 'Sales Order', name: son, fieldname: 'reserva', value: on ? 1 : 0 });
+  if (!on) { const so = D.pedidos.find(x => x.name === son), p0 = so && ordenPlazos(so)[0]; if (p0 && (!p0.due_date || p0.due_date < hoy)) await call('frappe.client.set_value', { doctype: 'Payment Schedule', name: p0.name, fieldname: 'due_date', value: hoy }).catch(() => 0); }
+  await call('frappe.desk.form.utils.add_comment', { reference_doctype: 'Sales Order', reference_name: son, content: on ? `Marcado como reserva por ${USUARIO.nombre || USUARIO.id}: el 50 % no es exigible hasta confirmar.` : `Pedido confirmado por ${USUARIO.nombre || USUARIO.id}: se activa el hito del 50 % con fecha ${fmt(hoy)}.`, comment_email: USUARIO.id, comment_by: USUARIO.nombre || USUARIO.id }).catch(() => 0);
+  await recargar(); toast(on ? 'Pedido en reserva: el 50 % no se exige' : 'Pedido confirmado: el 50 % ya es exigible');
 }
 function panelPedido(r) {
   const { so, pr, x } = r, q = D.ofertas.find(o => o.pedido === so.name), v = q && (D.visitas || []).find(y => y.oferta === q.name), ev = [];
@@ -3677,7 +3696,8 @@ function panelPedido(r) {
   return `<aside class="ped-panel" aria-label="Detalle del pedido"><div style="display:flex;gap:8px;align-items:flex-start"><div><small>${esc(so.name)}${pr ? ' · ' + esc(poblacionDe(pr) || '') : ''}</small><h2 style="margin:2px 0 0">${esc(nomP(so))}</h2><small>${esc(r.estado)}</small></div><button class="lnk" data-pedsel="" aria-label="Cerrar panel" style="margin-left:auto;font-size:20px">×</button></div>
    ${r.r ? `<div class="mini3"><div><small>Venta</small><b>${eur(r.r.T.venta)}</b></div><div><small>Coste al cierre</small><b>${eur(r.r.T.cierre)}</b></div><div class="${m < 0 || r.riesgo ? 'mal' : ''}"><small>Margen</small><b>${eur(m)}</b><small>${pc(r.margen)}</small></div></div>` : ''}
    <div class="mini3"><div><small>Facturado</small><b>${Math.round(r.fac)} %</b></div><div><small>Cobrado</small><b>${eur(so.cobrado || 0)}</b></div><div><small>Pendiente</small><b>${eur(Math.max(0, so.grand_total - (so.cobrado || 0)))}</b></div></div>
-   <div class="bar" style="margin:0">${r.paso || ''}${pr ? `<button data-programar="${esc(pr.name)}">Montaje</button>` : ''}${v ? `<button data-exp="${esc(v.name)}">Expediente</button>` : ''}${pr && puede('costes') ? `<button data-v="rentabilidad" data-rentp="${esc(pr.name)}">Rentabilidad</button>` : ''}${puede('finanzas') ? `<button data-editpct="${esc(so.name)}">% hitos</button>` : ''}</div>
+   ${so.reserva ? `<p class="lead" style="margin:0;font-size:13px">Reserva: no se pide ni se factura el 50 % hasta confirmar el pedido.</p>` : ''}
+   <div class="bar" style="margin:0">${r.paso || ''}${puedeReserva() && !pr ? (so.reserva ? `<button class="pri" data-reserva="${esc(so.name)}|0">Confirmar pedido (activa el 50 %)</button>` : `<button data-reserva="${esc(so.name)}|1">Marcar como reserva</button>`) : ''}${pr ? `<button data-programar="${esc(pr.name)}">Montaje</button>` : ''}${v ? `<button data-exp="${esc(v.name)}">Expediente</button>` : ''}${pr && puede('costes') ? `<button data-v="rentabilidad" data-rentp="${esc(pr.name)}">Rentabilidad</button>` : ''}${puedePct() ? `<button data-editpct="${esc(so.name)}">% hitos</button>` : ''}</div>
    <div class="hist-t">Historial</div><ol class="hist">${ev.map(y => `<li class="${y.rojo ? 'rojo' : ''}"><b>${fmt(y.f)}</b> · ${y.txt}</li>`).join('')}</ol>
    <small>${erpDoc('Sales Order', so.name, 'Pedido en ERPNext')}${pr ? ' · ' + erpDoc('Project', pr.name, 'Obra en ERPNext') : ''}</small></aside>`;
 }
@@ -3750,6 +3770,7 @@ function formProgramar(nombre) {
     <div class="dos"><label>Inicio<input name="i2" type="date" value="${esc(f10(x.f2?.exp_start_date))}"></label><label>Fin <small>${m?.dias_montaje_f2 ? 'orientativo ' + m.dias_montaje_f2 + ' días' : ''}</small><input name="e2" type="date" value="${esc(f10(x.f2?.exp_end_date))}"></label></div></fieldset>
    ${x.tv ? `<fieldset class="bomset"><legend>Entrega a la mantenedora</legend><div class="dos"><label>Empresa<select name="mant">${(D.mantenedoras || []).map(s => `<option ${s.name === (pr.mantenedora || P.mantenedora) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label><label>Día<input name="dman" type="date" value="${esc(f10(pr.entrega_mantenedora))}"></label></div>${selM('mman', pr.montador_entrega)}</fieldset>` : ''}
    <label>Nota<input name="nota" value="${esc(pr.nota_montaje || '')}"></label>
+   ${!x.ini ? `<label>Espera acordada con el cliente <small>motivo; con esto no salta «equipo parado»</small><input name="espera" value="${esc(pr.espera_acordada || '')}" placeholder="p. ej. el cliente acaba la obra civil en febrero"></label>` : ''}
    ${!x.ini ? `<label class="chk"><input type="checkbox" name="reserva" ${pr.reserva ? 'checked' : ''}> Reserva: el cliente reserva y aún no se pide al proveedor</label>` : ''}
    ${pr.reserva && (pr.compras || []).some(po => po.docstatus === 0) && puede('finanzas') ? `<button type="button" class="pri" data-pedirprov="${esc(pr.name)}">Pedir al proveedor ahora</button>` : ''}
    <label class="chk"><input type="checkbox" name="sinm" ${pr.sin_montaje ? 'checked' : ''}> Sin montaje</label><label data-motivo ${pr.sin_montaje ? '' : 'hidden'}>Motivo<input name="motivo" value="${esc(pr.motivo_sin_montaje || '')}"></label>
@@ -3798,6 +3819,7 @@ async function guardarProgramacion(pr, x, f) {
     if (!dos && f2 && !(D.partes || []).some(p => p.tarea === f2.name)) await call('frappe.client.delete', { doctype: 'Task', name: f2.name }).catch(() => 0);
   }
   const campos = { fases_montaje: dos ? 'En 2 fases' : 'De una vez', sin_montaje: 0, nota_montaje: f.nota.value || null };
+  if (f.espera) campos.espera_acordada = f.espera.value.trim() || null;
   if (f.reserva) campos.reserva = f.reserva.checked ? 1 : 0;
   if (f.mant) Object.assign(campos, { mantenedora: f.mant.value || null, entrega_mantenedora: f.dman.value || null, montador_entrega: f.mman.value || null });
   await fijar('Project', pr.name, campos);
@@ -4055,7 +4077,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-irped],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-reserva],[data-irped],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4104,6 +4126,7 @@ function eventos() {
     else if (ds.mmini) accion(() => confirmarMontaje(ds.mmini, false));
     else if (ds.mmfin) formAcabarMontaje(ds.mmfin);
     else if (ds.mmparte) formParteMontador(ds.mmparte);
+    else if (ds.reserva) { const [n, v] = ds.reserva.split('|'); accion(() => cambiarReserva(n, v === '1')); }
     else if (ds.irped) { st.bqAbierto = false; ir('pedidos', { pedSel: ds.irped, pedf: '' }); }
     else if (t.hasAttribute('data-pedsel')) { st.pedSel = ds.pedsel || null; pintar(); }
     else if (t.hasAttribute('data-pedf')) { st.pedf = ds.pedf; pintar(); }
@@ -4128,7 +4151,9 @@ function eventos() {
     else if (ds.act === 'confirmar-sel') formConfirmarVarias(st.selFac || []);
     else if (ds.act === 'selfac-todas') { st.selFac = (D.facturas || []).filter(f => f.docstatus === 0).map(f => f.name); pintar(); }
     else if (t.hasAttribute('data-ffacv')) { st.ffacv = ds.ffacv; pintar(); }
-    else if (ds.cerrarprj) accion(async () => { const [n, est] = ds.cerrarprj.split('|'); await fijar('Project', n, { status: est }); await recargar(); toast(`Proyecto ${n}: ${ESTADO_PRJ[est]}`); });
+    else if (ds.cerrarprj) accion(async () => { const [n, est] = ds.cerrarprj.split('|');
+      if (est === 'Completed') { const pr = D.proyectos.find(p => p.name === n), sinRec = (pr?.compras || []).filter(po => (po.facturas || []).some(f => f.docstatus === 1) && !(po.recepciones || []).length), enAlm = pr && !pr.entrega && (pr.compras || []).some(po => (po.recepciones || []).length && esEquipo(po));
+        if (sinRec.length || enAlm) throw new Error(`No se puede terminar ${n}: ${[sinRec.length ? `compras facturadas sin su recepción (${sinRec.map(po => po.name).join(', ')})` : '', enAlm ? 'equipo recibido y aún no entregado en obra' : ''].filter(Boolean).join(' y ')}. Regístralo primero para que el coste real de la obra sea completo.`); } await fijar('Project', n, { status: est }); await recargar(); toast(`Proyecto ${n}: ${ESTADO_PRJ[est]}`); });
     else if (ds.entregar) accion(() => entregarEnObra(ds.entregar));
     else if (t.hasAttribute('data-rentp')) { st.rentP = ds.rentp || null; pintar(); }
     else if (ds.recibir) formRecibir(ds.recibir);
