@@ -124,7 +124,7 @@ async function cargar() {
     seguro('TV Firma', ['name', 'token', 'oferta', 'nombre', 'dni', 'email', 'acepta_oferta', 'acepta_contrato', 'acepta_docs', 'huella', 'navegador', 'creation', 'procesada'], [['procesada', '=', 0]], 'creation asc', 100),
   ]);
   D.firmasPendientes = firmas;
-  [D.montadores, D.mantenedoras, D.ajustes, D.recibos, D.plantillaPagos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'empleado', 'proveedor'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000), leer('Payment Terms Template', CFG.plantillaPagos).catch(() => null)]);
+  [D.montadores, D.mantenedoras, D.ajustes, D.recibos, D.plantillaPagos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'empleado', 'proveedor', 'token'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000), leer('Payment Terms Template', CFG.plantillaPagos).catch(() => null)]);
   D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
@@ -179,7 +179,7 @@ async function cargar() {
     seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500),
     seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus', 'item_code', 'item_name', 'project', 'warehouse', 'qty', 'valuation_rate'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt'),
     seguro('Purchase Order Item', ['parent', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Order'),
-    seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto', 'montador', 'actividad', 'causa'], [], 'fecha desc', 2000),
+    seguro('TV Parte', ['name', 'empresa', 'proveedor', 'orden_fabricacion', 'proyecto', 'tarea', 'fecha', 'operario', 'horas', 'avance', 'hito', 'descripcion', 'adjunto', 'montador', 'actividad', 'causa', 'origen'], [], 'fecha desc', 2000),
     seguro('Work Order', ['name', 'status', 'actual_start_date', 'actual_end_date', 'produced_qty', 'qty', 'planned_start_date', 'expected_delivery_date', 'production_item'], [['company', '=', CFG.olq.empresa]], 'creation desc', 500),
     seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500),
     seguro('Employee', ['name', 'employee_name', 'coste_hora', 'status'], [['company', '=', CFG.empresa], ['status', '=', 'Active']], 'employee_name asc', 500),
@@ -3266,7 +3266,7 @@ function vMisMontajes() {
     return `<div class="mmc ${hecho ? 'ok' : emp ? 'en' : hoyToca ? 'toca' : ''}"><b>${esc(sinDemo(p.customer || p.name))}</b><small>${esc([poblacionDe(p), m?.item_code, so?.name].filter(Boolean).join(' · '))}</small>
      <span>${esc(t.subject.replace('Montaje · ', ''))}${nom ? '' : ' · ' + esc(t.tecnico)}</span><span>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</span>${p.nota_montaje ? `<em>${esc(p.nota_montaje)}</em>` : ''}
      <div>${hecho ? `<span class="tag ok">✓ Acabado ${fmt(t.act_end_date)}</span>` : emp ? `<span class="tag">Empezado ${fmt(t.act_start_date)}</span> <button class="pri" data-mmfin="${esc(t.name)}">He acabado</button>` : `<button class="${hoyToca ? 'pri' : ''}" data-mmini="${esc(t.name)}">He empezado</button>`}
-     ${emp || hecho || hoyToca ? (() => { const ph = (D.partes || []).filter(x => x.tarea === t.name && f10(x.fecha) === hoy), h = ph.reduce((a, x) => a + (x.horas || 0), 0); return ph.length ? `<span class="tag ok">Parte de hoy: ${h} h${ph.some(x => x.causa) ? ' · incidencia' : ''}</span> <button class="lnk" data-mmparte="${esc(t.name)}">+ otro</button>` : `<button data-mmparte="${esc(t.name)}">Parte de hoy</button>`; })() : ''}</div></div>`; }).join('') || '<p class="vacio">No tienes montajes programados.</p>'}</div>`;
+     ${emp || hecho || hoyToca ? (() => { const ph = (D.partes || []).filter(x => x.tarea === t.name && f10(x.fecha) === hoy), h = ph.reduce((a, x) => a + (x.horas || 0), 0); const ext = montadorDe(t.tecnico)?.tipo === 'Externo' && (puede('finanzas') || puede('ajustes')); return (ext ? `<button data-parteext="${esc(t.name)}">Parte con foto</button> ` : '') + (ph.length ? `<span class="tag ok">Parte de hoy: ${h} h${ph.some(x => x.causa) ? ' · incidencia' : ''}</span> <button class="lnk" data-mmparte="${esc(t.name)}">+ otro</button>` : `<button data-mmparte="${esc(t.name)}">Parte de hoy</button>`); })() : ''}</div></div>`; }).join('') || '<p class="vacio">No tienes montajes programados.</p>'}</div>`;
 }
 async function confirmarMontaje(nombre, fin, extra = {}) {
   const t = D.proyectos.flatMap(p => p.tareas).find(x => x.name === nombre); if (!t) throw new Error('No encuentro el montaje');
@@ -3317,11 +3317,7 @@ function formParteMontador(tid) {
    <p class="lead" style="margin:0;font-size:12px">${emp ? 'Tus horas suman al coste de la obra en ERPNext.' : mon?.tipo === 'Externo' ? 'Montador externo: el coste va por su factura; el parte cuenta para la ocupación y los plazos.' : 'Este montador no está enlazado a un empleado: el parte cuenta para la ocupación, pero sus horas no suman coste en ERPNext. Enlázalo en Montadores y parámetros.'}</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar parte</button>`,
   async f => { const d = Object.fromEntries(new FormData(f)), h = +d.horas || 0; if (d.causa && !d.nota.trim()) throw new Error('Cuenta brevemente la incidencia en la nota');
-    const desc = [d.actividad, d.causa ? 'Incidencia: ' + d.causa : '', d.nota.trim()].filter(Boolean).join(' · ');
-    let ts = null;
-    if (emp && h > 0) ts = await validar(await crear({ doctype: 'Timesheet', company: CFG.empresa, employee: emp.name, parent_project: t.project, note: desc,
-      time_logs: [{ activity_type: 'Trabajo en obra', from_time: d.fecha + ' 08:00:00', hours: h, to_time: d.fecha + ' ' + String(8 + Math.min(15, Math.ceil(h))).padStart(2, '0') + ':00:00', project: t.project, task: t.name, costing_rate: emp.coste_hora || costeHoraMedio(), is_billable: 0, description: desc }] })).catch(e => { toast('Parte guardado, pero no el parte de horas: ' + e.message, true); return null; });
-    await crear({ doctype: 'TV Parte', empresa: CFG.empresa, proyecto: t.project, tarea: t.name, fecha: d.fecha, montador: t.tecnico, operario: t.tecnico, empleado: emp ? emp.name : null, timesheet: ts?.name || null, horas: h, avance: t.progress || 0, hito: d.causa ? 'Incidencia' : 'Avance', actividad: d.actividad, causa: d.causa || null, descripcion: desc });
+    await crearParte({ t, mon, fecha: d.fecha, horas: h, actividad: d.actividad, causa: d.causa, nota: d.nota, origen: 'App · ' + (USUARIO.nombre || USUARIO.id) });
     await recargar(); toast(d.causa ? 'Parte guardado con incidencia' : 'Parte guardado'); });
 }
 // Al acabar: si el montaje dura más que el estándar del modelo, se pide la causa (queda en la fase, para la pantalla de desviaciones).
@@ -3379,6 +3375,7 @@ function vOcupacion() {
    <div class="kpi"><small>Días programados sin parte</small><b style="${T('sinParte') ? 'color:var(--red)' : ''}">${T('sinParte')}</b><span>el montador no ha hecho el parte</span></div></div>
   <table style="font-size:13px"><tr><th>Montador</th><th>Tipo</th><th class="n">Días con parte</th><th class="n">Ocupación</th><th class="n">Programados</th><th class="n">Sin parte</th><th class="n">Horas</th><th class="n">Productivas</th><th class="n">Incidencias</th><th class="n">Obras</th>${puede('costes') ? '<th class="n">Coste horas</th>' : ''}</tr>
   ${filas.map(f => `<tr><td>${esc(f.m.nombre)}</td><td><small>${esc(f.m.tipo || '')}</small></td><td class="n">${f.dP} / ${labs.length}</td><td class="n">${barra(f.dP, L)} ${pct(f.dP, L)}</td><td class="n">${f.prog}</td><td class="n" style="${f.sinParte ? 'color:var(--red)' : ''}">${f.sinParte}</td><td class="n">${f.h}</td><td class="n">${pct(f.hp, f.h)}</td><td class="n">${f.inc}</td><td class="n">${f.obras}</td>${puede('costes') ? `<td class="n">${f.coste == null ? '<small>por factura</small>' : eur(f.coste)}</td>` : ''}</tr>`).join('')}</table>
+  ${tablaPartes(a, hasta)}
   <p class="lead" style="font-size:12px">El coste de los propios es horas × coste/hora de su empleado (o el medio si no está enlazado). El de los externos va por la factura de su pedido de montaje.</p>`;
 }
 // Pantalla 2 · margen por tipo de producto: familia, modelo o canal.
@@ -3414,6 +3411,112 @@ function vCostes() {
       ${o.r.extras.map(e => `<tr><td colspan="8"><small>Adicional de ${esc(sinDemo(e.po.supplier))}: ${esc(e.extra_concepto || '')} · ${eur(e.extra_importe)}${e.extra_repercutido ? ' · repercutido' : ' · no repercutido'}</small></td></tr>`).join('')}
       </table><button class="lnk" data-v="rentabilidad" data-rentp="${esc(o.p.name)}">ver la obra completa en Rentabilidad</button></td></tr>` : ''}`; }).join('') || '<tr><td colspan="9" class="vacio">Sin pedidos.</td></tr>'}</table>
   <p class="lead" style="font-size:12px">El escandallo va por partidas. Para bajar a cada componente del equipo (cabina, puertas, maniobra, horas de fábrica) hace falta que ON LEVEL cargue el coste de cada componente en sus listas de materiales.</p>`;
+}
+
+// ---------------------------------------------------------------- PARTES: enlace personal del montador (sin usuario) y partes de externos con foto
+// Un parte sale siempre de crearParte: queda como TV Parte en ERPNext y, si el montador es un empleado, sus horas como parte de horas (coste de la obra).
+async function crearParte({ t, mon, fecha, horas, actividad, causa, nota, archivo, origen }) {
+  const emp = mon?.empleado && (D.empleados || []).find(e => e.name === mon.empleado), h = +horas || 0;
+  const desc = [actividad, causa ? 'Incidencia: ' + causa : '', (nota || '').trim()].filter(Boolean).join(' · ');
+  let ts = null;
+  if (emp && h > 0) ts = await validar(await crear({ doctype: 'Timesheet', company: CFG.empresa, employee: emp.name, parent_project: t.project, note: desc,
+    time_logs: [{ activity_type: 'Trabajo en obra', from_time: fecha + ' 08:00:00', hours: h, to_time: fecha + ' ' + String(8 + Math.min(15, Math.ceil(h))).padStart(2, '0') + ':00:00', project: t.project, task: t.name, costing_rate: emp.coste_hora || costeHoraMedio(), is_billable: 0, description: desc }] })).catch(e => { toast('Parte guardado, pero no el parte de horas: ' + e.message, true); return null; });
+  const g = await crear({ doctype: 'TV Parte', empresa: CFG.empresa, proyecto: t.project, tarea: t.name, fecha, montador: mon?.nombre || t.tecnico, operario: mon?.nombre || t.tecnico, empleado: emp ? emp.name : null, timesheet: ts?.name || null, horas: h, avance: t.progress || 0, hito: causa ? 'Incidencia' : 'Avance', actividad, causa: causa || null, descripcion: desc || actividad, origen });
+  if (archivo) { const url = await subirArchivo(archivo, 'TV Parte', g.name, 'adjunto', true).catch(() => null); if (url) await fijar('TV Parte', g.name, { adjunto: url }); }
+  return g;
+}
+const tareasMontaje = (montador, dias = 10) => D.proyectos.filter(p => p.status !== 'Cancelled' && !p.sin_montaje).flatMap(p => { const { f1, f2 } = fasesDe(p); return [f1, f2].filter(t => t && t.tecnico && t.exp_start_date && (!montador || t.tecnico === montador) && (!t.act_end_date || f10(t.act_end_date) >= masDias(hoy, -dias)) && f10(t.exp_start_date) <= masDias(hoy, 30)).map(t => ({ p, t })); }).sort((a, b) => f10(a.t.exp_start_date).localeCompare(f10(b.t.exp_start_date)));
+const RUTA_PARTE = token => `parte/${token}`;
+// Página personal: la crea o la actualiza con las obras que el montador tiene asignadas. Se rehace al programar montajes.
+async function publicarEnlaceParte(nombre, nuevo) {
+  const mon = await leer('TV Montador', nombre); let token = mon.token;
+  if (!token || nuevo) { const a = new Uint8Array(18); crypto.getRandomValues(a); const viejo = token; token = [...a].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (viejo) { const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_PARTE(viejo)]], null, 5); for (const w of ex) await fijar('Web Page', w.name, { published: 0 }); }
+    await fijar('TV Montador', nombre, { token }); }
+  const obras = tareasMontaje(mon.nombre, 15).map(({ p, t }) => ({ tarea: t.name, proyecto: p.name, nombre: sinDemo(p.customer || p.project_name || p.name), poblacion: poblacionDe(p), fase: t.subject.replace('Montaje · ', ''), ini: f10(t.exp_start_date), fin: f10(t.exp_end_date) }));
+  const datos = JSON.stringify({ token, montador: mon.nombre, obras, causas: causasRetraso(), actividades: ACTIVIDADES, actualizado: hoy }).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
+  const html = `<div style="padding:40px;font:16px sans-serif">Cargando…</div><script type="application/json" id="tv-parte-data">${datos}</script>`;
+  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0], jsTV = pTV ? (await leer('Web Page', pTV.name)).javascript : '';
+  const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_PARTE(token)]], 'creation asc', 1);
+  if (ex.length) await fijar('Web Page', ex[0].name, { main_section_html: html, published: 1, javascript: cargador(fijadaDe(jsTV), pruebasDe(jsTV)) });
+  else await crear({ doctype: 'Web Page', title: `Partes de ${mon.nombre}`, route: RUTA_PARTE(token), published: 1, content_type: 'HTML', full_width: 1, show_title: 0, main_section_html: html, javascript: cargador(fijadaDe(jsTV), pruebasDe(jsTV)), meta_title: 'Partes de trabajo · TECNI-VALLÈS' });
+  return `${location.origin}/${RUTA_PARTE(token)}`;
+}
+async function refrescarEnlacesParte(nombres) { for (const n of [...new Set(nombres.filter(Boolean))]) { const m = montadorDe(n); if (m?.token) await publicarEnlaceParte(m.name).catch(e => console.warn('Enlace de partes', e)); } }
+function formEnlaceParte(nombre) {
+  accion(async () => { const m = (D.montadores || []).find(a => a.name === nombre), enlace = await publicarEnlaceParte(nombre); await recargar();
+    const texto = `Hola ${m?.nombre || ''}, este es tu enlace para enviar los partes de trabajo de TECNI-VALLÈS desde el móvil (guárdalo en la pantalla de inicio): ${enlace}`;
+    abrirCajon(`Enlace de partes · ${m?.nombre || nombre}`, `<p class="lead" style="margin:0">Enlace personal y privado: con él, ${esc(m?.nombre || '')} envía sus partes sin usuario ni contraseña. Ve las obras que tiene asignadas (se actualiza al programar). Si se pierde o lo tiene quien no debe, genera uno nuevo y el anterior deja de funcionar.</p>
+     <label>Enlace<textarea rows="2" readonly>${esc(enlace)}</textarea></label>
+     <div class="bar"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">WhatsApp</a>${m?.email ? `<a class="btn" href="mailto:${esc(m.email)}?subject=${encodeURIComponent('Tu enlace de partes')}&body=${encodeURIComponent(texto)}">Email</a>` : ''}<a class="btn" href="${esc(enlace)}" target="_blank" rel="noopener">Abrir</a><button type="button" data-enlacenuevo="${esc(nombre)}">Generar uno nuevo</button></div>`,
+    `<button type="button" data-cerrar>Cerrar</button><button class="pri" type="submit">Copiar enlace</button>`,
+    async () => { try { await navigator.clipboard.writeText(enlace); toast('Enlace copiado'); } catch { toast('Copia el enlace del recuadro', true); } },
+    cajon => cajon.querySelector('[data-enlacenuevo]').addEventListener('click', () => accion(async () => { await publicarEnlaceParte(nombre, true); cerrarCajon(); await recargar(); formEnlaceParte(nombre); toast('Enlace nuevo: el anterior ya no funciona'); }))); });
+}
+const dataURLaArchivo = (u, nombre) => { const [cab, b64] = u.split(','), tipo = (cab.match(/data:([^;]+)/) || [])[1] || 'image/jpeg', bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new File([a], nombre, { type: tipo }); };
+// Lo enviado desde los enlaces entra como TV Parte Web; al abrir la app, gestión lo convierte en parte si la clave es la del montador (si no, lo rechaza).
+async function procesarPartesWeb() {
+  const xs = await lista('TV Parte Web', ['name', 'token', 'montador', 'tarea', 'proyecto', 'fecha', 'horas', 'actividad', 'causa', 'nota', 'foto', 'estado'], [['estado', '=', 'Pendiente']], 'creation asc', 200).catch(() => []);
+  let n = 0;
+  const vistos = new Set();
+  for (const x of xs.concat(await lista('TV Parte Web', ['name', 'token', 'montador', 'tarea', 'proyecto', 'fecha', 'horas', 'actividad', 'causa', 'nota', 'foto', 'estado'], [['estado', 'is', 'not set']], 'creation asc', 200).catch(() => []))) {
+    if (vistos.has(x.name)) continue; vistos.add(x.name);
+    const mon = (D.montadores || []).find(a => a.token && a.token === x.token), t = mon && D.proyectos.flatMap(p => p.tareas).find(tt => tt.name === x.tarea);
+    if (!mon || !t || t.tecnico !== mon.nombre || !x.fecha || x.fecha > hoy || !(x.horas >= 0 && x.horas <= 16)) { await fijar('TV Parte Web', x.name, { estado: 'Rechazado', foto: null }); continue; }
+    const g = await crearParte({ t, mon, fecha: x.fecha, horas: x.horas, actividad: x.actividad, causa: (x.causa || '').slice(0, 140), nota: (x.nota || '').slice(0, 1000), archivo: /^data:image\//.test(x.foto || '') ? dataURLaArchivo(x.foto, `parte-${x.fecha}.jpg`) : null, origen: 'Enlace del montador' });
+    await fijar('TV Parte Web', x.name, { estado: 'Procesado', parte: g.name, foto: null }); n++;
+  }
+  return n;
+}
+// Página del enlace (sin usuario): obras asignadas, horas, actividad, incidencia y foto opcional.
+function paginaParte(root) {
+  let datos = null; try { datos = JSON.parse(document.getElementById('tv-parte-data').textContent); } catch {}
+  root.classList.add('comprador');
+  if (!datos) { root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b></header><main id="tv-main"><h1>Enlace no válido</h1><p class="lead">Este enlace de partes ya no funciona. Pide uno nuevo en la oficina.</p></main>`; return; }
+  const form = () => `<form id="tv-parte" novalidate style="display:grid;gap:12px;max-width:480px">
+    <label>Obra<select name="tarea" required>${datos.obras.length ? datos.obras.map(o => `<option value="${esc(o.tarea)}" ${o.ini <= hoy && (o.fin || o.ini) >= hoy ? 'selected' : ''}>${esc(o.nombre)}${o.poblacion ? ' · ' + esc(o.poblacion) : ''} · ${esc(o.fase)} (${fmt(o.ini)}${o.fin && o.fin !== o.ini ? ' → ' + fmt(o.fin) : ''})</option>`).join('') : '<option value="">No tienes obras asignadas</option>'}</select></label>
+    <div class="dos"><label>Fecha<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label><label>Horas<input name="horas" type="number" step="0.5" min="0" max="16" required value="8"></label></div>
+    <label>Qué has hecho<select name="actividad">${(datos.actividades || ACTIVIDADES).map(a => `<option>${esc(a)}</option>`).join('')}</select></label>
+    <label>¿Alguna incidencia?<select name="causa"><option value="">No, todo normal</option>${(datos.causas || []).map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+    <label>Nota <small>obligatoria si hay incidencia</small><textarea name="nota" rows="3"></textarea></label>
+    <label>Foto <small>opcional: el parte firmado, la obra o la incidencia</small><input name="foto" type="file" accept="image/*" capture="environment"></label>
+    <button class="pri" type="submit" style="font-size:18px;padding:14px">Enviar parte</button></form>`;
+  const pinta = msg => { root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="lead" style="margin:0">Partes de ${esc(datos.montador)}</span></header><main id="tv-main">${msg || `<h1>Parte de trabajo</h1><p class="lead">Rellénalo al acabar el día. Llega a la oficina y suma a la obra.</p>${form()}`}</main>`;
+    const f = $('#tv-parte'); if (!f) { $('[data-otro]')?.addEventListener('click', () => pinta()); return; }
+    f.addEventListener('submit', async e => { e.preventDefault(); if (!f.reportValidity() || !f.tarea.value) return toast('Elige la obra', true);
+      if (f.causa.value && !f.nota.value.trim()) return toast('Cuenta brevemente la incidencia en la nota', true);
+      const b = $('button[type=submit]', f); b.disabled = true; b.textContent = 'Enviando…';
+      try { const o = datos.obras.find(x => x.tarea === f.tarea.value), foto = f.foto.files[0] ? await reducirFoto(f.foto.files[0]) : null;
+        await enviarFormularioWeb('parte-de-montador-tecni-vallès', { doctype: 'TV Parte Web', token: datos.token, montador: datos.montador, tarea: o.tarea, proyecto: o.proyecto, fecha: f.fecha.value, horas: +f.horas.value, actividad: f.actividad.value, causa: f.causa.value || null, nota: f.nota.value.trim() || null, foto, navegador: navigator.userAgent.slice(0, 140) });
+        pinta(`<h1>¡Parte enviado!</h1><p class="lead">${esc(o.nombre)} · ${fmt(f.fecha.value)} · ${esc(f.horas.value)} h. Gracias.</p><button class="pri" data-otro style="font-size:18px;padding:14px">Enviar otro parte</button>`);
+      } catch (err) { toast(err.message, true); b.disabled = false; b.textContent = 'Enviar parte'; } }); };
+  pinta();
+}
+// Foto del móvil reducida a ~1280 px en JPEG para que el envío sea ligero.
+function reducirFoto(file) { return new Promise((ok, ko) => { const img = new Image(), u = URL.createObjectURL(file); img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.7)); }; img.onerror = () => ko(new Error('No se pudo leer la foto')); img.src = u; }); }
+// Parte de un externo: lo sube administración o el CFO con la foto del parte firmado, como los justificantes de los cobros.
+function formParteExterno(pref) {
+  const ms = (D.montadores || []).filter(a => a.activo), def = pref && D.proyectos.flatMap(p => p.tareas).find(t => t.name === pref), ini = def?.tecnico || (ms.find(a => a.tipo === 'Externo') || ms[0])?.nombre || '';
+  const opts = m => tareasMontaje(m, 60).map(({ p, t }) => `<option value="${esc(t.name)}" ${t.name === pref ? 'selected' : ''}>${esc(sinDemo(p.customer || p.name))} · ${esc(t.subject.replace('Montaje · ', ''))} (${fmt(t.exp_start_date)})</option>`).join('') || '<option value="">Sin montajes de este montador</option>';
+  abrirCajon('Parte con foto', `<p class="lead" style="margin:0">Para montadores externos (o cuando el parte llega en papel): sube la foto o el PDF del parte firmado. Queda en la obra con sus horas e incidencias, como el justificante de un cobro.</p>
+   <label>Montador<select name="mon">${ms.map(a => `<option ${a.nombre === ini ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('')}</select></label>
+   <label>Obra<select name="tarea" required>${opts(ini)}</select></label>
+   <div class="dos"><label>Fecha<input name="fecha" type="date" required value="${hoy}" max="${hoy}"></label><label>Horas<input name="horas" type="number" step="0.5" min="0" max="16" required value="8"></label></div>
+   <label>Actividad<select name="actividad">${ACTIVIDADES.map(a => `<option>${a}</option>`).join('')}</select></label>
+   <label>Incidencia<select name="causa"><option value="">Ninguna</option>${causasRetraso().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+   <label>Nota<textarea name="nota" rows="2"></textarea></label>
+   <label>Foto o PDF del parte firmado<input name="pdf" type="file" accept="application/pdf,image/*" required></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar parte</button>`,
+  async f => { const t = D.proyectos.flatMap(p => p.tareas).find(x => x.name === f.tarea.value); if (!t) throw new Error('Elige la obra'); if (!f.pdf.files[0]) throw new Error('Falta la foto o el PDF del parte');
+    if (f.causa.value && !f.nota.value.trim()) throw new Error('Cuenta brevemente la incidencia en la nota');
+    await crearParte({ t, mon: montadorDe(f.mon.value), fecha: f.fecha.value, horas: f.horas.value, actividad: f.actividad.value, causa: f.causa.value, nota: f.nota.value, archivo: f.pdf.files[0], origen: 'Subido por ' + (USUARIO.nombre || USUARIO.id) });
+    await recargar(); toast('Parte guardado con su foto'); },
+  cajon => { const f = $('form', cajon); f.mon.addEventListener('change', () => { f.tarea.innerHTML = opts(f.mon.value); }); });
+}
+function tablaPartes(a, b) {
+  const ps = (D.partes || []).filter(x => x.montador && (!a || f10(x.fecha) >= a) && (!b || f10(x.fecha) <= b)).slice(0, 60), nomP = n => { const p = D.proyectos.find(x => x.name === n); return p ? sinDemo(p.customer || p.name) : n; };
+  return `<h2 style="margin-top:20px">Partes del periodo ${puede('finanzas') || puede('ajustes') ? '<button class="lnk" data-parteext>+ parte con foto (externos o en papel)</button>' : ''}</h2>
+  ${ps.length ? `<table style="font-size:13px"><tr><th>Fecha</th><th>Montador</th><th>Obra</th><th class="n">Horas</th><th>Actividad</th><th>Incidencia</th><th>Origen</th><th></th></tr>${ps.map(x => `<tr><td>${fmt(x.fecha)}</td><td>${esc(x.montador)}</td><td>${esc(nomP(x.proyecto))}</td><td class="n">${x.horas || 0}</td><td>${esc(x.actividad || '')}</td><td>${x.causa ? `<span class="tag red">${esc(x.causa)}</span>` : ''}</td><td><small>${esc(x.origen || 'App')}</small></td><td>${verPdf(x.adjunto)} ${erpDoc('TV Parte', x.name)}</td></tr>`).join('')}</table>` : '<p class="vacio">Sin partes en este periodo.</p>'}`;
 }
 
 // Enlaces a los artefactos de Claude del proyecto (pizarra y hoja). Son privados de quien los creó hasta que los comparte desde Claude.
@@ -3500,6 +3603,7 @@ async function guardarProgramacion(pr, x, f) {
   if (f.mant) Object.assign(campos, { mantenedora: f.mant.value || null, entrega_mantenedora: f.dman.value || null, montador_entrega: f.mman.value || null });
   await fijar('Project', pr.name, campos);
   await tras(pr.name);
+  refrescarEnlacesParte([f.m1?.value, f.m2?.value, x.f1?.tecnico, x.f2?.tecnico]).catch(() => 0);
   toast(prog ? 'Montaje programado' : 'Guardado');
 }
 
@@ -3508,7 +3612,7 @@ function vCatalogos() {
   const num = (k, v, w = 70) => `<input type="number" data-param="${k}" value="${v}" style="width:${w}px" ${dir ? '' : 'disabled'}>`;
   return `<h1>Montadores y parámetros</h1><p class="lead">Catálogos del tablero de montajes, editables sin programador. Los cambios se guardan al salir de cada casilla y quedan en el historial de ERPNext.</p>
   <h2>Montadores <button class="lnk" data-addmontador>+ añadir</button></h2>
-  <table><tr><th>Nombre</th><th>Email (avisos)</th><th>Usuario de la app</th><th>Empleado <small>(coste/hora)</small></th><th>Tipo</th><th>Activo</th><th>Montajes programados</th></tr>${(D.montadores || []).map(a => `<tr><td>${esc(a.nombre)}</td><td><input type="email" data-mont="${esc(a.name)}|email" value="${esc(a.email || '')}" style="width:190px" ${dir ? '' : 'disabled'}></td><td><input data-mont="${esc(a.name)}|usuario" value="${esc(a.usuario || '')}" placeholder="email de acceso" style="width:190px" ${dir ? '' : 'disabled'}></td><td><select data-mont="${esc(a.name)}|empleado" ${dir ? '' : 'disabled'} style="max-width:180px"><option value="">${a.tipo === 'Externo' ? '— (externo)' : '—'}</option>${(D.empleados || []).map(e => `<option value="${esc(e.name)}" ${e.name === a.empleado ? 'selected' : ''}>${esc(sinDemo(e.employee_name))}</option>`).join('')}</select></td><td><select data-mont="${esc(a.name)}|tipo"><option ${a.tipo === 'Propio' ? 'selected' : ''}>Propio</option><option ${a.tipo === 'Externo' ? 'selected' : ''}>Externo</option></select></td><td><input type="checkbox" data-mont="${esc(a.name)}|activo" ${a.activo ? 'checked' : ''} style="width:auto"></td><td><small>${ocupaciones(null).filter(o => o.quien === a.nombre && o.fin >= hoy).map(o => `${fmt(o.ini)}–${fmt(o.fin)} ${esc(sinDemo(o.p.customer || ''))}`).join(' · ') || '—'}</small></td></tr>`).join('')}</table>
+  <table><tr><th>Nombre</th><th>Email (avisos)</th><th>Usuario de la app</th><th>Empleado <small>(coste/hora)</small></th><th>Partes</th><th>Tipo</th><th>Activo</th><th>Montajes programados</th></tr>${(D.montadores || []).map(a => `<tr><td>${esc(a.nombre)}</td><td><input type="email" data-mont="${esc(a.name)}|email" value="${esc(a.email || '')}" style="width:190px" ${dir ? '' : 'disabled'}></td><td><input data-mont="${esc(a.name)}|usuario" value="${esc(a.usuario || '')}" placeholder="email de acceso" style="width:190px" ${dir ? '' : 'disabled'}></td><td><select data-mont="${esc(a.name)}|empleado" ${dir ? '' : 'disabled'} style="max-width:180px"><option value="">${a.tipo === 'Externo' ? '— (externo)' : '—'}</option>${(D.empleados || []).map(e => `<option value="${esc(e.name)}" ${e.name === a.empleado ? 'selected' : ''}>${esc(sinDemo(e.employee_name))}</option>`).join('')}</select></td><td>${dir ? `<button class="lnk" data-enlaceparte="${esc(a.name)}">${a.token ? 'enlace ✓' : 'crear enlace'}</button>` : (a.token ? '✓' : '—')}</td><td><select data-mont="${esc(a.name)}|tipo"><option ${a.tipo === 'Propio' ? 'selected' : ''}>Propio</option><option ${a.tipo === 'Externo' ? 'selected' : ''}>Externo</option></select></td><td><input type="checkbox" data-mont="${esc(a.name)}|activo" ${a.activo ? 'checked' : ''} style="width:auto"></td><td><small>${ocupaciones(null).filter(o => o.quien === a.nombre && o.fin >= hoy).map(o => `${fmt(o.ini)}–${fmt(o.fin)} ${esc(sinDemo(o.p.customer || ''))}`).join(' · ') || '—'}</small></td></tr>`).join('')}</table>
   <h2>Empresas mantenedoras <button class="lnk" data-addmant>+ añadir</button></h2><p>${(D.mantenedoras || []).map(m => `<span class="tag">${esc(m.name)}</span>`).join(' ') || '—'} <small style="color:var(--mut)">por defecto: ${esc(P.mantenedora)}</small></p>
   <h2>Modelos</h2><table style="font-size:13px"><tr><th>Modelo</th><th>Familia</th><th>Entrega a mantenedora</th><th class="n">Días fase 1</th><th class="n">Días fase 2</th></tr>${mods.map(p => `<tr><td>${esc(p.item_code)} · ${esc(p.item_name)}</td><td><small>${esc(p.item_group)}</small></td><td><input type="checkbox" data-modelo="${esc(p.item_code)}|requiere_mantenedora" ${p.requiere_mantenedora ? 'checked' : ''} style="width:auto" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f1" value="${p.dias_montaje_f1 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f2" value="${p.dias_montaje_f2 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td></tr>`).join('')}</table>
   <p class="lead" style="font-size:12px">Días orientativos: proponen la fecha de fin al programar. Valores iniciales provisionales: revísalos.</p>
@@ -3751,7 +3855,7 @@ async function accion(fn) { try { await fn(); } catch (e) { toast(e.message || S
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -3800,6 +3904,9 @@ function eventos() {
     else if (ds.mmini) accion(() => confirmarMontaje(ds.mmini, false));
     else if (ds.mmfin) formAcabarMontaje(ds.mmfin);
     else if (ds.mmparte) formParteMontador(ds.mmparte);
+    else if (ds.enlaceparte) formEnlaceParte(ds.enlaceparte);
+    else if (ds.enlacenuevo) accion(async () => { await publicarEnlaceParte(ds.enlacenuevo, true); cerrarCajon(); await recargar(); formEnlaceParte(ds.enlacenuevo); toast('Enlace nuevo: el anterior ya no funciona'); });
+    else if (t.hasAttribute('data-parteext')) formParteExterno(ds.parteext || null);
     else if (ds.ocper) { st.ocper = ds.ocper; pintar(); }
     else if (ds.mgr) { st.mgr = ds.mgr; pintar(); }
     else if (ds.mest) { st.mest = ds.mest; pintar(); }
@@ -4104,6 +4211,7 @@ async function iniciar() {
   const u = await usuario();
   USUARIO.id = u; USUARIO.nombre = (cookie('full_name') || '').replace(/^"|"$/g, ''); USUARIO.empleado = cookie('system_user') === 'yes';
   if (/^\/firma\//.test(location.pathname) && !USUARIO.empleado) { paginaFirma(root); return; }
+  if (/^\/parte\//.test(location.pathname)) { paginaParte(root); return; }
   const enHome = location.pathname.replace(/\/$/, '') === '/home';
   if ((!u || u === 'Guest') && !enHome) {
     root.classList.add('comprador');
@@ -4157,6 +4265,7 @@ async function iniciar() {
   if (esGestion) sincronizarHome().then(n => { if (n) pintar(); }).catch(e => console.warn('Home', e));
   if (esGestion) conciliarVisitas().then(async n => { if (n) { await recargar(); toast(`${n} visita(s) técnica(s) creadas para leads y solicitudes que no la tenían`); } }).catch(e => console.warn('Visitas', e));
   sincronizarObras().then(async n => { const m = await sincronizarLeads().catch(() => 0); if (n || m) await recargar(); }).catch(e => console.warn('Obras', e));
+  if (puede('finanzas') || puede('ajustes') || USUARIO.perfiles.includes('proyectos')) procesarPartesWeb().then(async n => { if (n) { await recargar(); toast(`${n} parte(s) de montadores recibidos por enlace`); } }).catch(e => console.warn('Partes', e));
   if (esGestion) procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
   if (puede('finanzas')) lanzarCobrosValidados().then(async n => { if (n) { await recargar(); toast(`${n} cobro(s) validados en ERPNext: facturas del hito y producción lanzadas`); } }).catch(e => console.warn('Cobros validados', e));
