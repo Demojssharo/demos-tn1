@@ -320,7 +320,7 @@ const grupoDe = v => (GRUPOS.find(g => g[3].includes(v) || (g[4] || []).includes
 const USUARIO = { id: '', nombre: '', empleado: false };
 const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
 try { st.periodo = localStorage.getItem('tv-periodo') || 'ytd'; } catch {}
-function ir(v, extra) { if (!VISTAS.some(x => x[0] === v)) v = 'panel'; Object.assign(st, extra || {}); if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); st.vista = v; pintar(); $('#tv-main').scrollTop = 0; document.body.classList.remove('tv-menu-open'); }
+function ir(v, extra) { cerrarCajon(); if (!VISTAS.some(x => x[0] === v)) v = 'panel'; Object.assign(st, extra || {}); if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v); st.vista = v; pintar(); $('#tv-main').scrollTop = 0; document.body.classList.remove('tv-menu-open'); }
 
 // ---------------------------------------------------------------- estilos
 const CSS = `
@@ -1323,7 +1323,7 @@ const verPdf = url => url ? `<a class="btn" href="${esc(url)}" target="_blank" r
 function filaHito(p) {
   const acc = p.estado === 'Por validar' ? `${verPdf(p.pe.justificante)}<button class="pri" data-validarcobro="${esc(p.pe.name)}">Validar cobro</button>`
     : p.estado === 'Cobrado' ? verPdf(p.pe?.justificante) : `<button class="pri" data-cobro="${esc(p.so.name + '|' + p.name)}">Registrar cobro</button>`;
-  const fac = p.factura ? `${erpDoc('Sales Invoice', p.factura.name)} ${tagDoc(estadoFactura(p.factura), p.factura.docstatus)}` : `<button class="lnk" data-facturar="${esc(p.so.name + '|' + p.name)}">Facturar</button>`;
+  const fac = p.factura ? `${erpDoc('Sales Invoice', p.factura.name)} ${tagDoc(estadoFactura(p.factura), p.factura.docstatus)}${p.factura.docstatus === 0 && puede('finanzas') ? ` <button class="lnk" data-confirmarfac="${esc(p.factura.name)}">confirmar</button>` : ''}` : `<button class="lnk" data-facturar="${esc(p.so.name + '|' + p.name)}">Facturar</button>`;
   return `<tr><td>${esc(nombreHito(p))}<br><small>${fac}</small></td><td>${fmt(p.due_date)}</td><td class="n">${eur(p.payment_amount)}</td><td>${tagEstado(p.estado)}${p.pe?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
 }
 function formCobro(clave) {
@@ -1371,7 +1371,8 @@ function formValidarCobro(name) {
     if (mov) await conciliar(mov.name, 'Payment Entry', pe.name, pe.paid_amount).catch(e => console.warn('Conciliar', e));
     let msg = 'Cobro validado' + await trasCobro(so, p, primero);
     if (await conciliarCliente(so.customer).catch(() => 0)) msg += ' · aplicado a su factura';
-    await recargar(); toast(msg);
+    await recargar(); const fb = (D.facturas || []).find(x => x.docstatus === 0 && x.tv_hito === p?.name);
+    if (fb && puede('finanzas')) { toast(msg + ` · la factura ${fb.name} sigue en borrador`); setTimeout(() => formConfirmarFactura(fb.name), 400); } else toast(msg);
   });
 }
 // Lo que pasa al validar un cobro (desde la app o desde ERPNext): factura del hito en borrador y, si es el anticipo, se lanza la producción.
@@ -1724,11 +1725,11 @@ async function cargarCuadro(a) {
   return { tipo: Object.fromEntries(cuentas.map(c => [c.name, c])), gl, saldoCaja, cierres, caja };
 }
 // Regla única de estado de obra (KPI, tabla, burbujas y alertas): crítica si margen < objetivo, horas > umbral o retraso > umbral; vigilar si se acerca.
-function estadoObra({ status, sinPres, pctProy, hPct, retraso }) {
-  const m = !sinPres && pctProy < CFG.margenObjetivo, h = hPct > CFG.umbralHoras, r = retraso > CFG.umbralRetraso;
-  const critica = status === 'Open' && (m || h || r);
+function estadoObra({ status, sinPres, pctProy, hPct, retraso, desv = 0 }) {
+  const m = !sinPres && pctProy < CFG.margenObjetivo, h = hPct > CFG.umbralHoras, r = retraso > CFG.umbralRetraso, sc = PARAM().sobrecoste > 0 && -desv >= PARAM().sobrecoste;
+  const critica = status === 'Open' && (m || h || r || sc);
   const vigilar = !critica && (sinPres || (!sinPres && pctProy < CFG.margenObjetivo + 5) || hPct > CFG.umbralHoras / 2 || retraso > 0);
-  const motivo = critica ? [m ? 'margen' : '', h ? 'horas' : '', r ? 'plazo' : ''] : [sinPres ? 'sin presupuesto de coste' : '', !sinPres && pctProy < CFG.margenObjetivo + 5 ? `margen a menos de 5 puntos del objetivo (${CFG.margenObjetivo} %)` : '', hPct > CFG.umbralHoras / 2 ? 'horas por encima de lo previsto' : '', retraso > 0 ? 'alguna fase con retraso' : ''];
+  const motivo = critica ? [m ? 'margen' : '', sc ? `sobrecoste de ${eur(-desv)}` : '', h ? 'horas' : '', r ? 'plazo' : ''] : [sinPres ? 'sin presupuesto de coste' : '', !sinPres && pctProy < CFG.margenObjetivo + 5 ? `margen a menos de 5 puntos del objetivo (${CFG.margenObjetivo} %)` : '', hPct > CFG.umbralHoras / 2 ? 'horas por encima de lo previsto' : '', retraso > 0 ? 'alguna fase con retraso' : ''];
   return { critica, sem: critica ? 'red' : vigilar ? 'amb' : 'ok', motivo: motivo.filter(Boolean).join(', ') };
 }
 // Enlace a la PyG de ERPNext filtrada por proyectos (el filtro admite una lista en JSON).
@@ -1755,7 +1756,7 @@ function cuadro() {
     const retraso = Math.max(0, ...p.tareas.filter(t => t.status !== 'Completed' && t.exp_end_date && t.exp_end_date.slice(0, 10) < hoy).map(t => diasDesde(t.exp_end_date)));
     const mPres = r.T.venta - r.T.previsto, mProy = r.T.venta - r.T.cierre, pctProy = r.T.venta ? mProy / r.T.venta * 100 : 0, hPct = hP ? (hR - hP) / hP * 100 : 0;
     const sinPres = r.T.previsto - (r.filas.find(f => f.p === 'Mano de obra propia')?.previsto || 0) < 0.5, pctPres = r.T.venta ? mPres / r.T.venta * 100 : 0;
-    return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, pctPres, sinPres, desv: sinPres ? 0 : mProy - mPres, ...estadoObra({ status: p.status, sinPres, pctProy, hPct, retraso }) };
+    return { p, r, g, hP, hR, hPct, retraso, mPres, mProy, pctProy, pctPres, sinPres, desv: sinPres ? 0 : mProy - mPres, ...estadoObra({ status: p.status, sinPres, pctProy, hPct, retraso, desv: sinPres ? 0 : mProy - mPres }) };
   });
   return { per, C, res, cerrado, obras, porProy, saldoAnt };
 }
@@ -2030,9 +2031,9 @@ async function comprobar() {
     linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&account=${encodeURIComponent(JSON.stringify(caja))}&group_by=Group%20by%20Voucher%20(Consolidated)`), linkRep('Accounts Receivable', `&report_date=${hoy}`), linkRep('Accounts Payable', `&report_date=${hoy}`),
     ...prjs.slice(0, 5).map(n => linkRep('General Ledger', `&project=${encodeURIComponent(JSON.stringify([n]))}&from_date=${HOY.getFullYear()}-01-01&to_date=${hoy}`))];
   const fallos = [];
-  for (const a of enl) { const href = (a.match(/href="([^"]+)"/) || [])[1]; if (!href) continue; const u = new URL(href, location.origin), rep = decodeURIComponent(u.pathname.split('/query-report/')[1] || ''), f = {};
+  await Promise.all(enl.map(async a => { const href = (a.match(/href="([^"]+)"/) || [])[1]; if (!href) return; const u = new URL(href, location.origin), rep = decodeURIComponent(u.pathname.split('/query-report/')[1] || ''), f = {};
     u.searchParams.forEach((v, k) => { try { f[k] = /^\[/.test(v) ? JSON.parse(v) : v; } catch { f[k] = v; } }); if (f.period_start_date) { f.from_fiscal_year = f.period_start_date.slice(0, 4); f.to_fiscal_year = (f.period_end_date || f.period_start_date).slice(0, 4); }
-    await call('frappe.desk.query_report.run', { report_name: rep, filters: f }).catch(e => fallos.push(`${rep}: ${e.message}`)); }
+    await call('frappe.desk.query_report.run', { report_name: rep, filters: f }).catch(e => fallos.push(`${rep}: ${e.message}`)); }));
   r.push({ id: 'enlaces', titulo: 'Los enlaces a informes de ERPNext abren sin error', ok: !fallos.length, nivel: 'error', detalle: fallos.length ? fallos.join(' | ') : `${enl.length} informes probados (PyG por obra y de compañía, mayor de bancos y de obras, antigüedad de clientes y proveedores)` });
   return { r, hora: new Date() };
 }
@@ -3086,7 +3087,7 @@ function vEntregas() {
 
 // ---------------------------------------------------------------- TABLERO DE MONTAJES (particulares)
 // Mandan las fechas: la columna de cada pedido se calcula con las fechas del proveedor y del montaje; nadie la mueve a mano.
-const PARAM = () => ({ aviso: +(D.ajustes?.aviso_proveedor_dias ?? 7), parado: +(D.ajustes?.parado_dias ?? 30), reclamar: +(D.ajustes?.reclamar_40_dias ?? 2), margen: +(D.ajustes?.margen_puntos ?? 2), mantenedora: D.ajustes?.mantenedora_defecto || 'ASPRAT' });
+const PARAM = () => ({ sobrecoste: +(D.ajustes?.sobrecoste_critico ?? 2000), aviso: +(D.ajustes?.aviso_proveedor_dias ?? 7), parado: +(D.ajustes?.parado_dias ?? 30), reclamar: +(D.ajustes?.reclamar_40_dias ?? 2), margen: +(D.ajustes?.margen_puntos ?? 2), mantenedora: D.ajustes?.mantenedora_defecto || 'ASPRAT' });
 const laborable = d => { const x = pd(d), w = x.getDay(); return w !== 0 && w !== 6 && !(D.festivos || new Set()).has(d); };
 const finLaborable = (ini, n) => { let d = ini, k = laborable(d) ? 1 : 0; while (k < Math.max(1, n)) { d = masDias(d, 1); if (laborable(d)) k++; } return d; };
 const sigLaborable = d => { let x = masDias(d, 1); while (!laborable(x)) x = masDias(x, 1); return x; };
@@ -3134,7 +3135,8 @@ function bloqueFacturacionPedidos() {
   const S = (fn, k = 'debe') => todos.filter(fn).reduce((t, r) => t + r[k], 0), n = fn => todos.filter(fn).length, fin = puede('finanzas');
   const celda = h => { const t = { facturado: `<span class="tag ok">✓ ${h.acum} %</span>`, vencido: `<span class="tag red">${h.acum} % · hace ${h.dias} d</span>`, falta: `<span class="tag amb">${h.acum} % · toca</span>`, pendiente: `<small>${h.acum} % · ${fmt(h.cuando)}</small>`, 'sin fecha': `<small>${h.acum} % · sin fecha</small>` }[h.estado];
     return `${t}${h.borrador ? `<br><small>${erpDoc('Sales Invoice', h.borrador.name)} en borrador</small>` : ''}`; };
-  const accion = r => { const h = r.sig; if (!fin || !h || !h.toca) return ''; if (h.borrador) return `<button class="lnk" data-confirmarfac="${esc(h.borrador.name)}">Confirmar factura</button>`;
+  const accion = r => { const hb = r.hs.find(x => x.borrador); if (fin && hb) return `<button class="pri" data-confirmarfac="${esc(hb.borrador.name)}" title="Factura en borrador: no cuenta en ingresos ni en el IVA hasta confirmarla">Confirmar factura ${hb.pct} %</button>`;
+    const h = r.sig; if (!fin || !h || !h.toca) return '';
     return h.p.factura || (D.facturas || []).some(f => f.docstatus === 1 && f.tv_hito === h.p.name) ? '' : `<button class="pri" data-facturar="${esc(r.so.name + '|' + h.p.name)}">Facturar ${h.pct} %</button>`; };
   return `<div class="kpis"><div class="kpi"><small>Vencido por facturar</small><b style="color:var(--red)">${eur(S(r => r.estado === 'VENCIDO'))}</b><span>${n(r => r.estado === 'VENCIDO')} pedido(s) · más de ${PARAM().reclamar} días</span></div>
    <div class="kpi"><small>Toca facturar</small><b>${eur(S(r => r.estado === 'FALTA'))}</b><span>${n(r => r.estado === 'FALTA')} pedido(s)</span></div>
@@ -3358,7 +3360,7 @@ function vCatalogos() {
   <h2>Modelos</h2><table style="font-size:13px"><tr><th>Modelo</th><th>Familia</th><th>Entrega a mantenedora</th><th class="n">Días fase 1</th><th class="n">Días fase 2</th></tr>${mods.map(p => `<tr><td>${esc(p.item_code)} · ${esc(p.item_name)}</td><td><small>${esc(p.item_group)}</small></td><td><input type="checkbox" data-modelo="${esc(p.item_code)}|requiere_mantenedora" ${p.requiere_mantenedora ? 'checked' : ''} style="width:auto" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f1" value="${p.dias_montaje_f1 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td><td class="n"><input type="number" min="0" data-modelo="${esc(p.item_code)}|dias_montaje_f2" value="${p.dias_montaje_f2 || 0}" style="width:60px" ${dir ? '' : 'disabled'}></td></tr>`).join('')}</table>
   <p class="lead" style="font-size:12px">Días orientativos: proponen la fecha de fin al programar. Valores iniciales provisionales: revísalos.</p>
   <h2>Parámetros de avisos ${dir ? '' : '<small style="font-weight:400">(los cambia dirección)</small>'}</h2>
-  <table><tr><td>Pasar a «Por programar» antes de la fecha del proveedor</td><td>${num('aviso_proveedor_dias', P.aviso)} días</td></tr><tr><td>Equipo parado: disponible sin fecha de montaje</td><td>${num('parado_dias', P.parado)} días</td></tr><tr><td>Reclamar la factura del 40 % tras empezar el montaje</td><td>${num('reclamar_40_dias', P.reclamar)} días</td></tr><tr><td>Margen para dar un hito por facturado</td><td>${num('margen_puntos', P.margen)} puntos</td></tr></table>
+  <table><tr><td>Pasar a «Por programar» antes de la fecha del proveedor</td><td>${num('aviso_proveedor_dias', P.aviso)} días</td></tr><tr><td>Equipo parado: disponible sin fecha de montaje</td><td>${num('parado_dias', P.parado)} días</td></tr><tr><td>Reclamar la factura del 40 % tras empezar el montaje</td><td>${num('reclamar_40_dias', P.reclamar)} días</td></tr><tr><td>Margen para dar un hito por facturado</td><td>${num('margen_puntos', P.margen)} puntos</td></tr><tr><td>Sobrecoste que hace crítica una obra aunque el margen siga por encima del objetivo (0 = no aplicar)</td><td>${num('sobrecoste_critico', P.sobrecoste, 90)} €</td></tr></table>
   <h2>Hitos de facturación por defecto ${dir ? '' : '<small style="font-weight:400">(los cambia dirección)</small>'}</h2>
   ${D.plantillaPagos ? `<p class="lead" style="font-size:13px;margin:0">Se aplican a los pedidos nuevos. Cada pedido se puede cambiar en Facturación (botón %).</p><table data-plantilla><tr><th>Hito</th><th class="n">%</th><th class="n">Acumulado</th></tr>${D.plantillaPagos.terms.map((r, k, a) => `<tr><td>${esc(r.payment_term)}</td><td class="n"><input type="number" step="0.01" min="0" max="100" data-plantpct="${k}" value="${+r.invoice_portion}" style="width:70px" ${dir ? '' : 'disabled'}></td><td class="n">${a.slice(0, k + 1).reduce((t, x) => t + +x.invoice_portion, 0)} %</td></tr>`).join('')}</table>${dir ? '<button data-act="guardar-plantilla">Guardar % por defecto</button>' : ''}` : '<p class="vacio">No encuentro la plantilla de cobros.</p>'}
   <h2>Avisos por email ${dir ? '' : '<small style="font-weight:400">(los cambia dirección)</small>'}</h2>
