@@ -3571,7 +3571,7 @@ async function vigilarCambios() {
 }
 
 // Bandeja de Hoy: lo que toca hacer, con su botón. Cada perfil ve lo suyo.
-function tareasHoy() {
+function bandejaHoy() {
   const fin = puede('finanzas'), mont = USUARIO.perfiles.some(p => ['direccion', 'comercial', 'proyectos', 'tecnico'].includes(p)), com = USUARIO.perfiles.some(p => ['direccion', 'comercial'].includes(p)), out = [];
   const add = (tipo, cls, txt, desde, boton, orden) => out.push({ tipo, cls, txt, desde, boton, orden });
   if (fin) {
@@ -3588,7 +3588,7 @@ function tareasHoy() {
   return out.sort((a, b) => a.orden - b.orden);
 }
 function vHoy() {
-  const xs = tareasHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F), d = new Date();
+  const xs = bandejaHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F), d = new Date();
   const borr = (D.facturas || []).filter(f => f.docstatus === 0), mon = montajesActivos();
   const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-hoyf="${esc(f)}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
   return `<h1>Hoy, ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><p class="lead">Lo que te toca hacer, por urgencia. Cada acción se hace desde aquí.</p>
