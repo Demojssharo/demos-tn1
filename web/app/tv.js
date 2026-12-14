@@ -2113,14 +2113,60 @@ async function comprobar() {
     r.push({ id: 'cierre', titulo: `Nada contabilizado en periodos cerrados (hasta ${fmt(cierre)}) después de cerrarlos`, ok: !tarde.length, nivel: 'error', detalle: tarde.length ? [...new Set(tarde.map(e => `${e.voucher_no} (${fmt(e.posting_date)}, ${(e.owner || '').split('@')[0]})`))].slice(0, 6).join(' | ') : 'Correcto' }); }
   return { r, hora: new Date() };
 }
+// Pendientes de configuración y usuarios: se calculan leyendo el ERP y desaparecen solos cuando se resuelven.
+async function cargarPendientesCfg() {
+  const r = [], add = (grupo, txt, como, ok) => r.push({ grupo, txt, como, ok }), s = p => p.catch(() => null), Y = HOY.getFullYear();
+  const sv = f => s(call('frappe.client.get_single_value', { doctype: 'System Settings', field: f }));
+  const [ba, hlName, monts, users, roles, perms, ps, aj, cli, gh, ...sys] = await Promise.all([
+    s(call('frappe.client.get_value', { doctype: 'Bank Account', filters: { name: CFG.cuentaBanco }, fieldname: ['iban', 'bank_account_no'] })),
+    s(call('frappe.client.get_value', { doctype: 'Company', filters: { name: CFG.empresa }, fieldname: 'default_holiday_list' })),
+    s(lista('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'token'], [['activo', '=', 1]], 'nombre asc', 100)),
+    s(lista('User', ['name', 'full_name', 'last_login'], [['enabled', '=', 1], ['user_type', '=', 'System User'], ['name', 'not in', ['Administrator', 'Guest']]], 'name asc', 200)),
+    s(lista('Has Role', ['parent', 'role'], [['parenttype', '=', 'User']], null, 3000, 'User')),
+    s(lista('Custom DocPerm', ['parent', 'role', 'write'], [['parent', 'in', ['TV Ajustes', 'TV Montador']], ['write', '=', 1]], null, 100)),
+    s(lista('Property Setter', ['field_name', 'value'], [['doc_type', '=', 'Payment Schedule'], ['property', '=', 'permlevel']], null, 50)),
+    s(leer('TV Ajustes', 'TV Ajustes')),
+    s(lista('Customer', ['name'], [['customer_name', 'like', '%(Prueba)%']], null, 100)),
+    s(fetch('https://api.github.com/repos/Demojssharo/demos-tn1').then(x => x.ok ? x.json() : { private: true })),
+    sv('enable_two_factor_auth'), sv('session_expiry'), sv('allow_consecutive_login_attempts'), sv('minimum_password_score')]);
+  // Configuración
+  if (ba && !ba.iban) add('Configuración', 'Falta el IBAN de la cuenta bancaria de la empresa: sale en las facturas y en los cobros.', 'Cópialo del certificado del banco en la cuenta bancaria del ERP.');
+  if (aj && !aj.tarifa_real) add('Configuración', 'La tarifa de precios real no está cargada: el configurador usa precios de prueba.', 'Pasa la tarifa; cuando esté cargada, márcala como hecha.', 'tarifa_real');
+  const hl = hlName?.default_holiday_list && await s(leer('Holiday List', hlName.default_holiday_list));
+  if (!hl) add('Configuración', 'La empresa no tiene calendario de festivos.', 'Asigna un calendario de festivos a la empresa.');
+  else [Y, ...(HOY.getMonth() >= 9 ? [Y + 1] : [])].forEach(y => { const n = (hl.holidays || []).filter(h => !h.weekly_off && h.holiday_date.startsWith(y) && /local/i.test(h.description || '')).length; if (n < 2) add('Configuración', `Faltan los festivos locales de ${y} en el calendario (${n} de 2).`, 'Se cargan cuando la Generalitat publica la orden (normalmente en diciembre).'); });
+  const sx = { fa: +sys[0], ses: parseInt(sys[1] || '0', 10), int: +sys[2], pw: +sys[3] };
+  const segs = [!sx.fa && 'verificación en dos pasos desactivada', sx.ses > 24 && `sesión de ${sys[1]} h`, sx.int > 5 && `${sx.int} intentos de acceso`, sx.pw < 3 && `contraseña nivel ${sx.pw}`].filter(Boolean);
+  if (sys[0] != null && segs.length) add('Configuración', `Seguridad del ERP sin ajustar: ${segs.join(', ')}.`, 'Ajustes del sistema: 2FA para dirección y administración, sesión 24 h, 5 intentos, contraseña nivel 3.');
+  const malP = (perms || []).filter(p => !['System Manager', 'Accounts Manager', 'Administrator'].includes(p.role));
+  if (malP.length) add('Configuración', `Permisos: ${[...new Set(malP.map(p => p.parent))].join(' y ')} los puede modificar ${[...new Set(malP.map(p => p.role))].join(', ')}.`, 'Dejar la escritura solo a dirección y administración.');
+  if (ps && !ps.some(x => x.field_name === 'invoice_portion' && +x.value >= 1)) add('Configuración', 'El % de los hitos de cobro se puede cambiar desde el ERP sin ser dirección (la app lo bloquea, el ERP no).', 'Pasar el % de los hitos a un nivel de permiso solo para dirección y jefe de proyectos.');
+  if (gh && gh.private === false) add('Configuración', 'El código de la app está en un repositorio público de GitHub.', 'Avisar antes de hacerlo privado: hay que cambiar la forma de publicar.');
+  if ((cli || []).length) add('Configuración', `Hay ${cli.length} cliente(s) de prueba con sus pedidos, facturas y obras.`, 'Borrarlos justo antes de arrancar, con el visto bueno de dirección.');
+  // Usuarios y montadores
+  const ms = monts || [], prueba = ms.filter(m => /^(Equipo \d+|Externo [A-Z])$/.test(m.nombre || m.name));
+  if (prueba.length) add('Usuarios', `Montadores de prueba activos: ${prueba.map(m => m.nombre || m.name).join(', ')}.`, 'Dar de alta los montadores reales y desactivar estos.');
+  const sinMail = ms.filter(m => !m.email && !prueba.includes(m)); if (sinMail.length) add('Usuarios', `Montadores sin email: ${sinMail.map(m => m.nombre).join(', ')}.`, 'Sin email no reciben su enlace de parte.');
+  const sinEnl = ms.filter(m => m.tipo === 'Propio' && !m.token && !prueba.includes(m)); if (sinEnl.length) add('Usuarios', `Montadores propios sin enlace de parte: ${sinEnl.map(m => m.nombre).join(', ')}.`, 'Generar el enlace en Equipo.');
+  const rolesDe = u => (roles || []).filter(x => x.parent === u).map(x => x.role);
+  if (roles) { const sinP = (users || []).filter(u => !perfilesDe(rolesDe(u.name)).length); if (sinP.length) add('Usuarios', `Usuarios sin perfil en la app: ${sinP.map(u => u.full_name || u.name).join(', ')}.`, 'Asignarles un perfil en Usuarios o desactivarlos.'); }
+  const nunca = (users || []).filter(u => !u.last_login); if (nunca.length) add('Usuarios', `Usuarios que no han entrado nunca: ${nunca.map(u => u.full_name || u.name).join(', ')}.`, 'Comprobar que recibieron el acceso.');
+  return { r, hora: new Date() };
+}
+function pidePendientesCfg() { if (!puede('ajustes') || st.pendCfg) return; st.pendCfg = { cargando: true }; cargarPendientesCfg().then(x => { st.pendCfg = x; if (['hoy', 'comprobaciones'].includes(st.vista)) pintar(); }).catch(e => { st.pendCfg = { error: e.message, r: [] }; }); }
+function bloquePendientesCfg() {
+  const P = st.pendCfg; if (!puede('ajustes') || !P) return ''; if (P.cargando) return '<h2 style="margin-top:22px">Configuración y usuarios</h2><p class="vacio">Revisando…</p>';
+  return `<h2 style="margin-top:22px">Configuración y usuarios pendientes <span class="tag ${P.r.length ? 'red' : 'ok'}">${P.r.length || 'OK'}</span></h2>${P.r.length ? `<table><tr><th style="width:14%">Tipo</th><th>Qué falta</th><th>Qué hacer</th><th></th></tr>${P.r.map(x => `<tr><td><span class="tag amb">${esc(x.grupo)}</span></td><td>${esc(x.txt)}</td><td><small>${esc(x.como)}</small></td><td class="n">${x.ok ? `<button data-cfgok="${esc(x.ok)}">Ya está hecho</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="lead">Nada pendiente de configurar.</p>'}`;
+}
 function vComprobaciones() {
+  pidePendientesCfg();
   if (!st.comprob) { st.comprob = { cargando: true }; comprobar().then(x => { st.comprob = x; pintar(); }).catch(e => { st.comprob = { error: e.message }; pintar(); }); }
   const C = st.comprob, head = `<h1>Comprobaciones</h1><p class="lead">Compara lo que calcula la app con la contabilidad de ERPNext (libro mayor, pedidos, facturas y cobros). Solo lee: no cambia nada. Pásalas antes de cada cierre de mes y después de publicar una versión.</p>
    <div class="bar"><button class="pri" data-act="comprobar">Volver a comprobar</button>${C.hora ? `<small style="color:var(--mut)">última: ${C.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}</div>`;
-  if (C.cargando) return head + '<p class="vacio">Comprobando…</p>'; if (C.error) return head + `<p class="aviso">${esc(C.error)}</p>`;
+  if (C.cargando) return head + '<p class="vacio">Comprobando…</p>' + bloquePendientesCfg(); if (C.error) return head + `<p class="aviso">${esc(C.error)}</p>` + bloquePendientesCfg();
   const err = C.r.filter(x => !x.ok && x.nivel === 'error').length, av = C.r.filter(x => !x.ok && x.nivel !== 'error').length;
   return head + `<div class="kpis"><div class="kpi"><small>Resultado</small><b style="color:${err ? 'var(--red)' : 'var(--ok)'}">${err ? err + ' descuadre(s)' : 'Todo cuadra'}</b><span>${C.r.length} comprobaciones · ${av} aviso(s)</span></div></div>
-  <table><tr><th></th><th>Comprobación</th><th class="n">App</th><th class="n">ERPNext</th><th>Detalle</th></tr>${C.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : x.nivel === 'error' ? '<span class="tag red">Descuadre</span>' : '<span class="tag" style="background:#fff3cd;color:#7a5b00">Aviso</span>'}</td><td>${esc(x.titulo)}</td><td class="n">${x.app == null ? '' : eur(x.app)}</td><td class="n">${x.erp == null ? '' : eur(x.erp)}</td><td><small>${esc(x.detalle || '')}</small> ${x.link || ''}</td></tr>`).join('')}</table>`;
+  <table><tr><th></th><th>Comprobación</th><th class="n">App</th><th class="n">ERPNext</th><th>Detalle</th></tr>${C.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : x.nivel === 'error' ? '<span class="tag red">Descuadre</span>' : '<span class="tag" style="background:#fff3cd;color:#7a5b00">Aviso</span>'}</td><td>${esc(x.titulo)}</td><td class="n">${x.app == null ? '' : eur(x.app)}</td><td class="n">${x.erp == null ? '' : eur(x.erp)}</td><td><small>${esc(x.detalle || '')}</small> ${x.link || ''}</td></tr>`).join('')}</table>` + bloquePendientesCfg();
 }
 
 // ---------------------------------------------------------------- VERSIONES
@@ -3661,17 +3707,19 @@ function bandejaHoy() {
   if (fin && st.comprob?.r) st.comprob.r.filter(c => !c.ok && c.nivel === 'error').forEach(c => add('Descuadre', 'red', `<b>${esc(c.titulo)}</b>${c.detalle ? ' — ' + esc(String(c.detalle).slice(0, 160)) : ''}`, st.comprob.hora ? st.comprob.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '', `<button data-v="comprobaciones">Ver</button>`, 0));
   if (mont) avisosMontaje(montajesActivos()).filter(a => !/^Facturar|Cobro vencido/.test(a.tipo) && !(a.tipo === 'Montador ocupado' && !['programar', 'programado', 'montando'].includes(estadoMontaje(a.pr).col)) && !vistos.has(a.txt) && vistos.add(a.txt)).forEach(a => add(a.tipo, a.nivel === 3 ? 'red' : '', esc(a.txt), '', a.tipo === 'Parte sin hacer' ? `<button data-v="catalogos">Enlaces de partes</button>` : `<button data-programar="${esc(a.pr.name)}">${a.tipo === 'Programar el montaje' ? 'Programar' : 'Abrir'}</button>`, a.nivel === 3 ? 1 : 2));
   if (com) expedientes().filter(e => e.alerta && !['Obra y cobros', 'Cerrado', 'Perdido'].includes(e.etapa)).forEach(e => add(e.etapa, '', `<b>${esc(e.nombre)}</b> — ${esc(e.alerta)}`, e.dias ? `${e.dias} d` : '', e.sig ? botonSig(e, '') : `<button data-exp="${esc(e.v.name)}">Abrir</button>`, 2));
+  if (puede('ajustes') && st.pendCfg?.r) st.pendCfg.r.forEach(x => add(x.grupo, 'amb', `${esc(x.txt)} <small style="color:var(--mut)">${esc(x.como)}</small>`, '', x.ok ? `<button data-cfgok="${esc(x.ok)}">Ya está hecho</button>` : `<button data-v="comprobaciones">Ver</button>`, 3));
   return out.sort((a, b) => a.orden - b.orden);
 }
 function vHoy() {
   if (puede('finanzas') && !st.comprob) { st.comprob = { cargando: true }; comprobar().then(x => { st.comprob = x; if (st.vista === 'hoy') pintar(); }).catch(e => { st.comprob = { error: e.message }; }); }
-  const xs = bandejaHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F), d = new Date(), C = st.comprob;
+  pidePendientesCfg();
+  const xs = bandejaHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F || (F === 'Configuración' && x.tipo === 'Usuarios')), d = new Date(), C = st.comprob;
   const estC = !puede('finanzas') ? '' : C?.cargando ? 'Comprobando la contabilidad…' : C?.error ? 'No se pudieron pasar las comprobaciones' : C?.r ? (C.r.some(c => !c.ok && c.nivel === 'error') ? `<span style="color:var(--red)">${C.r.filter(c => !c.ok && c.nivel === 'error').length} descuadre(s) con el libro mayor</span>` : '✓ La app cuadra con el libro mayor') + ` · ${C.r.length} comprobaciones a las ${C.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}` : '';
   const borr = (D.facturas || []).filter(f => f.docstatus === 0), mon = montajesActivos();
   const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-hoyf="${esc(f)}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
   return `<h1>Hoy, ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><p class="lead">Lo que te toca hacer, por urgencia. Cada acción se hace desde aquí.</p>
   <div class="kpis">${puede('finanzas') ? K('Confirmar', 'Facturas por confirmar', borr.length, eur(borr.reduce((t, f) => t + (f.net_total || 0), 0)) + ' sin IVA', borr.length) + K('Facturar', 'Toca facturar', xs.filter(x => x.tipo === 'Facturar').length, 'hitos con su fecha cumplida') : ''}
-   ${K('', 'Montajes en curso', mon.filter(x => x.col === 'montando').length, 'según las fechas')}${K('Programar el montaje', 'Por programar', mon.filter(x => x.col === 'programar').length, 'equipo disponible o a punto')}</div>
+   ${puede('ajustes') && st.pendCfg?.r ? K('Configuración', 'Configuración pendiente', st.pendCfg.r.length, 'configuración y usuarios', st.pendCfg.r.length) : ''}${K('', 'Montajes en curso', mon.filter(x => x.col === 'montando').length, 'según las fechas')}${K('Programar el montaje', 'Por programar', mon.filter(x => x.col === 'programar').length, 'equipo disponible o a punto')}</div>
   ${F ? `<p style="margin:0"><button class="lnk" data-hoyf="">Quitar el filtro «${esc(F)}»</button></p>` : ''}
   ${ver.length ? `<div class="tabla"><table><thead><tr><th style="width:16%">Tipo</th><th>Qué pasa</th><th style="width:12%">Desde</th><th style="width:20%" class="n">Acción</th></tr></thead><tbody>${ver.map(x => `<tr><td><span class="tag ${x.cls}">${esc(x.tipo)}</span></td><td>${x.txt}</td><td><small>${esc(x.desde || '')}</small></td><td class="n" style="white-space:nowrap">${x.boton}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Nada pendiente. 👍</p>'}
   ${estC ? `<p class="lead" style="font-size:13px;margin:10px 0 0">${estC} · <button class="lnk" data-v="comprobaciones">Comprobaciones</button></p>` : ''}
@@ -4127,7 +4175,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4178,6 +4226,7 @@ function eventos() {
     else if (ds.mmparte) formParteMontador(ds.mmparte);
     else if (ds.reserva) { const [n, v] = ds.reserva.split('|'); unaVez('reserva|' + n, t, () => cambiarReserva(n, v === '1')); }
     else if (ds.irped) { st.bqAbierto = false; ir('pedidos', { pedSel: ds.irped, pedf: '' }); }
+    else if (ds.cfgok) unaVez('cfgok', t, async () => { await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: ds.cfgok, value: 1 }); st.pendCfg = null; pidePendientesCfg(); toast('Marcado como hecho'); });
     else if (t.hasAttribute('data-comsel')) { st.comSel = ds.comsel || null; pintar(); }
     else if (t.hasAttribute('data-cajsel')) { st.cajSel = ds.cajsel || null; pintar(); }
     else if (t.hasAttribute('data-pedsel')) { st.pedSel = ds.pedsel || null; pintar(); }
