@@ -2055,7 +2055,7 @@ function vComprobaciones() {
 // ---------------------------------------------------------------- VERSIONES
 async function paginasApp() {
   const ps = await lista('Web Page', ['name', 'route'], [], 'creation asc', 2000);
-  const out = []; for (const x of ps) { if (!(x.route === 'tv' || x.route === 'home' || x.route.startsWith('firma/'))) continue; const d = await leer('Web Page', x.name); if (/tv\.js|\/files\/tv-v/.test(d.javascript || '')) out.push({ name: x.name, route: x.route, js: d.javascript }); }
+  const out = []; for (const x of ps) { if (!(x.route === 'tv' || x.route === 'home' || x.route.startsWith('firma/') || x.route.startsWith('parte/'))) continue; const d = await leer('Web Page', x.name); if (/tv\.js|\/files\/tv-v/.test(d.javascript || '')) out.push({ name: x.name, route: x.route, js: d.javascript }); }
   return out;
 }
 async function cargarVersiones() {
