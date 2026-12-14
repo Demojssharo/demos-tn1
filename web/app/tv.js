@@ -93,10 +93,14 @@ const fijar = (doctype, name, campos) => req(`/api/resource/${encodeURIComponent
 async function subirArchivo(file, doctype, docname, fieldname, privado = false) {
   // Solo PDF, imágenes y hojas o documentos de oficina, hasta 15 MB; el nombre se limpia para que no lleve rutas ni caracteres raros.
   if (!file) throw new Error('Falta el archivo');
+  // Las versiones de la propia app (tv-vAAAAMMDD-hash.js) se suben por Versiones, solo dirección: no pasan por el filtro de adjuntos.
+  const esVersion = doctype === 'Web Page' && /^tv-v\d{8}-[0-9a-f]{8}\.js$/.test(file.name) && puede('ajustes');
+  if (!esVersion) {
   if (file.size > 15 * 1024 * 1024) throw new Error('El archivo pasa de 15 MB: redúcelo o haz una foto');
   const ext = (file.name.match(/\.([a-z0-9]{1,5})$/i) || [])[1]?.toLowerCase() || '';
   if (!/^(pdf|jpe?g|png|webp|heic|heif|gif|xlsx?|csv|docx?)$/.test(ext) || (file.type && !/^(application\/pdf|image\/|application\/vnd|text\/csv|application\/msword)/.test(file.type))) throw new Error('Solo se admiten PDF, fotos, Excel, CSV o Word');
   file = new File([file], (file.name.replace(/\.[^.]+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'adjunto') + '.' + ext, { type: file.type });
+  }
   const fd = new FormData(); fd.append('file', file, file.name); fd.append('doctype', doctype); fd.append('docname', docname); if (fieldname) fd.append('fieldname', fieldname); fd.append('is_private', privado ? '1' : '0');
   const r = await fetch('/api/method/upload_file', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Frappe-CSRF-Token': csrf(), 'Accept': 'application/json' } });
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error(errorTexto(j) || 'No se pudo subir la foto');
