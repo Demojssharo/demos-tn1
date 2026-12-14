@@ -2123,10 +2123,10 @@ async function cargarPendientesCfg() {
     s(lista('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'token'], [['activo', '=', 1]], 'nombre asc', 100)),
     s(lista('User', ['name', 'full_name', 'last_login'], [['enabled', '=', 1], ['user_type', '=', 'System User'], ['name', 'not in', ['Administrator', 'Guest']]], 'name asc', 200)),
     s(lista('Has Role', ['parent', 'role'], [['parenttype', '=', 'User']], null, 3000, 'User')),
-    s(lista('Custom DocPerm', ['parent', 'role', 'write'], [['parent', 'in', ['TV Ajustes', 'TV Montador']], ['write', '=', 1]], null, 100)),
+    s(Promise.all([lista('Custom DocPerm', ['parent', 'role', 'write'], [['parent', 'in', ['TV Ajustes', 'TV Montador']], ['write', '=', 1]], null, 100).catch(() => []), lista('DocPerm', ['parent', 'role', 'write'], [['parent', 'in', ['TV Ajustes', 'TV Montador']], ['write', '=', 1]], null, 100, 'DocType').catch(() => [])]).then(([a, b]) => { const c = new Set(a.map(x => x.parent)); return [...a, ...b.filter(x => !c.has(x.parent))]; })),
     s(lista('Property Setter', ['field_name', 'value'], [['doc_type', '=', 'Payment Schedule'], ['property', '=', 'permlevel']], null, 50)),
     s(leer('TV Ajustes', 'TV Ajustes')),
-    s(lista('Customer', ['name'], [['customer_name', 'like', '%(Prueba)%']], null, 100)),
+    s(Promise.all(['%(Prueba)%', '%Test%'].map(q => lista('Customer', ['name'], [['customer_name', 'like', q]], null, 100))).then(([a, b]) => [...new Set([...a, ...b].map(x => x.name))])),
     s(fetch('https://api.github.com/repos/Demojssharo/demos-tn1').then(x => x.ok ? x.json() : { private: true })),
     sv('enable_two_factor_auth'), sv('session_expiry'), sv('allow_consecutive_login_attempts'), sv('minimum_password_score')]);
   // Configuración
@@ -2136,7 +2136,7 @@ async function cargarPendientesCfg() {
   if (!hl) add('Configuración', 'La empresa no tiene calendario de festivos.', 'Asigna un calendario de festivos a la empresa.');
   else [Y, ...(HOY.getMonth() >= 9 ? [Y + 1] : [])].forEach(y => { const n = (hl.holidays || []).filter(h => !h.weekly_off && h.holiday_date.startsWith(y) && /local/i.test(h.description || '')).length; if (n < 2) add('Configuración', `Faltan los festivos locales de ${y} en el calendario (${n} de 2).`, 'Se cargan cuando la Generalitat publica la orden (normalmente en diciembre).'); });
   const sx = { fa: +sys[0], ses: parseInt(sys[1] || '0', 10), int: +sys[2], pw: +sys[3] };
-  const segs = [!sx.fa && 'verificación en dos pasos desactivada', sx.ses > 24 && `sesión de ${sys[1]} h`, sx.int > 5 && `${sx.int} intentos de acceso`, sx.pw < 3 && `contraseña nivel ${sx.pw}`].filter(Boolean);
+  const segs = [!sx.fa && 'verificación en dos pasos desactivada', sx.ses > 24 && `sesión de ${sx.ses} h`, sx.int > 5 && `${sx.int} intentos de acceso`, sx.pw < 3 && `contraseña nivel ${sx.pw}`].filter(Boolean);
   if (sys[0] != null && segs.length) add('Configuración', `Seguridad del ERP sin ajustar: ${segs.join(', ')}.`, 'Ajustes del sistema: 2FA para dirección y administración, sesión 24 h, 5 intentos, contraseña nivel 3.');
   const malP = (perms || []).filter(p => !['System Manager', 'Accounts Manager', 'Administrator'].includes(p.role));
   if (malP.length) add('Configuración', `Permisos: ${[...new Set(malP.map(p => p.parent))].join(' y ')} los puede modificar ${[...new Set(malP.map(p => p.role))].join(', ')}.`, 'Dejar la escritura solo a dirección y administración.');
