@@ -2254,7 +2254,7 @@ async function cuadreIndependiente() {
 }
 function htmlCuadre(c) { return `<p>${c.r.every(x => x.ok) ? 'Todo cuadra.' : `<b>${c.r.filter(x => !x.ok).length} descuadre(s).</b>`} Cuadre independiente del libro mayor de ${esc(CFG.empresa)} · ${c.hora.toLocaleString('es-ES')}</p><table border="1" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:13px">${c.r.map(x => `<tr><td>${x.ok ? '✅' : '❌'}</td><td>${esc(x.t)}</td><td>${esc(x.d)}</td></tr>`).join('')}</table><p>Detalle y comprobaciones de la app: ${location.origin}/tv#comprobaciones</p>`; }
 async function enviarCuadre(c) {
-  const aj = await leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), para = [...new Set([aj.email_direccion, aj.email_administracion].filter(Boolean))];
+  const aj = await leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), para = [aj.email_direccion].filter(Boolean);
   if (!para.length) throw new Error('Falta el email de dirección en Ajustes');
   await call('frappe.core.doctype.communication.email.make', { recipients: para.join(', '), subject: `TECNI-VALLÈS · Cuadre semanal: ${c.r.every(x => x.ok) ? 'todo cuadra' : c.r.filter(x => !x.ok).length + ' descuadre(s)'}`, content: htmlCuadre(c), send_email: 1, doctype: 'TV Ajustes', name: 'TV Ajustes' });
   await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'ultimo_cuadre', value: new Date().toISOString().slice(0, 19).replace('T', ' ') });
