@@ -2257,7 +2257,7 @@ async function enviarCuadre(c) {
   const aj = await leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), para = [aj.email_direccion].filter(Boolean);
   if (!para.length) throw new Error('Falta el email de dirección en Ajustes');
   await call('frappe.core.doctype.communication.email.make', { recipients: para.join(', '), subject: `TECNI-VALLÈS · Cuadre semanal: ${c.r.every(x => x.ok) ? 'todo cuadra' : c.r.filter(x => !x.ok).length + ' descuadre(s)'}`, content: htmlCuadre(c), send_email: 1, doctype: 'TV Ajustes', name: 'TV Ajustes' });
-  await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'ultimo_cuadre', value: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+  await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'ultimo_cuadre', value: `${hoy} ${new Date().toTimeString().slice(0, 8)}` });
   return para;
 }
 // Una vez por semana, la primera persona de dirección o administración que abre la app lanza el cuadre y lo envía por email.
