@@ -195,7 +195,7 @@ async function cargar() {
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
-    seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'net_total', 'outstanding_amount', 'due_date', 'docstatus', 'factura_pdf', 'posting_date', 'extra_concepto', 'extra_horas', 'extra_importe', 'extra_repercutido'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
+    seguro('Purchase Invoice', ['name', 'supplier', 'bill_no', 'bill_date', 'grand_total', 'net_total', 'outstanding_amount', 'due_date', 'docstatus', 'factura_pdf', 'posting_date', 'extra_concepto', 'extra_horas', 'extra_importe', 'extra_repercutido', 'is_return', 'return_against'], [['company', '=', CFG.empresa], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Purchase Invoice Item', ['parent', 'purchase_order', 'item_code', 'item_name', 'amount', 'project', 'description'], [['docstatus', '<', 2]], 'idx asc', 3000, 'Purchase Invoice'),
     seguro('Bank Transaction', ['name', 'date', 'deposit', 'withdrawal', 'description', 'reference_number', 'status', 'unallocated_amount', 'docstatus'], [['bank_account', '=', CFG.cuentaBanco]], 'date desc', 500),
     seguro('Purchase Receipt Item', ['parent', 'purchase_order', 'amount', 'docstatus', 'item_code', 'item_name', 'project', 'warehouse', 'qty', 'valuation_rate'], [['docstatus', '=', 1]], 'idx asc', 3000, 'Purchase Receipt'),
@@ -209,6 +209,8 @@ async function cargar() {
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null, proyecto: (facProvLin.find(l => l.parent === f.name && l.project) || {}).project || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
+  // Un abono sin pedido en sus líneas pertenece al pedido y a la obra de la factura que corrige.
+  D.facturasProv.forEach(f => { if (f.is_return && f.return_against && (!f.pedidoCompra || !f.proyecto)) { const o = D.facturasProv.find(x => x.name === f.return_against); if (o) { f.pedidoCompra = f.pedidoCompra || o.pedidoCompra; f.proyecto = f.proyecto || o.proyecto; } } });
   D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
   // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
   const empDe = Object.fromEntries(hojas.map(h => [h.name, h.employee]));
@@ -1496,30 +1498,42 @@ function bloqueCompras(pr) {
   return `${pr.entrega ? `<p class="lead" style="margin:14px 0 0">Equipo entregado en obra el ${fmt(pr.entrega.posting_date)} · ${eur(pr.entrega.total_outgoing_value)} pasan de existencias (grupo 3) a coste de la obra (grupo 6) · ${enlaceErp('stock-entry/' + encodeURIComponent(pr.entrega.name), pr.entrega.name)}</p>` : enAlmacen ? `<div class="sig" style="margin-top:14px"><b>Equipo recibido en almacén</b><span>está en existencias (grupo 3) hasta que se entrega en obra</span><button class="pri" data-entregar="${esc(pr.name)}">Material entregado en obra</button></div>` : ''}
   <h3 style="margin-top:14px">Compras de la obra</h3><table><tr><th>Proveedor</th><th class="n">Importe</th><th>Estado</th><th></th></tr>${pr.compras.map(po => filaCompra(po)).join('')}</table>`;
 }
+// Un pedido a proveedor puede tener varias facturas (una por fase o entrega) y abonos del proveedor.
+function resumenFacturasPO(po) {
+  const fs = (po.facturas || []).filter(f => f.docstatus < 2), ok = fs.filter(f => f.docstatus === 1), nr = ok.filter(f => !f.is_return), S = (xs, k) => xs.reduce((t, f) => t + (f[k] || 0), 0);
+  const pagos = fs.flatMap(f => f.pagos || []);
+  return { fs, ok, nr, borrador: fs.find(f => f.docstatus === 0), pend: nr.find(f => f.outstanding_amount > 0.5), pendiente: S(ok, 'outstanding_amount'), netoFact: S(nr, 'net_total'), totalFact: S(ok, 'grand_total'), totalFactNr: S(nr, 'grand_total'),
+    recibido: (po.lineasRec || []).reduce((t, l) => t + (l.amount || 0), 0), pagoBorrador: pagos.find(x => x.docstatus === 0), pagoOk: pagos.find(x => x.docstatus === 1), principal: fs.find(f => f.docstatus === 0) || nr.find(f => f.outstanding_amount > 0.5) || nr.slice(-1)[0] || fs[0] };
+}
+const importeCompra = po => { const R = resumenFacturasPO(po); return R.ok.length ? R.totalFact : po.grand_total; };
 function estadoCompra(po) {
-  const fa = (po.facturas || [])[0];
-  if (!fa) return po.docstatus === 0 ? 'Pedido en borrador' : (po.recepciones || []).length ? 'Hecho · factura pendiente de recibir' : 'Pedido confirmado';
-  if (fa.docstatus === 0) return 'Factura por validar';
-  const pg = fa.pagos.find(x => x.docstatus === 0); if (pg) return 'Pago por validar';
-  return fa.outstanding_amount > 0.5 ? 'Factura pendiente de pago' : 'Pagado';
+  const R = resumenFacturasPO(po);
+  if (!R.fs.filter(f => !f.is_return).length) return po.docstatus === 0 ? 'Pedido en borrador' : (po.recepciones || []).length ? 'Hecho · factura pendiente de recibir' : 'Pedido confirmado';
+  if (R.borrador) return 'Factura por validar';
+  if (R.pagoBorrador) return 'Pago por validar';
+  if (R.pendiente > 0.5) return 'Factura pendiente de pago';
+  if (R.recibido - R.netoFact > 0.5) return 'Hecho · factura pendiente de recibir';
+  if (po.docstatus === 1 && !['Closed', 'Completed'].includes(po.status) && (po.net_total || po.grand_total || 0) - R.netoFact > 0.5) return 'Facturado en parte';
+  return 'Pagado';
 }
 // Equipo de almacén (fábrica): se recibe antes de facturar; si no, ERPNext deja el importe en «recibido pendiente de facturar» (2210) y ni es existencia ni coste de la obra.
 const esEquipo = po => (po.lineas || []).some(l => /^OLQ-(ASC|PLAT|SILLA)/.test(l.item_code));
 const equipoSinRecibir = po => po.docstatus === 1 && esEquipo(po) && !(po.recepciones || []).length;
 function accionesCompra(po) {
-  const fa = (po.facturas || [])[0], e = estadoCompra(po), pg = fa && fa.pagos.find(x => x.docstatus === 0), pgOk = fa && fa.pagos.find(x => x.docstatus === 1);
+  const R = resumenFacturasPO(po), fa = R.principal, e = estadoCompra(po), pg = R.pagoBorrador, pgOk = R.pagoOk;
   return (equipoSinRecibir(po) && fa ? `<button class="pri" data-recibir="${esc(po.name)}" title="La factura del equipo ya está registrada: falta la recepción para que entre en almacén y, al entregarlo, en el coste de la obra">⚠ Registrar recepción del equipo</button>` : '') + (e === 'Pedido en borrador' ? `<button data-editarpo="${esc(po.name)}">Modificar</button><button data-confirmarpo="${esc(po.name)}">Confirmar pedido</button>${esEquipo(po) ? '' : `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`}`
     : e === 'Pedido confirmado' ? `<button ${esEquipo(po) ? 'class="pri" ' : ''}data-recibir="${esc(po.name)}" title="Contabiliza el gasto (grupo 6) contra facturas pendientes de recibir">${esEquipo(po) ? 'Equipo recibido en almacén' : 'Recibido / trabajo hecho'}</button>${esEquipo(po) ? '<small style="color:var(--mut)">el equipo se factura después de recibirlo</small>' : `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`}`
     : e === 'Hecho · factura pendiente de recibir' ? `<button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
+    : e === 'Facturado en parte' ? `<button data-recibir="${esc(po.name)}" title="Registra la siguiente fase o entrega">Recibido / trabajo hecho</button><button class="pri" data-facprov="${esc(po.name)}">Registrar factura</button>`
     : e === 'Factura por validar' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-validarfacprov="${esc(fa.name)}">Validar factura</button>`
     : e === 'Factura pendiente de pago' ? `${verPdf(fa.factura_pdf)}<button class="pri" data-pagoprov="${esc(fa.name)}">Registrar pago</button>`
     : e === 'Pago por validar' ? `${verPdf(pg.justificante)}<button class="pri" data-validarpago="${esc(pg.name)}">Validar pago</button>`
     : `${verPdf(fa.factura_pdf)}${verPdf(pgOk?.justificante)}`);
 }
 function filaCompra(po, conProyecto) {
-  const fa = (po.facturas || [])[0], e = estadoCompra(po), pg = fa && fa.pagos.find(x => x.docstatus === 0), pgOk = fa && fa.pagos.find(x => x.docstatus === 1), acc = accionesCompra(po);
+  const R = resumenFacturasPO(po), fa = R.principal, e = estadoCompra(po), pg = R.pagoBorrador, pgOk = R.pagoOk, acc = accionesCompra(po);
   const pr = conProyecto && D.proyectos.find(x => x.name === po.project);
-  return `<tr><td>${esc(sinDemo(po.supplier))}<br><small>${erpDoc('Purchase Order', po.name)} ${tagDoc(ESTADO_PO[po.docstatus === 0 ? 'Draft' : po.status] || po.status, po.docstatus)}${fa ? ' · factura ' + erpDoc('Purchase Invoice', fa.name, fa.bill_no || fa.name) + ' ' + tagDoc(fa.docstatus === 0 ? 'Borrador' : fa.outstanding_amount > 0.5 ? 'Confirmada · pendiente de pago' : 'Confirmada · pagada', fa.docstatus) : ''}${pr ? ' · ' + esc(sinDemo(pr.customer || '')) : ''}${po.orden_fabricacion ? ' · fábrica ' + erpDoc('Work Order', po.orden_fabricacion) : ''}</small></td><td class="n">${eur(fa ? fa.grand_total : po.grand_total)}</td><td>${tagEstado(e)}${pg?.movimiento_banco || pgOk?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
+  return `<tr><td>${esc(sinDemo(po.supplier))}<br><small>${erpDoc('Purchase Order', po.name)} ${tagDoc(ESTADO_PO[po.docstatus === 0 ? 'Draft' : po.status] || po.status, po.docstatus)}${fa ? ' · factura ' + erpDoc('Purchase Invoice', fa.name, fa.bill_no || fa.name) + ' ' + tagDoc(fa.docstatus === 0 ? 'Borrador' : fa.outstanding_amount > 0.5 ? 'Confirmada · pendiente de pago' : 'Confirmada · pagada', fa.docstatus) : ''}${pr ? ' · ' + esc(sinDemo(pr.customer || '')) : ''}${po.orden_fabricacion ? ' · fábrica ' + erpDoc('Work Order', po.orden_fabricacion) : ''}</small></td><td class="n">${eur(importeCompra(po))}${R.ok.length > 1 ? `<br><small>${R.ok.length} facturas</small>` : ''}</td><td>${tagEstado(e)}${pg?.movimiento_banco || pgOk?.movimiento_banco ? '<br><small>casado con el banco</small>' : ''}</td><td class="n" style="white-space:nowrap">${acc}</td></tr>`;
 }
 const buscarPO = n => D.proyectos.flatMap(p => p.compras).find(x => x.name === n);
 function formFacturaProv(poName) {
@@ -1668,7 +1682,7 @@ function vCompras() {
   <div class="kpis">${K('pagar', 'Pendiente de pagar', eur(pend), 'facturas validadas', pend > 0.5)}${K('validar', 'Por validar', pos.filter(filtros.validar).length, 'facturas o pagos', pos.some(filtros.validar))}${K('sinfactura', 'Pedidos sin factura', sinF.length, eur(sinF.reduce((t, po) => t + (po.grand_total || 0), 0)))}${K('pagadas', 'Pagado', eur(D.pagos.filter(p => p.docstatus === 1).reduce((t, p) => t + p.paid_amount, 0)), D.pagos.filter(p => p.docstatus === 1).length + ' pago(s)')}</div>
   <div class="bar" style="margin:0">${chip('pendientes', 'Pendientes')}${chip('todas', 'Todas')}</div>
   <div class="ped-lay"><div class="tabla" style="flex:999 1 520px;min-width:0"><table><thead><tr><th style="width:30%">Proveedor y pedido</th><th>Obra</th><th class="n">Importe</th><th>Estado</th><th class="n">Siguiente paso</th></tr></thead><tbody>
-  ${xs.map(po => { const fa = (po.facturas || [])[0], pr = obra(po); return `<tr class="clic ${sel && sel.name === po.name ? 'sel' : ''}" data-comsel="${esc(po.name)}"><td><b>${esc(sinDemo(po.supplier))}</b><br><small>${esc(po.name)}${fa ? ' · factura ' + esc(fa.bill_no || fa.name) : ''}</small></td><td>${pr ? esc(sinDemo(pr.customer || pr.project_name)) + '<br><small>' + esc(poblacionDe(pr) || pr.name) + '</small>' : '<small>sin obra</small>'}</td><td class="n">${eur(fa ? fa.grand_total : po.grand_total)}</td><td>${tagEstado(E.get(po.name))}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${accionesCompra(po)}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="vacio">Nada en este filtro.</td></tr>'}</tbody></table></div>
+  ${xs.map(po => { const R = resumenFacturasPO(po), fa = R.principal, pr = obra(po); return `<tr class="clic ${sel && sel.name === po.name ? 'sel' : ''}" data-comsel="${esc(po.name)}"><td><b>${esc(sinDemo(po.supplier))}</b><br><small>${esc(po.name)}${R.fs.length ? ' · ' + R.fs.map(f => esc(f.bill_no || f.name)).join(', ') : ''}</small></td><td>${pr ? esc(sinDemo(pr.customer || pr.project_name)) + '<br><small>' + esc(poblacionDe(pr) || pr.name) + '</small>' : '<small>sin obra</small>'}</td><td class="n">${eur(importeCompra(po))}</td><td>${tagEstado(E.get(po.name))}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${accionesCompra(po)}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="vacio">Nada en este filtro.</td></tr>'}</tbody></table></div>
   ${sel ? panelCompra(sel) : ''}</div>
   ${bandejaSinObra()}`;
 }
@@ -1683,7 +1697,7 @@ function filtrosCompras(xs, obraDe, fecha, quien) {
 function vFacturasProv() {
   const obraDe = f => f.proyecto || buscarPO(f.pedidoCompra || '')?.project || '';
   const { ys, barra, nomObra } = filtrosCompras(D.facturasProv.filter(f => f.docstatus < 2), obraDe, f => f.bill_date || f.posting_date, f => f.supplier);
-  const est = f => f.docstatus === 0 ? 'Por validar' : f.outstanding_amount > 0.5 ? 'Pendiente de pago' : 'Pagada';
+  const est = f => f.docstatus === 0 ? 'Por validar' : f.is_return ? (f.outstanding_amount < -0.5 ? 'Abono por compensar' : 'Abono compensado') : f.outstanding_amount > 0.5 ? 'Pendiente de pago' : 'Pagada';
   const T = k => ys.filter(f => f.docstatus === 1).reduce((t, f) => t + (f[k] || 0), 0);
   return `<h1>Facturas de proveedor</h1><p class="lead">Cada factura con su PDF, ordenadas por fecha. Los PDF también están en el ERP, en Archivos › Facturas › año › Compras.</p>
   <div class="kpis"><div class="kpi"><small>Facturado</small><b>${eur(T('grand_total'))}</b><span>${ys.filter(f => f.docstatus === 1).length} factura(s) validadas, con IVA</span></div><div class="kpi"><small>Pendiente de pago</small><b style="${T('outstanding_amount') > 0.5 ? 'color:var(--red)' : ''}">${eur(T('outstanding_amount'))}</b><span>con IVA</span></div><div class="kpi"><small>Por validar</small><b>${ys.filter(f => f.docstatus === 0).length}</b><span>en borrador</span></div></div>
@@ -1707,15 +1721,15 @@ function panelCompra(po) {
   e(po.transaction_date || po.creation, `Pedido ${esc(po.name)} · ${eur(po.net_total || po.grand_total)} sin IVA${po.docstatus === 0 ? ' · borrador' : ''}`);
   if (po.fecha_prevista) e(po.fecha_prevista, `Entrega prevista${po.fecha_prevista_original && po.fecha_prevista_original !== po.fecha_prevista ? ` (antes ${fmt(po.fecha_prevista_original)})` : ''}`, po.fecha_prevista < hoy && !(po.recepciones || []).length);
   (po.recepciones || []).forEach(n => { const rc = (D.recibos || []).find(y => y.name === n); if (rc) e(rc.posting_date, `Recibido / hecho · ${erpDoc('Purchase Receipt', n)}`); });
-  (po.facturas || []).forEach(f => { e(f.bill_date || f.posting_date, `Factura ${esc(f.bill_no || f.name)} · ${eur(f.grand_total)} con IVA · ${f.docstatus === 0 ? 'por validar' : f.outstanding_amount > 0.5 ? 'pendiente de pago' : 'pagada'}${f.extra_importe ? ` · adicional ${eur(f.extra_importe)}` : ''}`, f.docstatus === 0 || (f.extra_importe > 0 && !f.extra_repercutido));
+  (po.facturas || []).forEach(f => { e(f.bill_date || f.posting_date, `Factura ${esc(f.bill_no || f.name)} · ${eur(f.grand_total)} con IVA · ${f.is_return ? 'abono del proveedor · ' : ''}${f.docstatus === 0 ? 'por validar' : f.outstanding_amount > 0.5 ? 'pendiente de pago' : 'pagada'}${f.extra_importe ? ` · adicional ${eur(f.extra_importe)}` : ''}`, f.docstatus === 0 || (f.extra_importe > 0 && !f.extra_repercutido));
     (f.pagos || []).forEach(p => e(p.posting_date, `Pago ${eur(p.paid_amount)} · ${p.docstatus === 1 ? 'validado' : 'por validar'}${p.movimiento_banco ? ' · casado con el banco' : ''}`, p.docstatus === 0)); });
   ev.sort((a, b) => a.f.localeCompare(b.f));
-  const fa = (po.facturas || []).find(f => f.docstatus < 2), pagado = (po.facturas || []).flatMap(f => f.pagos || []).filter(p => p.docstatus === 1).reduce((t, p) => t + p.paid_amount, 0);
+  const R = resumenFacturasPO(po), fa = R.fs.length ? { grand_total: R.totalFact, outstanding_amount: R.pendiente } : null, pagado = R.fs.flatMap(f => f.pagos || []).filter(p => p.docstatus === 1).reduce((t, p) => t + p.paid_amount, 0);
   return `<aside class="ped-panel" aria-label="Detalle de la compra"><div style="display:flex;gap:8px;align-items:flex-start"><div><small>${esc(po.name)}${pr ? ' · ' + esc(sinDemo(pr.customer || pr.project_name)) : ''}</small><h2 style="margin:2px 0 0">${esc(sinDemo(po.supplier))}</h2><small>${esc(estadoCompra(po))}</small></div><button class="lnk" data-comsel="" aria-label="Cerrar panel" style="margin-left:auto;font-size:20px">×</button></div>
    <div class="mini3"><div><small>Pedido</small><b>${eur(po.net_total || po.grand_total)}</b><small>sin IVA</small></div><div><small>Facturado</small><b>${fa ? eur(fa.grand_total) : '—'}</b>${fa ? '<small>con IVA</small>' : ''}</div><div class="${fa && fa.outstanding_amount > 0.5 ? 'mal' : ''}"><small>Pagado</small><b>${eur(pagado)}</b>${fa && fa.outstanding_amount > 0.5 ? `<small>falta ${eur(fa.outstanding_amount)}</small>` : ''}</div></div>
    <div class="bar" style="margin:0">${accionesCompra(po)}${pr ? `<button data-pedsel="${esc(pr.sales_order || '')}" data-v="pedidos">Ver el pedido del cliente</button>` : ''}</div>
    <div class="hist-t">Historial</div><ol class="hist">${ev.map(y => `<li class="${y.rojo ? 'rojo' : ''}"><b>${fmt(y.f)}</b> · ${y.txt}</li>`).join('')}</ol>
-   <small>${erpDoc('Purchase Order', po.name, 'Pedido en ERPNext')}${fa ? ' · ' + erpDoc('Purchase Invoice', fa.name, 'Factura en ERPNext') : ''}${pr ? ' · ' + erpDoc('Project', pr.name, 'Obra') : ''}</small></aside>`;
+   <small>${erpDoc('Purchase Order', po.name, 'Pedido en ERPNext')}${R.fs.map(f => ' · ' + erpDoc('Purchase Invoice', f.name, (f.is_return ? 'Abono ' : 'Factura ') + (f.bill_no || f.name))).join('')}${pr ? ' · ' + erpDoc('Project', pr.name, 'Obra') : ''}</small></aside>`;
 }
 // Bandeja de excepciones: compras sin obra. No cuentan en el margen de ninguna obra hasta que se les asigna una.
 function bandejaSinObra() {
@@ -2321,7 +2335,7 @@ function cajaProyecto(pr) {
   const pag = fps.flatMap(f => (f.pagos || []).filter(p => p.docstatus === 1).map(p => ({ ...p, f })));
   const cobrado = cob.reduce((t, c) => t + c.paid_amount, 0), pagado = pag.reduce((t, p) => t + p.paid_amount, 0);
   const ventaIva = so?.grand_total || 0;
-  const comprasIva = pr.compras.reduce((t, po) => { const fa = (po.facturas || []).find(f => f.docstatus === 1); return t + (fa ? fa.grand_total : (po.grand_total || 0) * 1.21); }, 0);
+  const comprasIva = pr.compras.filter(po => po.docstatus < 2).reduce((t, po) => { const R = resumenFacturasPO(po); return t + R.totalFact + Math.max(0, (po.net_total || po.grand_total || 0) * 1.21 - R.totalFactNr); }, 0);
   const extrasV = (D.facturas || []).filter(f => f.docstatus === 1 && !f.tv_hito && !f.pedido && f.project === pr.name).reduce((t, f) => t + f.grand_total, 0);
   const movs = [...cob.map(c => ({ fecha: c.posting_date, tipo: 'Cobro', quien: so.customer, importe: c.paid_amount, doc: c.name, ds: 1 })), ...cobPend.map(c => ({ fecha: c.posting_date, tipo: 'Cobro por validar', quien: so.customer, importe: c.paid_amount, doc: c.name, ds: 0 })),
     ...pag.map(p => ({ fecha: p.posting_date, tipo: 'Pago', quien: p.f.supplier, importe: -p.paid_amount, doc: p.name, ds: 1 }))].sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
@@ -2917,9 +2931,11 @@ function costesProyecto(pr) {
   const P = pt => (r[pt] = r[pt] || { previsto: 0, real: 0, cierre: 0, comprometido: 0, borrador: 0, docs: [] });
   pr.compras.forEach(po => {
     (po.lineas || []).forEach(l => P(partidaDe(l.item_code, l.item_name)).previsto += l.amount || 0);
-    const fa = (po.facturas || []).find(f => f.docstatus === 1), ls = fa ? fa.lineas : (po.lineasRec || []);
-    const pts = new Set();
-    if (ls.length) { const hecho = {}; ls.forEach(l => { const pt = partidaDe(l.item_code, l.item_name), x = P(pt); x.real += l.amount || 0; x.cierre += l.amount || 0; hecho[pt] = (hecho[pt] || 0) + (l.amount || 0); pts.add(pt); });
+    // Real = todas las facturas confirmadas (abonos en negativo) + lo recibido que aún no se ha facturado; igual que el libro mayor.
+    const R = resumenFacturasPO(po), porPt = ls => ls.reduce((m, l) => { const pt = partidaDe(l.item_code, l.item_name); m[pt] = (m[pt] || 0) + (l.amount || 0); return m; }, {});
+    const inv = porPt(R.ok.flatMap(f => f.lineas || [])), nr = porPt(R.nr.flatMap(f => f.lineas || [])), rec = porPt(po.lineasRec || []);
+    const pts = new Set(), claves = [...new Set([...Object.keys(inv), ...Object.keys(rec)])];
+    if (claves.length) { const hecho = {}; claves.forEach(pt => { const v = (inv[pt] || 0) + Math.max(0, (rec[pt] || 0) - (nr[pt] || 0)), x = P(pt); x.real += v; x.cierre += v; hecho[pt] = Math.max(nr[pt] || 0, rec[pt] || 0); pts.add(pt); });
       // Pedido aún abierto (recepción o factura parcial): lo que falta sigue comprometido y cuenta para el cierre, sin duplicar lo ya real.
       if (po.docstatus === 1 && !['Closed', 'Completed'].includes(po.status)) { const ped = {}; (po.lineas || []).forEach(l => { const pt = partidaDe(l.item_code, l.item_name); ped[pt] = (ped[pt] || 0) + (l.amount || 0); });
         Object.entries(ped).forEach(([pt, v]) => { const falta = v - (hecho[pt] || 0); if (falta > 0.5) { const x = P(pt); x.comprometido += falta; x.cierre += falta; pts.add(pt); } }); } }
