@@ -2126,7 +2126,9 @@ async function comprobar() {
   add('borradores', 'Facturas en borrador sin efecto contable', null, null, conApunte.length ? `Con apuntes: ${conApunte.map(f => f.name).join(', ')}` : `${borr.length} borrador(es) por ${eur(borr.reduce((t, f) => t + f.net_total, 0))} sin IVA, ninguno en el mayor`, '', conApunte.length ? 'error' : '');
   r[r.length - 1].ok = !conApunte.length;
   // 5 · cartera de clientes
-  add('cartera', 'Pendiente de cobro de las facturas = saldo de clientes en el mayor', sis.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.outstanding_amount || 0), 0), saldo((n, t) => t.account_type === 'Receivable' && !esAnt(n)), '', linkRep('Accounts Receivable', `&report_date=${hoy}`, 'antigüedad ↗'));
+  // Los cobros sin asignar a ninguna factura que entran por la cuenta de clientes (no por anticipos) también rebajan su saldo.
+  const sinAsig = pes.filter(p => p.payment_type === 'Receive' && (p.unallocated_amount || 0) > 0.005 && !esAnt(p.paid_from || ''));
+  add('cartera', 'Pendiente de cobro de las facturas − cobros sin asignar = saldo de clientes en el mayor', sis.filter(f => f.docstatus === 1).reduce((t, f) => t + (f.outstanding_amount || 0), 0) - sinAsig.reduce((t, p) => t + p.unallocated_amount, 0), saldo((n, t) => t.account_type === 'Receivable' && !esAnt(n)), sinAsig.length ? `Cobros sin asignar a factura: ${sinAsig.map(p => `${p.name} ${eur(p.unallocated_amount)}`).join(', ')} — asígnalos a su factura` : '', linkRep('Accounts Receivable', `&report_date=${hoy}`, 'antigüedad ↗'));
   // 6 · anticipos
   // Anticipo vivo = cobros a cuenta de anticipos − lo ya aplicado a facturas (como cobro de la factura o como anticipo dentro de la factura)
   const antPE = pes.filter(x => x.payment_type === 'Receive' && esAnt(x.paid_from || '')), ids = new Set(antPE.map(x => x.name));
