@@ -2163,9 +2163,10 @@ async function comprobar() {
   const sinRecep = D.proyectos.flatMap(p => (p.compras || []).filter(po => (po.facturas || []).some(f => f.docstatus === 1) && !(po.recepciones || []).length).map(po => `${po.name} (${p.name})`));
   r.push({ id: 'recepcion', titulo: 'Toda compra facturada tiene su recepción registrada', ok: !sinRecep.length, nivel: 'aviso', detalle: sinRecep.length ? sinRecep.slice(0, 8).join(' | ') + '. Registra «Recibido / trabajo hecho» en Compras.' : 'Correcto' });
   // 15 · periodos cerrados: nada se ha contabilizado con fecha de un periodo ya cerrado después de cerrarlo
-  const [ajc, pcvs] = await Promise.all([leer('Accounts Settings', 'Accounts Settings').catch(() => ({})), lista('Period Closing Voucher', ['name', 'period_end_date', 'creation'], [['company', '=', E], ['docstatus', '=', 1]], 'period_end_date desc', 1).catch(() => [])]);
+  const [ajc, pcvs, emp] = await Promise.all([leer('Accounts Settings', 'Accounts Settings').catch(() => ({})), lista('Period Closing Voucher', ['name', 'period_end_date', 'creation'], [['company', '=', E], ['docstatus', '=', 1]], 'period_end_date desc', 1).catch(() => []), call('frappe.client.get_value', { doctype: 'Company', filters: { name: E }, fieldname: ['accounts_frozen_till_date', 'modified'] }).catch(() => null)]);
+  if (emp?.accounts_frozen_till_date) { ajc.acc_frozen_upto = emp.accounts_frozen_till_date; ajc.modified = ajc.modified || emp.modified; }
   const congelado = f10(ajc.acc_frozen_upto), pcv = pcvs[0], cierre = [congelado, f10(pcv?.period_end_date)].filter(Boolean).sort().pop();
-  if (!cierre) r.push({ id: 'cierre', titulo: 'Los periodos revisados están cerrados en ERPNext', ok: false, nivel: 'aviso', detalle: 'No hay ningún cierre ni fecha de «Cuentas congeladas hasta» en ERPNext: una factura, un cobro o una fecha de un mes ya revisado se pueden cambiar sin que nada lo impida. Al cerrar cada mes, fija esa fecha en Configuración de contabilidad (lo hace dirección).' });
+  if (!cierre) r.push({ id: 'cierre', titulo: 'Los periodos revisados están cerrados en ERPNext', ok: false, nivel: 'aviso', detalle: 'No hay ningún cierre ni fecha de «Cuentas congeladas hasta» en ERPNext: una factura, un cobro o una fecha de un mes ya revisado se pueden cambiar sin que nada lo impida. Ciérralo con «Cierre de mes», más abajo en esta pantalla (lo hace dirección).' });
   else { const desde = pcv?.creation || ajc.modified || '2000-01-01', tarde = await lista('GL Entry', ['voucher_type', 'voucher_no', 'posting_date', 'creation', 'owner'], [['company', '=', E], ['is_cancelled', '=', 0], ['posting_date', '<=', cierre], ['creation', '>', desde]], 'creation desc', 50).catch(() => []);
     r.push({ id: 'cierre', titulo: `Nada contabilizado en periodos cerrados (hasta ${fmt(cierre)}) después de cerrarlos`, ok: !tarde.length, nivel: 'error', detalle: tarde.length ? [...new Set(tarde.map(e => `${e.voucher_no} (${fmt(e.posting_date)}, ${(e.owner || '').split('@')[0]})`))].slice(0, 6).join(' | ') : 'Correcto' }); }
   return { r, hora: new Date() };
@@ -2214,6 +2215,101 @@ async function cargarPendientesCfg() {
   return { r, hora: new Date() };
 }
 function pidePendientesCfg() { if (!puede('ajustes') || st.pendCfg) return; st.pendCfg = { cargando: true }; cargarPendientesCfg().then(x => { st.pendCfg = x; if (['hoy', 'comprobaciones'].includes(st.vista)) pintar(); }).catch(e => { st.pendCfg = { error: e.message, r: [] }; }); }
+// ---------------------------------------------------------------- CUADRE INDEPENDIENTE Y CIERRE DE MES
+// Cuadre independiente: lee el libro mayor y los documentos del ERP sin pasar por los cálculos de la app.
+async function cuadreIndependiente() {
+  const E = CFG.empresa, S = (xs, f) => xs.reduce((t, x) => t + f(x), 0), r = [], add = (t, ok, d) => r.push({ t, ok, d }), cerca = (a, b) => Math.abs(a - b) < 0.01;
+  const [acc, gl, sle, bins, si, pi, pe, refs, partes] = await Promise.all([
+    lista('Account', ['name', 'root_type', 'account_type'], [['company', '=', E]], null, 3000),
+    lista('GL Entry', ['account', 'debit', 'credit', 'voucher_type', 'voucher_no'], [['company', '=', E], ['is_cancelled', '=', 0]], null, 200000),
+    lista('Stock Ledger Entry', ['item_code', 'warehouse', 'qty_after_transaction', 'stock_value_difference', 'posting_date', 'posting_time', 'creation'], [['company', '=', E], ['is_cancelled', '=', 0]], null, 100000),
+    lista('Bin', ['item_code', 'warehouse', 'actual_qty', 'stock_value'], [], null, 5000),
+    lista('Sales Invoice', ['name', 'outstanding_amount', 'docstatus', 'tv_hito', 'currency'], [['company', '=', E], ['docstatus', '<', 2]], null, 20000),
+    lista('Purchase Invoice', ['name', 'outstanding_amount', 'docstatus', 'supplier', 'bill_no', 'currency'], [['company', '=', E], ['docstatus', '<', 2]], null, 20000),
+    lista('Payment Entry', ['name', 'payment_type', 'paid_amount', 'docstatus', 'reference_no', 'unallocated_amount'], [['company', '=', E], ['docstatus', '<', 2]], null, 20000),
+    lista('Payment Entry Reference', ['parent', 'reference_doctype', 'allocated_amount'], [], null, 50000, 'Payment Entry'),
+    lista('TV Parte', ['name', 'proyecto', 'montador', 'fecha', 'horas'], [], null, 20000)]);
+  const A = Object.fromEntries(acc.map(a => [a.name, a])), raiz = t => S(gl.filter(g => A[g.account]?.root_type === t), g => g.debit - g.credit), deTipo = (...ts) => acc.filter(a => ts.includes(a.account_type)).map(a => a.name), saldo = cs => S(gl.filter(g => cs.includes(g.account)), g => g.debit - g.credit);
+  const debe = S(gl, g => g.debit), haber = S(gl, g => g.credit); add('Partida doble: debe = haber', cerca(debe, haber), `${eur(debe)} · ${eur(haber)}`);
+  const act = raiz('Asset'), pas = -raiz('Liability'), pn = -raiz('Equity'), res = -(raiz('Income') + raiz('Expense'));
+  add('Balance: activo = pasivo + patrimonio + resultado', cerca(act, pas + pn + res), `${eur(act)} = ${eur(pas)} + ${eur(pn)} + ${eur(res)}`);
+  const iva = gl.filter(g => ['Income', 'Expense'].includes(A[g.account]?.root_type) && /iva|vat|impuesto|472|477/i.test(g.account)).length; add('El IVA no está en ingresos ni gastos', !iva, iva ? `${iva} apunte(s) de IVA en la cuenta de resultados` : 'Correcto');
+  const bancos = deTipo('Bank', 'Cash'), okPE = pe.filter(p => p.docstatus === 1), cob = S(okPE.filter(p => p.payment_type === 'Receive'), p => p.paid_amount), pag = S(okPE.filter(p => p.payment_type === 'Pay'), p => p.paid_amount), otros = S(gl.filter(g => bancos.includes(g.account) && g.voucher_type !== 'Payment Entry'), g => g.debit - g.credit), sb = saldo(bancos);
+  add('Caja: saldo de bancos = cobros − pagos (+ apertura y asientos)', cerca(sb, cob - pag + otros), `bancos ${eur(sb)} · cobros ${eur(cob)} − pagos ${eur(pag)}${otros ? ' + otros ' + eur(otros) : ''}`);
+  const recOk = new Set(okPE.filter(p => p.payment_type === 'Receive').map(p => p.name)), aPedido = S(refs.filter(x => recOk.has(x.parent) && x.reference_doctype === 'Sales Order'), x => x.allocated_amount), sinAplicar = S(okPE.filter(p => p.payment_type === 'Receive'), p => p.unallocated_amount || 0);
+  const cli = saldo(deTipo('Receivable')), pendSI = S(si.filter(x => x.docstatus === 1), x => x.outstanding_amount);
+  add('Clientes: saldo = facturas pendientes − cobros a cuenta', cerca(cli, pendSI - aPedido - sinAplicar), `mayor ${eur(cli)} · facturas ${eur(pendSI)} − a cuenta ${eur(aPedido + sinAplicar)}`);
+  const prov = -saldo(deTipo('Payable')), pendPI = S(pi.filter(x => x.docstatus === 1), x => x.outstanding_amount), antP = S(okPE.filter(p => p.payment_type === 'Pay'), p => p.unallocated_amount || 0);
+  add('Proveedores: saldo = facturas pendientes (con abonos) − anticipos', cerca(prov, pendPI - antP), `mayor ${eur(prov)} · facturas ${eur(pendPI)}${antP ? ' − anticipos ' + eur(antP) : ''}`);
+  const ult = {}; [...sle].sort((a, b) => (a.posting_date + a.posting_time + a.creation).localeCompare(b.posting_date + b.posting_time + b.creation)).forEach(x => { ult[x.item_code + '|' + x.warehouse] = x; });
+  const malQ = bins.filter(b => Math.abs((ult[b.item_code + '|' + b.warehouse]?.qty_after_transaction || 0) - b.actual_qty) > 1e-6).map(b => b.item_code);
+  const vL = S(sle, x => x.stock_value_difference), vB = S(bins, b => b.stock_value), vM = saldo(deTipo('Stock'));
+  add('Stock: cantidades y valor = movimientos = libro mayor', !malQ.length && cerca(vL, vB) && cerca(vL, vM), malQ.length ? 'Cantidades distintas: ' + malQ.join(', ') : `movimientos ${eur(vL)} · existencias ${eur(vB)} · mayor ${eur(vM)}`);
+  const dup = (xs, k) => { const m = {}; xs.forEach(x => { const v = k(x); if (v) (m[v] = m[v] || []).push(x.name); }); return Object.values(m).filter(v => v.length > 1); };
+  const d = [...dup(si, x => x.tv_hito), ...dup(pi, x => x.bill_no && x.supplier + '|' + x.bill_no), ...dup(pe, x => x.reference_no && x.payment_type + '|' + x.reference_no + '|' + x.paid_amount), ...dup(partes, x => [x.montador, x.fecha, x.proyecto, x.horas].join('|'))];
+  add('Sin duplicados (facturas por hito, facturas de proveedor, pagos, partes)', !d.length, d.length ? d.map(x => x.join(' = ')).slice(0, 5).join(' | ') : 'Correcto');
+  const moneda = [...si, ...pi].filter(x => x.docstatus === 1 && x.currency && x.currency !== 'EUR').map(x => x.name); add('Todas las facturas en euros', !moneda.length, moneda.length ? moneda.slice(0, 6).join(', ') : 'Correcto');
+  const sinObra = partes.filter(x => !x.proyecto).length; add('Todos los partes tienen obra', !sinObra, sinObra ? `${sinObra} parte(s) sin obra` : `${partes.length} parte(s)`);
+  return { r, hora: new Date() };
+}
+function htmlCuadre(c) { return `<p>${c.r.every(x => x.ok) ? 'Todo cuadra.' : `<b>${c.r.filter(x => !x.ok).length} descuadre(s).</b>`} Cuadre independiente del libro mayor de ${esc(CFG.empresa)} · ${c.hora.toLocaleString('es-ES')}</p><table border="1" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:13px">${c.r.map(x => `<tr><td>${x.ok ? '✅' : '❌'}</td><td>${esc(x.t)}</td><td>${esc(x.d)}</td></tr>`).join('')}</table><p>Detalle y comprobaciones de la app: ${location.origin}/tv#comprobaciones</p>`; }
+async function enviarCuadre(c) {
+  const aj = await leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), para = [...new Set([aj.email_direccion, aj.email_administracion].filter(Boolean))];
+  if (!para.length) throw new Error('Falta el email de dirección en Ajustes');
+  await call('frappe.core.doctype.communication.email.make', { recipients: para.join(', '), subject: `TECNI-VALLÈS · Cuadre semanal: ${c.r.every(x => x.ok) ? 'todo cuadra' : c.r.filter(x => !x.ok).length + ' descuadre(s)'}`, content: htmlCuadre(c), send_email: 1, doctype: 'TV Ajustes', name: 'TV Ajustes' });
+  await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'ultimo_cuadre', value: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+  return para;
+}
+// Una vez por semana, la primera persona de dirección o administración que abre la app lanza el cuadre y lo envía por email.
+async function cuadreSemanal() {
+  if (!(puede('ajustes') || puede('finanzas'))) return;
+  const aj = await leer('TV Ajustes', 'TV Ajustes').catch(() => null); if (!aj) return;
+  if (aj.ultimo_cuadre && (Date.now() - Date.parse(String(aj.ultimo_cuadre).replace(' ', 'T'))) < 7 * 864e5) return;
+  const c = await cuadreIndependiente(); st.cuadre = c; await enviarCuadre(c);
+}
+function bloqueCuadre() {
+  if (!(puede('ajustes') || puede('finanzas'))) return ''; const c = st.cuadre;
+  return `<h2 style="margin-top:22px">Cuadre independiente del libro mayor ${c?.r ? `<span class="tag ${c.r.every(x => x.ok) ? 'ok' : 'red'}">${c.r.every(x => x.ok) ? 'Todo cuadra' : c.r.filter(x => !x.ok).length + ' descuadre(s)'}</span>` : ''}</h2>
+   <p class="lead" style="margin:0">Lee el libro mayor y los documentos del ERP sin usar los cálculos de la app. Se envía solo por email a dirección una vez por semana; puedes pasarlo cuando quieras.</p>
+   <div class="bar"><button data-cuadre="ver">${c?.cargando ? 'Cuadrando…' : 'Pasar el cuadre'}</button><button data-cuadre="email">Pasar y enviar por email</button>${c?.hora ? `<small style="color:var(--mut)">último: ${c.hora.toLocaleString('es-ES')}</small>` : ''}</div>
+   ${c?.r ? `<table><tr><th></th><th>Cuadre</th><th>Detalle</th></tr>${c.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : '<span class="tag red">Descuadre</span>'}</td><td>${esc(x.t)}</td><td><small>${esc(x.d)}</small></td></tr>`).join('')}</table>` : ''}`;
+}
+// Cierre de mes: solo si Comprobaciones no tiene descuadres, el banco del mes está casado entero y no quedan borradores con fecha de ese mes. Entonces se bloquea el mes en el ERP.
+const finDeMes = m => { const [y, mm] = m.split('-').map(Number); return iso(new Date(y, mm, 0, 12)); };
+const nombreMes = m => new Date(m + '-15T12:00').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+async function revisarCierreMes(mes) {
+  const E = CFG.empresa, ini = mes + '-01', fin = finDeMes(mes), r = [], add = (t, ok, d) => r.push({ t, ok, d }), entre = [ini, fin];
+  add('El mes ha terminado', fin < hoy, fin < hoy ? `terminó el ${fmt(fin)}` : `termina el ${fmt(fin)}: se puede revisar, pero no cerrar todavía`);
+  const c = await comprobar(); st.comprob = c; const errs = c.r.filter(x => !x.ok && x.nivel === 'error');
+  add('Comprobaciones sin descuadres', !errs.length, errs.length ? errs.map(x => x.titulo).join(' | ') : `${c.r.length} comprobaciones`);
+  const [bts, pes, bSI, bPI, bPE] = await Promise.all([
+    lista('Bank Transaction', ['name', 'date', 'unallocated_amount', 'deposit', 'withdrawal', 'description'], [['bank_account', '=', CFG.cuentaBanco], ['docstatus', '=', 1], ['date', 'between', entre]], null, 5000),
+    lista('Payment Entry', ['name', 'posting_date', 'paid_amount', 'movimiento_banco', 'payment_type', 'party'], [['company', '=', E], ['docstatus', '=', 1], ['posting_date', 'between', entre]], null, 5000),
+    lista('Sales Invoice', ['name'], [['company', '=', E], ['docstatus', '=', 0], ['posting_date', 'between', entre]], null, 500),
+    lista('Purchase Invoice', ['name'], [['company', '=', E], ['docstatus', '=', 0], ['posting_date', 'between', entre]], null, 500),
+    lista('Payment Entry', ['name'], [['company', '=', E], ['docstatus', '=', 0], ['posting_date', 'between', entre]], null, 500)]);
+  add('Extracto del banco del mes importado', !pes.length || bts.length > 0, bts.length ? `${bts.length} movimiento(s) del banco` : pes.length ? `Hay ${pes.length} cobro(s) y pago(s) pero ningún movimiento del banco: importa el extracto en Finanzas › Banco` : 'Sin movimientos este mes');
+  const libres = bts.filter(b => (b.unallocated_amount || 0) > 0.005); add('Todos los movimientos del banco casados', !libres.length, libres.length ? libres.slice(0, 5).map(b => `${fmt(b.date)} ${eur(b.deposit || -b.withdrawal)} ${(b.description || '').slice(0, 30)}`).join(' | ') : 'Correcto');
+  const sinBanco = pes.filter(p => !p.movimiento_banco); add('Todos los cobros y pagos casados con el banco', !sinBanco.length, sinBanco.length ? sinBanco.slice(0, 5).map(p => `${p.name} ${eur(p.paid_amount)} ${sinDemo(p.party || '')}`).join(' | ') + (sinBanco.length > 5 ? ` y ${sinBanco.length - 5} más` : '') : 'Correcto');
+  const borr = [...bSI, ...bPI, ...bPE].map(x => x.name); add('Sin borradores con fecha del mes', !borr.length, borr.length ? borr.slice(0, 6).join(', ') + ': confírmalos o cámbiales la fecha' : 'Correcto');
+  return r;
+}
+async function cerrarMes(mes) {
+  const r = await revisarCierreMes(mes); if (r.some(x => !x.ok)) return { r, cerrado: false };
+  await call('frappe.client.set_value', { doctype: 'Company', name: CFG.empresa, fieldname: { accounts_frozen_till_date: finDeMes(mes), role_allowed_for_frozen_entries: 'Accounts Manager' } });
+  return { r, cerrado: true };
+}
+function bloqueCierre() {
+  if (!puede('ajustes')) return '';
+  if (!st.cierreInfo) { st.cierreInfo = { cargando: true }; call('frappe.client.get_value', { doctype: 'Company', filters: { name: CFG.empresa }, fieldname: 'accounts_frozen_till_date' }).then(x => { st.cierreInfo = { hasta: f10(x?.accounts_frozen_till_date) }; if (st.vista === 'comprobaciones') pintar(); }).catch(() => { st.cierreInfo = { hasta: '' }; }); }
+  const hasta = st.cierreInfo.hasta, meses = []; let m = hasta ? iso(new Date(Date.parse(hasta + 'T12:00') + 2 * 864e5)).slice(0, 7) : '2026-11';
+  for (let i = 0; i < 14 && m <= hoy.slice(0, 7); i++) { meses.push(m); const [y, mm] = m.split('-').map(Number); m = iso(new Date(y, mm, 15, 12)).slice(0, 7); }
+  const sel = st.cierreMes && meses.includes(st.cierreMes) ? st.cierreMes : meses.find(x => finDeMes(x) < hoy) || meses[0], R = st.cierreRes;
+  return `<h2 style="margin-top:22px">Cierre de mes</h2>
+   <p class="lead" style="margin:0">${hasta ? `Cerrado hasta el <b>${fmt(hasta)}</b>: nadie (salvo dirección) puede registrar nada con fecha anterior.` : 'Ningún mes cerrado todavía.'} Para cerrar un mes, Comprobaciones debe cuadrar, el banco de ese mes debe estar casado entero y no puede quedar ningún borrador con fecha de ese mes.</p>
+   <div class="bar"><select data-cierremes>${meses.map(x => `<option value="${x}" ${x === sel ? 'selected' : ''}>${nombreMes(x)}${finDeMes(x) < hoy ? '' : ' (en curso)'}</option>`).join('')}</select><button data-cierre="revisar|${sel}">Revisar</button><button class="pri" data-cierre="cerrar|${sel}" ${finDeMes(sel || hoy) < hoy ? '' : 'disabled'}>Cerrar ${sel ? nombreMes(sel) : ''}</button></div>
+   ${R ? `<p><b>${R.cerrado ? `✓ ${nombreMes(R.mes)} cerrado: el ERP ya no admite registros con fecha hasta el ${fmt(finDeMes(R.mes))}.` : R.revision ? `Revisión de ${nombreMes(R.mes)}:` : `No se ha cerrado ${nombreMes(R.mes)}: corrige lo marcado y vuelve a intentarlo.`}</b></p><table>${R.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : '<span class="tag red">Falta</span>'}</td><td>${esc(x.t)}</td><td><small>${esc(x.d)}</small></td></tr>`).join('')}</table>` : ''}`;
+}
 function bloquePendientesCfg() {
   const P = st.pendCfg; if (!puede('ajustes') || !P) return ''; if (P.cargando) return '<h2 style="margin-top:22px">Configuración y usuarios</h2><p class="vacio">Revisando…</p>';
   return `<h2 style="margin-top:22px">Configuración y usuarios pendientes <span class="tag ${P.r.length ? 'red' : 'ok'}">${P.r.length || 'OK'}</span></h2>${P.r.length ? `<table><tr><th style="width:14%">Tipo</th><th>Qué falta</th><th>Qué hacer</th><th></th></tr>${P.r.map(x => `<tr><td><span class="tag amb">${esc(x.grupo)}</span></td><td>${esc(x.txt)}</td><td><small>${esc(x.como)}</small></td><td class="n">${x.ok ? `<button data-cfgok="${esc(x.ok)}">Ya está hecho</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="lead">Nada pendiente de configurar.</p>'}`;
@@ -2226,7 +2322,7 @@ function vComprobaciones() {
   if (C.cargando) return head + '<p class="vacio">Comprobando…</p>' + bloquePendientesCfg(); if (C.error) return head + `<p class="aviso">${esc(C.error)}</p>` + bloquePendientesCfg();
   const err = C.r.filter(x => !x.ok && x.nivel === 'error').length, av = C.r.filter(x => !x.ok && x.nivel !== 'error').length;
   return head + `<div class="kpis"><div class="kpi"><small>Resultado</small><b style="color:${err ? 'var(--red)' : 'var(--ok)'}">${err ? err + ' descuadre(s)' : 'Todo cuadra'}</b><span>${C.r.length} comprobaciones · ${av} aviso(s)</span></div></div>
-  <table><tr><th></th><th>Comprobación</th><th class="n">App</th><th class="n">ERPNext</th><th>Detalle</th></tr>${C.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : x.nivel === 'error' ? '<span class="tag red">Descuadre</span>' : '<span class="tag" style="background:#fff3cd;color:#7a5b00">Aviso</span>'}</td><td>${esc(x.titulo)}</td><td class="n">${x.app == null ? '' : eur(x.app)}</td><td class="n">${x.erp == null ? '' : eur(x.erp)}</td><td><small>${esc(x.detalle || '')}</small> ${x.link || ''}</td></tr>`).join('')}</table>` + bloquePendientesCfg();
+  <table><tr><th></th><th>Comprobación</th><th class="n">App</th><th class="n">ERPNext</th><th>Detalle</th></tr>${C.r.map(x => `<tr><td>${x.ok ? '<span class="tag ok">OK</span>' : x.nivel === 'error' ? '<span class="tag red">Descuadre</span>' : '<span class="tag" style="background:#fff3cd;color:#7a5b00">Aviso</span>'}</td><td>${esc(x.titulo)}</td><td class="n">${x.app == null ? '' : eur(x.app)}</td><td class="n">${x.erp == null ? '' : eur(x.erp)}</td><td><small>${esc(x.detalle || '')}</small> ${x.link || ''}</td></tr>`).join('')}</table>` + bloqueCuadre() + bloqueCierre() + bloquePendientesCfg();
 }
 
 // ---------------------------------------------------------------- VERSIONES
@@ -4237,7 +4333,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4288,6 +4384,8 @@ function eventos() {
     else if (ds.mmparte) formParteMontador(ds.mmparte);
     else if (ds.reserva) { const [n, v] = ds.reserva.split('|'); unaVez('reserva|' + n, t, () => cambiarReserva(n, v === '1')); }
     else if (ds.irped) { st.bqAbierto = false; ir('pedidos', { pedSel: ds.irped, pedf: '' }); }
+    else if (ds.cuadre) unaVez('cuadre', t, async () => { st.cuadre = { ...(st.cuadre || {}), cargando: true }; pintar(); const c = await cuadreIndependiente(); st.cuadre = c; if (ds.cuadre === 'email') { const para = await enviarCuadre(c); toast('Cuadre enviado a ' + para.join(', ')); } pintar(); });
+    else if (ds.cierre) { const [op, mes] = ds.cierre.split('|'); unaVez('cierre', t, async () => { if (op === 'cerrar' && st.cierreConfirmar !== mes) { st.cierreConfirmar = mes; toast(`Pulsa otra vez «Cerrar» para confirmar: el ERP no admitirá registros con fecha hasta el ${fmt(finDeMes(mes))} (salvo dirección).`, true); return; } st.cierreConfirmar = null; toast('Revisando ' + nombreMes(mes) + '…'); const x = op === 'cerrar' ? await cerrarMes(mes) : { r: await revisarCierreMes(mes), revision: true }; st.cierreRes = { ...x, mes }; if (x.cerrado) st.cierreInfo = null; pintar(); }); }
     else if (t.hasAttribute('data-cmplimpiar')) { st.cmpObra = st.cmpMes = st.comq = ''; pintar(); }
     else if (ds.cfgok) unaVez('cfgok', t, async () => { await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: ds.cfgok, value: 1 }); st.pendCfg = null; pidePendientesCfg(); toast('Marcado como hecho'); });
     else if (t.hasAttribute('data-comsel')) { st.comSel = ds.comsel || null; pintar(); }
@@ -4406,6 +4504,7 @@ function eventos() {
     if (e.target.matches('[data-comq]')) { st.comq = e.target.value; pintar(); return; }
     if (e.target.matches('[data-cmpobra]')) { st.cmpObra = e.target.value; pintar(); return; }
     if (e.target.matches('[data-cmpmes]')) { st.cmpMes = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-cierremes]')) { st.cierreMes = e.target.value; st.cierreRes = null; pintar(); return; }
     if (e.target.matches('[data-balf]')) { st.balF = e.target.value || hoy; pintar(); return; }
     if (e.target.matches('[data-balc]')) { st.balC = e.target.value; pintar(); return; }
     if (false) {}
@@ -4672,6 +4771,7 @@ async function iniciar() {
   if (puede('finanzas') || puede('ajustes') || USUARIO.perfiles.includes('proyectos')) procesarPartesWeb().then(async n => { if (n) { await recargar(); toast(`${n} parte(s) de montadores recibidos por enlace`); } }).catch(e => console.warn('Partes', e));
   if (esGestion) procesarFirmasRemotas().then(async n => { if (n) { await recargar(); const q = D.ofertas.find(x => x.estado_firma === 'Firmada' && x.status === 'Open' && x.metodo_firma === 'Enlace remoto'); if (q) { st.oferta = q.name; ir('ofertas'); } } }).catch(e => console.warn('Firmas', e));
   completarPresupuestos().then(async n => { if (n) await recargar(); }).catch(e => console.warn('Presupuestos', e));
+  cuadreSemanal().catch(e => console.warn('Cuadre semanal', e));
   if (puede('finanzas')) lanzarCobrosValidados().then(async n => { if (n) { await recargar(); toast(`${n} cobro(s) validados en ERPNext: facturas del hito y producción lanzadas`); } }).catch(e => console.warn('Cobros validados', e));
   if (puede('finanzas')) sincronizarCobros().then(async n => { if (n) { await recargar(); toast(`${n} vencimiento(s) de cobro ajustados a las fechas de entrega y revisión`); } }).catch(e => console.warn('Cobros', e));
 }
