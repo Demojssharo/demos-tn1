@@ -136,7 +136,7 @@ async function cargar() {
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
     seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date', 'fases_montaje', 'sin_montaje', 'motivo_sin_montaje', 'reserva', 'mantenedora', 'entrega_mantenedora', 'montador_entrega', 'nota_montaje', 'espera_acordada'], [['company', '=', E]], 'expected_start_date asc', 200),
-    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica', 'fecha_prevista', 'fecha_prevista_original', 'disponible_fecha', 'disponible_por', 'transaction_date'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica', 'fecha_prevista', 'fecha_prevista_original', 'disponible_fecha', 'disponible_por', 'transaction_date', 'creation', 'fuera_presupuesto'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
   const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
@@ -1682,7 +1682,7 @@ function vCompras() {
   <div class="kpis">${K('pagar', 'Pendiente de pagar', eur(pend), 'facturas validadas', pend > 0.5)}${K('validar', 'Por validar', pos.filter(filtros.validar).length, 'facturas o pagos', pos.some(filtros.validar))}${K('sinfactura', 'Pedidos sin factura', sinF.length, eur(sinF.reduce((t, po) => t + (po.grand_total || 0), 0)))}${K('pagadas', 'Pagado', eur(D.pagos.filter(p => p.docstatus === 1).reduce((t, p) => t + p.paid_amount, 0)), D.pagos.filter(p => p.docstatus === 1).length + ' pago(s)')}</div>
   <div class="bar" style="margin:0">${chip('pendientes', 'Pendientes')}${chip('todas', 'Todas')}</div>
   <div class="ped-lay"><div class="tabla" style="flex:999 1 520px;min-width:0"><table><thead><tr><th style="width:30%">Proveedor y pedido</th><th>Obra</th><th class="n">Importe</th><th>Estado</th><th class="n">Siguiente paso</th></tr></thead><tbody>
-  ${xs.map(po => { const R = resumenFacturasPO(po), fa = R.principal, pr = obra(po); return `<tr class="clic ${sel && sel.name === po.name ? 'sel' : ''}" data-comsel="${esc(po.name)}"><td><b>${esc(sinDemo(po.supplier))}</b><br><small>${esc(po.name)}${R.fs.length ? ' · ' + R.fs.map(f => esc(f.bill_no || f.name)).join(', ') : ''}</small></td><td>${pr ? esc(sinDemo(pr.customer || pr.project_name)) + '<br><small>' + esc(poblacionDe(pr) || pr.name) + '</small>' : '<small>sin obra</small>'}</td><td class="n">${eur(importeCompra(po))}</td><td>${tagEstado(E.get(po.name))}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${accionesCompra(po)}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="vacio">Nada en este filtro.</td></tr>'}</tbody></table></div>
+  ${xs.map(po => { const R = resumenFacturasPO(po), fa = R.principal, pr = obra(po); return `<tr class="clic ${sel && sel.name === po.name ? 'sel' : ''}" data-comsel="${esc(po.name)}"><td><b>${esc(sinDemo(po.supplier))}</b><br><small>${esc(po.name)}${R.fs.length ? ' · ' + R.fs.map(f => esc(f.bill_no || f.name)).join(', ') : ''}</small></td><td>${pr ? esc(sinDemo(pr.customer || pr.project_name)) + '<br><small>' + esc(poblacionDe(pr) || pr.name) + '</small>' : '<small>sin obra</small>'}</td><td class="n">${eur(importeCompra(po))}</td><td>${tagEstado(E.get(po.name))}${pr && fueraDePresupuesto(pr, po) ? '<br><span class="tag red">fuera de presupuesto</span>' : ''}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${accionesCompra(po)}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="vacio">Nada en este filtro.</td></tr>'}</tbody></table></div>
   ${sel ? panelCompra(sel) : ''}</div>
   ${bandejaSinObra()}`;
 }
@@ -1728,6 +1728,7 @@ function panelCompra(po) {
   return `<aside class="ped-panel" aria-label="Detalle de la compra"><div style="display:flex;gap:8px;align-items:flex-start"><div><small>${esc(po.name)}${pr ? ' · ' + esc(sinDemo(pr.customer || pr.project_name)) : ''}</small><h2 style="margin:2px 0 0">${esc(sinDemo(po.supplier))}</h2><small>${esc(estadoCompra(po))}</small></div><button class="lnk" data-comsel="" aria-label="Cerrar panel" style="margin-left:auto;font-size:20px">×</button></div>
    <div class="mini3"><div><small>Pedido</small><b>${eur(po.net_total || po.grand_total)}</b><small>sin IVA</small></div><div><small>Facturado</small><b>${fa ? eur(fa.grand_total) : '—'}</b>${fa ? '<small>con IVA</small>' : ''}</div><div class="${fa && fa.outstanding_amount > 0.5 ? 'mal' : ''}"><small>Pagado</small><b>${eur(pagado)}</b>${fa && fa.outstanding_amount > 0.5 ? `<small>falta ${eur(fa.outstanding_amount)}</small>` : ''}</div></div>
    <div class="bar" style="margin:0">${accionesCompra(po)}${pr ? `<button data-pedsel="${esc(pr.sales_order || '')}" data-v="pedidos">Ver el pedido del cliente</button>` : ''}</div>
+   ${pr ? (puedePct() ? `<label class="chk"><input type="checkbox" data-fuera="${esc(po.name)}" ${fueraDePresupuesto(pr, po) ? 'checked' : ''} ${!po.fuera_presupuesto && fueraDePresupuesto(pr, po) ? 'disabled' : ''}> Trabajo no previsto: fuera del presupuesto de la obra (cuenta como sobrecoste)</label>` : fueraDePresupuesto(pr, po) ? '<p class="lead" style="margin:0;font-size:13px">Fuera del presupuesto de la obra: cuenta como sobrecoste.</p>' : '') : ''}
    <div class="hist-t">Historial</div><ol class="hist">${ev.map(y => `<li class="${y.rojo ? 'rojo' : ''}"><b>${fmt(y.f)}</b> · ${y.txt}</li>`).join('')}</ol>
    <small>${erpDoc('Purchase Order', po.name, 'Pedido en ERPNext')}${R.fs.map(f => ' · ' + erpDoc('Purchase Invoice', f.name, (f.is_return ? 'Abono ' : 'Factura ') + (f.bill_no || f.name))).join('')}${pr ? ' · ' + erpDoc('Project', pr.name, 'Obra') : ''}</small></aside>`;
 }
@@ -3032,12 +3033,17 @@ async function crearOrdenFabrica(po) {
   return { so: sov.name, wo: wo?.name };
 }
 // Partes y órdenes de fábrica → horas reales, avance y estado de cada fase; compras y facturas → coste real de cada fase.
+// Presupuesto de coste de la obra = los pedidos a proveedor del lanzamiento (la app los crea todos a la vez al lanzar la obra).
+// Un pedido creado más tarde (trabajo no previsto) es coste real fuera de presupuesto: sale como desviación y, si supera el límite, como sobrecoste.
+function lanzamientoObra(pr) { const fs = (pr.compras || []).filter(po => po.docstatus < 2 && po.creation && !po.fuera_presupuesto).map(po => Date.parse(String(po.creation).replace(' ', 'T'))).sort((a, b) => a - b); return fs[0] || null; }
+const fueraDePresupuesto = (pr, po) => { if (po.fuera_presupuesto) return true; const l = lanzamientoObra(pr); return !!(l && po.creation && Date.parse(String(po.creation).replace(' ', 'T')) > l + 2 * 3600e3); };
 function costesProyecto(pr) {
-  // previsto = pedidos de compra · comprometido = pedidos confirmados aún sin recibir ni facturar · real = recepciones y facturas confirmadas
+  // previsto = pedidos de compra del lanzamiento · comprometido = pedidos confirmados aún sin recibir ni facturar · real = recepciones y facturas confirmadas
   const r = {};
-  const P = pt => (r[pt] = r[pt] || { previsto: 0, real: 0, cierre: 0, comprometido: 0, borrador: 0, docs: [] });
+  const P = pt => (r[pt] = r[pt] || { previsto: 0, real: 0, cierre: 0, comprometido: 0, borrador: 0, fuera: 0, docs: [] });
   pr.compras.forEach(po => {
-    (po.lineas || []).forEach(l => P(partidaDe(l.item_code, l.item_name)).previsto += l.amount || 0);
+    const fuera = fueraDePresupuesto(pr, po);
+    (po.lineas || []).forEach(l => { const x = P(partidaDe(l.item_code, l.item_name)); if (fuera) x.fuera += l.amount || 0; else x.previsto += l.amount || 0; });
     // Real = todas las facturas confirmadas (abonos en negativo) + lo recibido que aún no se ha facturado; igual que el libro mayor.
     const R = resumenFacturasPO(po), porPt = ls => ls.reduce((m, l) => { const pt = partidaDe(l.item_code, l.item_name); m[pt] = (m[pt] || 0) + (l.amount || 0); return m; }, {});
     const inv = porPt(R.ok.flatMap(f => f.lineas || [])), nr = porPt(R.nr.flatMap(f => f.lineas || [])), rec = porPt(po.lineasRec || []);
@@ -4512,6 +4518,7 @@ function eventos() {
     if (e.target.matches('[data-comq]')) { st.comq = e.target.value; pintar(); return; }
     if (e.target.matches('[data-cmpobra]')) { st.cmpObra = e.target.value; pintar(); return; }
     if (e.target.matches('[data-cmpmes]')) { st.cmpMes = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-fuera]')) { const n = e.target.dataset.fuera, v = e.target.checked ? 1 : 0; accion(async () => { await fijar('Purchase Order', n, { fuera_presupuesto: v }); await recargar(); toast(v ? 'Marcado como trabajo no previsto: cuenta como sobrecoste' : 'Vuelve al presupuesto de la obra'); }); return; }
     if (e.target.matches('[data-cierremes]')) { st.cierreMes = e.target.value; st.cierreRes = null; pintar(); return; }
     if (e.target.matches('[data-balf]')) { st.balF = e.target.value || hoy; pintar(); return; }
     if (e.target.matches('[data-balc]')) { st.balC = e.target.value; pintar(); return; }
