@@ -192,7 +192,7 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin, cobrosRec] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin, cobrosRec, cobrosAnul] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
@@ -208,13 +208,14 @@ async function cargar() {
     seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet'),
     seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000),
     seguro('Stock Entry Detail', ['parent', 'item_code', 'item_name', 'amount'], [['docstatus', '=', 1]], 'idx asc', 5000, 'Stock Entry'),
-    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'movimiento_banco', 'unallocated_amount'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 1000)]);
+    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'movimiento_banco', 'unallocated_amount'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 1000),
+    seguro('Payment Entry', ['name', 'tv_hito', 'paid_amount'], [['company', '=', CFG.empresa], ['docstatus', '=', 2], ['tv_hito', 'is', 'set']], 'modified desc', 500)]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null, proyecto: (facProvLin.find(l => l.parent === f.name && l.project) || {}).project || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
   // Un abono sin pedido en sus líneas pertenece al pedido y a la obra de la factura que corrige.
   D.facturasProv.forEach(f => { if (f.is_return && f.return_against && (!f.pedidoCompra || !f.proyecto)) { const o = D.facturasProv.find(x => x.name === f.return_against); if (o) { f.pedidoCompra = f.pedidoCompra || o.pedidoCompra; f.proyecto = f.proyecto || o.proyecto; } } });
-  D.pagos = pagos; D.cobrosRec = cobrosRec; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
+  D.pagos = pagos; D.cobrosRec = cobrosRec; D.cobrosAnul = cobrosAnul; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
   // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
   const empDe = Object.fromEntries(hojas.map(h => [h.name, h.employee]));
   D.horas = horasTS.map(h => { const e = empleados.find(x => x.name === empDe[h.parent]); return { ...h, employee: empDe[h.parent], costing_amount: h.hours * (e?.coste_hora || CFG.costeHoraDefecto) }; });
@@ -1448,6 +1449,11 @@ async function trasCobro(so, p, primero) {
     if (!p.factura) { await recargar(); const fa = await facturarHito(so, p); msg += ` · factura ${fa.name} en borrador`; }
   return msg;
 }
+// Factura de hito en borrador cuyo cobro se anuló y no hay otro: no se debe confirmar (sería facturar un cobro que no existe).
+function facturasHuerfanas() {
+  const vivos = new Set(D.pedidos.flatMap(s => s.cobros || []).filter(c => c.docstatus < 2 && c.tv_hito).map(c => c.tv_hito)), anul = new Set((D.cobrosAnul || []).map(c => c.tv_hito));
+  return (D.facturas || []).filter(f => f.docstatus === 0 && f.tv_hito && anul.has(f.tv_hito) && !vivos.has(f.tv_hito));
+}
 async function lanzarCobrosValidados() {
   let n = 0;
   // Anticipos validados cuya factura del hito ya está confirmada y sigue pendiente: se aplican (evita tener el mismo dinero en 2130 y en clientes).
@@ -2175,6 +2181,7 @@ async function comprobar() {
   const sinFac = D.pedidos.flatMap(so => plazosCobro(so).filter(p => p.pe?.docstatus === 1 && !(p.factura && p.factura.docstatus === 1)).map(p => so.name + ' · ' + nombreHito(p)));
   r.push({ id: 'factcobro', titulo: 'Todo cobro validado tiene su factura confirmada (IVA de los anticipos)', ok: !sinFac.length, nivel: 'aviso', detalle: sinFac.length ? `Factura en borrador o sin crear: ${sinFac.join(' | ')}. Confírmalas en Facturación.` : 'Correcto' });
   const facSinObra = (D.facturas || []).filter(f => f.docstatus === 1 && !f.project && f.pedido);
+  { const hu = facturasHuerfanas(); r.push({ id: 'huerfanas', titulo: 'Ninguna factura en borrador se ha quedado sin su cobro', ok: !hu.length, nivel: 'aviso', detalle: hu.length ? `${hu.map(f => f.name).join(', ')}: su cobro se anuló. No las confirmes; bórralas desde Hoy.` : 'Correcto' }); }
   r.push({ id: 'facsinobra', titulo: 'Facturas de venta confirmadas con su obra', ok: !facSinObra.length, nivel: 'aviso', detalle: facSinObra.length ? `${facSinObra.map(f => f.name).join(', ')} se confirmaron sin obra: la app las atribuye a la obra de su pedido, pero la PyG por obra de ERPNext no las incluye. Para corregirlo en ERPNext: factura rectificativa y nueva factura (consúltalo con la asesoría). Las facturas nuevas ya salen con su obra.` : 'Correcto' });
   const sinObra = (D.comprasSinObra || []).filter(po => po.docstatus < 2 && po.status !== 'Closed').length + (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto).length;
   r.push({ id: 'sinobra', titulo: 'No hay compras sin obra', ok: !sinObra, nivel: 'aviso', detalle: sinObra ? `${sinObra} compra(s) sin obra: no cuentan en ningún margen. Asígnalas en Facturación → Compras.` : 'Correcto' });
@@ -3902,7 +3909,8 @@ function bandejaHoy() {
   const fin = puede('finanzas'), mont = USUARIO.perfiles.some(p => ['direccion', 'comercial', 'proyectos', 'tecnico'].includes(p)), com = USUARIO.perfiles.some(p => ['direccion', 'comercial'].includes(p)), out = [];
   const add = (tipo, cls, txt, desde, boton, orden) => out.push({ tipo, cls, txt, desde, boton, orden });
   if (fin) {
-    const borr = (D.facturas || []).filter(f => f.docstatus === 0), porPed = {};
+    const huer = facturasHuerfanas(), hN = new Set(huer.map(f => f.name)), borr = (D.facturas || []).filter(f => f.docstatus === 0 && !hN.has(f.name)), porPed = {};
+    huer.forEach(f => add('Borrar', 'red', `<b>${esc(sinDemo(f.customer))}</b> — factura ${erpDoc('Sales Invoice', f.name)} en borrador (${eur(f.net_total)} sin IVA): su cobro se anuló. No la confirmes; bórrala o espera al cobro correcto`, fmt(f.posting_date), `<button class="${st.borrarFac === f.name ? 'pri' : ''}" data-borrarfac="${esc(f.name)}">${st.borrarFac === f.name ? 'Pulsa otra vez para borrar' : 'Borrar borrador'}</button>`, 0));
     borr.forEach(f => { const k = pedidoDeFactura(f) || f.customer; (porPed[k] = porPed[k] || []).push(f); });
     Object.entries(porPed).forEach(([k, fs]) => { const so = D.pedidos.find(s => s.name === k); add('Confirmar', 'amb', `<b>${esc(so ? nomP(so) : sinDemo(fs[0].customer))}</b> — ${fs.length} factura(s) en borrador · ${eur(fs.reduce((t, f) => t + (f.net_total || 0), 0))} sin IVA`, fmt(fs.map(f => f.posting_date).sort()[0]), fs.length > 1 ? `<button class="pri" data-confirmarvarias="${esc(fs.map(f => f.name).join(','))}">Confirmar las ${fs.length}</button>` : `<button class="pri" data-confirmarfac="${esc(fs[0].name)}">Confirmar</button>`, 1); });
     D.pedidos.filter(so => so.docstatus === 1 && so.plazos.length).map(facturacionPedido).filter(r => ['VENCIDO', 'FALTA'].includes(r.estado) && r.sig && !r.sig.borrador && r.sig.toca).forEach(r => add('Facturar', 'red', `<b>${esc(nomP(r.so))}</b> — toca el ${r.sig.pct} % (${['firma', 'inicio del montaje', 'fin del montaje'][r.sig.k] || 'hito'}) · ${eur(r.debe)}`, r.sig.dias ? `hace ${r.sig.dias} d` : 'hoy', `<button class="pri" data-facturar="${esc(r.so.name + '|' + r.sig.p.name)}">Facturar ${r.sig.pct} %</button>`, r.estado === 'VENCIDO' ? 0 : 1));
@@ -4381,7 +4389,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4420,7 +4428,8 @@ function eventos() {
     else if (ds.pygver) { st.pygProy = ds.pygver; pintar(); }
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
-    else if (ds.confirmarfac) formConfirmarFactura(ds.confirmarfac);
+    else if (ds.confirmarfac) { if (facturasHuerfanas().some(f => f.name === ds.confirmarfac)) toast(`${ds.confirmarfac} no se puede confirmar: su cobro se anuló. Bórrala desde Hoy`, true); else formConfirmarFactura(ds.confirmarfac); }
+    else if (ds.borrarfac) { if (st.borrarFac !== ds.borrarfac) { st.borrarFac = ds.borrarfac; pintar(); } else accion(async () => { const f = facturasHuerfanas().find(x => x.name === ds.borrarfac); if (!f) throw new Error('Esta factura ya no está huérfana'); await call('frappe.client.delete', { doctype: 'Sales Invoice', name: f.name }); st.borrarFac = null; await recargar(); toast(`Borrador ${f.name} borrado`); }); }
     else if (ds.programar) formProgramar(ds.programar);
     else if (ds.mverprov) { st.mverprov = !st.mverprov; pintar(); }
     else if (ds.addmontador !== undefined) formMontador();
@@ -4457,7 +4466,7 @@ function eventos() {
     else if (ds.addmant !== undefined) formMantenedora();
     else if (ds.pedirprov) accion(async () => { const pr = D.proyectos.find(p => p.name === ds.pedirprov); await fijar('Project', pr.name, { reserva: 0 }); const r = await confirmarCompras(pr.compras.filter(po => po.docstatus === 0).map(po => po.name)); await recargar(); toast(`${r.ok} pedido(s) enviados al proveedor`); });
     else if (ds.nota) formNota(ds.nota);
-    else if (ds.confirmarvarias) formConfirmarVarias(ds.confirmarvarias.split(','));
+    else if (ds.confirmarvarias) { const hu = new Set(facturasHuerfanas().map(f => f.name)), ns = ds.confirmarvarias.split(',').filter(n => !hu.has(n)); if (ns.length < ds.confirmarvarias.split(',').length) toast('Las facturas cuyo cobro se anuló no se confirman: bórralas desde Hoy', true); if (ns.length) formConfirmarVarias(ns); }
     else if (ds.act === 'confirmar-sel') formConfirmarVarias(st.selFac || []);
     else if (ds.act === 'selfac-todas') { st.selFac = (D.facturas || []).filter(f => f.docstatus === 0).map(f => f.name); pintar(); }
     else if (t.hasAttribute('data-ffacv')) { st.ffacv = ds.ffacv; pintar(); }
