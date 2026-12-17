@@ -2266,7 +2266,7 @@ async function cuadreIndependiente() {
   add('Clientes: saldo = facturas pendientes − cobros a cuenta', cerca(cli, pendSI - aPedido - sinAplicar), `mayor ${eur(cli)} · facturas ${eur(pendSI)} − a cuenta ${eur(aPedido + sinAplicar)}`);
   const prov = -saldo(deTipo('Payable')), pendPI = S(pi.filter(x => x.docstatus === 1), x => x.outstanding_amount), antP = S(okPE.filter(p => p.payment_type === 'Pay'), p => p.unallocated_amount || 0);
   add('Proveedores: saldo = facturas pendientes (con abonos) − anticipos', cerca(prov, pendPI - antP), `mayor ${eur(prov)} · facturas ${eur(pendPI)}${antP ? ' − anticipos ' + eur(antP) : ''}`);
-  const hh = t => String(t || '').replace(/^(\d):/, '0$1:'), clave = x => x.posting_date + ' ' + hh(x.posting_time) + ' ' + x.creation; const ult = {}; [...sle].sort((a, b) => clave(a).localeCompare(clave(b))).forEach(x => { ult[x.item_code + '|' + x.warehouse] = x; });
+  const hh = t => String(t || '').split(':').map(x => x.replace(/^(\d)(?!\d)/, '0$1')).join(':'), clave = x => x.posting_date + ' ' + hh(x.posting_time) + ' ' + x.creation; const ult = {}; [...sle].sort((a, b) => clave(a).localeCompare(clave(b))).forEach(x => { ult[x.item_code + '|' + x.warehouse] = x; });
   const malQ = bins.filter(b => Math.abs((ult[b.item_code + '|' + b.warehouse]?.qty_after_transaction || 0) - b.actual_qty) > 1e-6).map(b => b.item_code);
   const vL = S(sle, x => x.stock_value_difference), vB = S(bins, b => b.stock_value), vM = saldo(deTipo('Stock'));
   add('Stock: cantidades y valor = movimientos = libro mayor', !malQ.length && cerca(vL, vB) && cerca(vL, vM), malQ.length ? 'Cantidades distintas: ' + malQ.join(', ') : `movimientos ${eur(vL)} · existencias ${eur(vB)} · mayor ${eur(vM)}`);
