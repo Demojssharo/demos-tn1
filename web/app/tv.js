@@ -1585,6 +1585,15 @@ function formFacturaProv(poName) {
     await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA${extraMsg}. Revísala y valídala`);
   });
 }
+const ES_EQUIPO = /^OLQ-(ASC|PLAT|SILLA)/;
+// Almacén propio de cada obra (hijo del grupo del almacén de equipos). Si el usuario no puede crearlo, se queda el almacén común.
+async function almacenObra(proyecto, base) {
+  if (!proyecto) return null; const nombre = `Obra ${proyecto}`;
+  const ya = await call('frappe.client.get_value', { doctype: 'Warehouse', filters: { warehouse_name: nombre, company: CFG.empresa }, fieldname: 'name' }).catch(() => null); if (ya?.name) return ya.name;
+  try { const padre = base ? (await call('frappe.client.get_value', { doctype: 'Warehouse', filters: { name: base }, fieldname: 'parent_warehouse' }))?.parent_warehouse : null;
+    return (await crear({ doctype: 'Warehouse', warehouse_name: nombre, company: CFG.empresa, ...(padre ? { parent_warehouse: padre } : {}) })).name;
+  } catch (e) { console.warn('almacén de obra', e); toast('No se pudo crear el almacén de la obra: el equipo entra en el almacén común (pide a dirección permiso para crear almacenes)', true); return null; }
+}
 async function entregarEnObra(proyecto) {
   // El equipo de fábrica entra en existencias (grupo 3) al recibirlo; al entregarlo en obra sale a coste de la obra (grupo 6).
   const pr = D.proyectos.find(x => x.name === proyecto); if (pr.entrega) throw new Error('Ya está entregado');
@@ -1634,6 +1643,8 @@ function formRecibir(poName) {
     if (po.docstatus === 0) await validar(await leer('Purchase Order', po.name));
     const pr = await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_receipt', { source_name: po.name });
     const pct = Math.min(100, Math.max(1, +f.pct.value || 100));
+    // El equipo entra en el almacén de su obra: al entregarlo sale a su propio coste, no al de otra obra (el almacén común mezcla unidades por FIFO).
+    if ((pr.items || []).some(i => ES_EQUIPO.test(i.item_code))) { const w = await almacenObra(po.project || pr.project, (pr.items.find(i => ES_EQUIPO.test(i.item_code)) || {}).warehouse); if (w) pr.items.forEach(i => { if (ES_EQUIPO.test(i.item_code)) i.warehouse = w; }); }
     if (pct < 100) (pr.items || []).forEach(i => { i.qty = Math.round(i.qty * pct) / 100; i.received_qty = i.qty; i.stock_qty = i.qty * (i.conversion_factor || 1); i.amount = Math.round(i.qty * i.rate * 100) / 100; });
     Object.assign(pr, { posting_date: f.fecha.value, set_posting_time: 1, remarks: [pct < 100 ? `Recepción parcial ${pct} %` : '', f.nota.value].filter(Boolean).join(' · ') || null });
     const g = await validar(await crear(pr));
@@ -2088,6 +2099,11 @@ async function cargarPyG(a, proy) {
 
 // ---------------------------------------------------------------- COMPROBACIONES: la app frente a la contabilidad de ERPNext
 // Lee ERPNext por su cuenta (libro mayor, pedidos, facturas, cobros) y lo compara con lo que calcula la app. No crea ni cambia nada.
+// El equipo entregado salió del almacén común a precio de otra obra (FIFO): el total cuadra, el reparto entre obras no.
+function causaFifo(p) {
+  if (!p.entrega) return ''; const rec = p.compras.flatMap(po => po.lineasRec || []).filter(l => ES_EQUIPO.test(l.item_code)).reduce((t, l) => t + (l.amount || 0), 0), sal = p.entrega.total_outgoing_value || 0;
+  return rec && Math.abs(rec - sal) >= 1 ? ` — causa: el equipo salió del almacén común a ${eur(sal)} en vez de su compra de ${eur(rec)} (se cogió una unidad de otra obra). Desde esta versión cada obra recibe su equipo en su propio almacén` : '';
+}
 async function comprobar() {
   const E = CFG.empresa, r = [], T = 1;
   const [cuentas, gl, posAb, sis, pis, pes, refsSI, advSI, siSO, sosErp] = await Promise.all([
@@ -2111,7 +2127,7 @@ async function comprobar() {
     return { p, app: real - enAlmacen, erp: glP, enAlmacen }; });
   const mal = filas.filter(x => Math.abs(x.app - x.erp) >= T);
   add('coste', 'Coste real de cada obra = gastos de la obra en el libro mayor', filas.reduce((t, x) => t + x.app, 0), filas.reduce((t, x) => t + x.erp, 0),
-    mal.length ? 'No cuadran: ' + mal.map(x => `${x.p.name} app ${eur(x.app)} · mayor ${eur(x.erp)}${x.p.compras.filter(po => equipoSinRecibir(po) && (po.facturas || []).some(f => f.docstatus === 1)).map(po => ` — causa: el equipo de ${po.name} se facturó sin registrar su recepción (queda en la cuenta 2210); regístrala en Compras y entrégalo en obra`).join('')}`).join(' | ') : `${filas.length} obra(s) cuadradas${filas.some(x => x.enAlmacen) ? ' (el equipo recibido y aún no entregado está en existencias, no en gasto)' : ''}`, linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&group_by=Group%20by%20Voucher`, 'mayor ↗'));
+    mal.length ? 'No cuadran: ' + mal.map(x => `${x.p.name} app ${eur(x.app)} · mayor ${eur(x.erp)}${x.p.compras.filter(po => equipoSinRecibir(po) && (po.facturas || []).some(f => f.docstatus === 1)).map(po => ` — causa: el equipo de ${po.name} se facturó sin registrar su recepción (queda en la cuenta 2210); regístrala en Compras y entrégalo en obra`).join('')}${causaFifo(x.p)}`).join(' | ') : `${filas.length} obra(s) cuadradas${filas.some(x => x.enAlmacen) ? ' (el equipo recibido y aún no entregado está en existencias, no en gasto)' : ''}`, linkRep('General Ledger', `&from_date=2000-01-01&to_date=${hoy}&group_by=Group%20by%20Voucher`, 'mayor ↗'));
   // 1b · venta de cada obra = su pedido + facturas de la obra que no salen del pedido (sin contar dos veces lo facturado del pedido)
   const deSO = new Set(siSO.map(x => x.parent)), ventas = D.proyectos.filter(p => p.sales_order).map(p => { const erp = (sosErp.find(x => x.name === p.sales_order)?.net_total || 0) + sis.filter(f => f.project === p.name && !deSO.has(f.name)).reduce((t, f) => t + (f.net_total || 0), 0);
     return { p, app: rentabilidad(p).T.venta, erp }; }), malV = ventas.filter(x => Math.abs(x.app - x.erp) >= T);
@@ -2250,7 +2266,7 @@ async function cuadreIndependiente() {
   add('Clientes: saldo = facturas pendientes − cobros a cuenta', cerca(cli, pendSI - aPedido - sinAplicar), `mayor ${eur(cli)} · facturas ${eur(pendSI)} − a cuenta ${eur(aPedido + sinAplicar)}`);
   const prov = -saldo(deTipo('Payable')), pendPI = S(pi.filter(x => x.docstatus === 1), x => x.outstanding_amount), antP = S(okPE.filter(p => p.payment_type === 'Pay'), p => p.unallocated_amount || 0);
   add('Proveedores: saldo = facturas pendientes (con abonos) − anticipos', cerca(prov, pendPI - antP), `mayor ${eur(prov)} · facturas ${eur(pendPI)}${antP ? ' − anticipos ' + eur(antP) : ''}`);
-  const ult = {}; [...sle].sort((a, b) => (a.posting_date + a.posting_time + a.creation).localeCompare(b.posting_date + b.posting_time + b.creation)).forEach(x => { ult[x.item_code + '|' + x.warehouse] = x; });
+  const hh = t => String(t || '').replace(/^(\d):/, '0$1:'), clave = x => x.posting_date + ' ' + hh(x.posting_time) + ' ' + x.creation; const ult = {}; [...sle].sort((a, b) => clave(a).localeCompare(clave(b))).forEach(x => { ult[x.item_code + '|' + x.warehouse] = x; });
   const malQ = bins.filter(b => Math.abs((ult[b.item_code + '|' + b.warehouse]?.qty_after_transaction || 0) - b.actual_qty) > 1e-6).map(b => b.item_code);
   const vL = S(sle, x => x.stock_value_difference), vB = S(bins, b => b.stock_value), vM = saldo(deTipo('Stock'));
   add('Stock: cantidades y valor = movimientos = libro mayor', !malQ.length && cerca(vL, vB) && cerca(vL, vM), malQ.length ? 'Cantidades distintas: ' + malQ.join(', ') : `movimientos ${eur(vL)} · existencias ${eur(vB)} · mayor ${eur(vM)}`);
