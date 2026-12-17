@@ -192,7 +192,7 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin, cobrosRec, cobrosAnul] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin, cobrosRec, cobrosAnul, tickets] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
@@ -209,13 +209,14 @@ async function cargar() {
     seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000),
     seguro('Stock Entry Detail', ['parent', 'item_code', 'item_name', 'amount'], [['docstatus', '=', 1]], 'idx asc', 5000, 'Stock Entry'),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'movimiento_banco', 'unallocated_amount'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 1000),
-    seguro('Payment Entry', ['name', 'tv_hito', 'paid_amount'], [['company', '=', CFG.empresa], ['docstatus', '=', 2], ['tv_hito', 'is', 'set']], 'modified desc', 500)]);
+    seguro('Payment Entry', ['name', 'tv_hito', 'paid_amount'], [['company', '=', CFG.empresa], ['docstatus', '=', 2], ['tv_hito', 'is', 'set']], 'modified desc', 500),
+    seguro('HD Ticket', ['name', 'subject', 'status', 'priority', 'customer', 'opening_date', 'response_by', 'resolution_by', 'agreement_status'], [['status_category', '!=', 'Resolved']], 'opening_date asc', 500)]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null, proyecto: (facProvLin.find(l => l.parent === f.name && l.project) || {}).project || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
   // Un abono sin pedido en sus líneas pertenece al pedido y a la obra de la factura que corrige.
   D.facturasProv.forEach(f => { if (f.is_return && f.return_against && (!f.pedidoCompra || !f.proyecto)) { const o = D.facturasProv.find(x => x.name === f.return_against); if (o) { f.pedidoCompra = f.pedidoCompra || o.pedidoCompra; f.proyecto = f.proyecto || o.proyecto; } } });
-  D.pagos = pagos; D.cobrosRec = cobrosRec; D.cobrosAnul = cobrosAnul; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
+  D.pagos = pagos; D.cobrosRec = cobrosRec; D.cobrosAnul = cobrosAnul; D.tickets = tickets; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
   // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
   const empDe = Object.fromEntries(hojas.map(h => [h.name, h.employee]));
   D.horas = horasTS.map(h => { const e = empleados.find(x => x.name === empDe[h.parent]); return { ...h, employee: empDe[h.parent], costing_amount: h.hours * (e?.coste_hora || CFG.costeHoraDefecto) }; });
@@ -4001,6 +4002,11 @@ async function vigilarCambios() {
 function bandejaHoy() {
   const fin = puede('finanzas'), mont = USUARIO.perfiles.some(p => ['direccion', 'comercial', 'proyectos', 'tecnico'].includes(p)), com = USUARIO.perfiles.some(p => ['direccion', 'comercial'].includes(p)), out = [];
   const add = (tipo, cls, txt, desde, boton, orden) => out.push({ tipo, cls, txt, desde, boton, orden });
+  // Posventa (Helpdesk): tickets abiertos y los que han pasado su plazo de respuesta o de resolución.
+  if ((D.tickets || []).length && !USUARIO.perfiles.every(p => p === 'consulta')) {
+    const ahora = new Date(), tk = D.tickets, tarde = tk.filter(t => t.agreement_status === 'Failed' || (t.resolution_by && new Date(t.resolution_by.replace(' ', 'T')) < ahora) || (t.agreement_status === 'First Response Due' && t.response_by && new Date(t.response_by.replace(' ', 'T')) < ahora));
+    add('Posventa', tarde.length ? 'red' : '', `${tk.length} ticket(s) abierto(s) en Helpdesk${tarde.length ? ` · <b>${tarde.length} fuera de plazo</b>: ${tarde.slice(0, 3).map(t => esc(t.subject || t.name)).join(' · ')}` : ''}`, fmt(tk[0].opening_date), `<a class="btn${tarde.length ? ' pri' : ''}" href="/helpdesk/tickets" target="_blank" rel="noopener">Abrir Helpdesk</a>`, tarde.length ? 0 : 5);
+  }
   if (fin) {
     const huer = facturasHuerfanas(), hN = new Set(huer.map(f => f.name)), borr = (D.facturas || []).filter(f => f.docstatus === 0 && !hN.has(f.name)), porPed = {};
     huer.forEach(f => add('Borrar', 'red', `<b>${esc(sinDemo(f.customer))}</b> — factura ${erpDoc('Sales Invoice', f.name)} en borrador (${eur(f.net_total)} sin IVA): su cobro se anuló. No la confirmes; bórrala o espera al cobro correcto`, fmt(f.posting_date), `<button class="${st.borrarFac === f.name ? 'pri' : ''}" data-borrarfac="${esc(f.name)}">${st.borrarFac === f.name ? 'Pulsa otra vez para borrar' : 'Borrar borrador'}</button>`, 0));
@@ -4920,7 +4926,8 @@ async function iniciar() {
   else USUARIO.puedeSimular = USUARIO.perfiles.includes('direccion');
   root.innerHTML = `<aside><div class="marca"><b>TECNI-VALLÈS</b><small>Operativa · ERPNext</small></div>
    <nav aria-label="Secciones">${GRUPOS.map(([g, t, d, vs]) => [g, t, d, vs.filter(puedeVer)]).filter(x => x[3].length).map(([g, t, d, vs]) => `<a href="#${vs[0]}" data-v="${vs[0]}" data-g="${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}
-   <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a></nav>
+   <a href="/desk" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>ERPNext completo</a>
+   <a href="/helpdesk" target="_blank" rel="noopener" title="Averías, garantías y reclamaciones de clientes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/></svg>Tickets (posventa)${(D.tickets || []).length ? ` <span class="bdg">${D.tickets.length}</span>` : ''}</a></nav>
    <button id="tv-bot-btn" type="button" aria-label="Abrir asistente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Asistente</button>
    <div class="pie"><span id="tv-user"></span><span id="tv-perfil">Todo se lee y guarda en ERPNext en directo.</span></div></aside>
    <main id="tv-main" tabindex="-1"></main>`;
