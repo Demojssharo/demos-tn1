@@ -972,7 +972,7 @@ function infografia(g) {
 }
 function abrirGuia(v) {
   const g = GUIAS[v]; if (!g) return; const id = idYoutube(videosAyuda()[g.video]);
-  abrirCajon(`Cómo se usa · ${g.t}`, infografia(g) + (id ? `<div class="guia-video"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="Vídeo: ${esc(g.t)}" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>` : `<p class="lead" style="font-size:13px;margin:12px 0 0">🎬 El vídeo de esta guía aún no está publicado.</p>`) + `<p style="margin:14px 0 0"><button type="button" class="lnk" data-irayuda>Ver todas las guías y vídeos</button></p>`, `<button type="button" class="pri" data-cerrar>Entendido</button>`, null);
+  abrirCajon(`Cómo se usa · ${g.t}`, infografia(g) + (id ? `<div class="guia-video"><iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0" title="Vídeo: ${esc(g.t)}" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>` : `<p class="lead" style="font-size:13px;margin:12px 0 0">🎬 El vídeo de esta guía aún no está publicado.</p>`) + `<p style="margin:14px 0 0"><button type="button" class="lnk" data-irayuda>Ver todas las guías y vídeos</button></p>`, `<button type="button" class="pri" data-cerrar>Entendido</button>`, null);
 }
 const botonGuia = v => GUIAS[v] ? `<button type="button" class="guia-i" data-guia="${esc(v)}" aria-label="Cómo se usa ${esc(GUIAS[v].t)}" title="Cómo se usa">i</button>` : '';
 function vAyuda() {
@@ -986,7 +986,7 @@ function vAyuda() {
 }
 function verVideo(k) {
   const fila = VIDEOS_AYUDA.flatMap(x => x[1]).find(x => x[0] === k); if (!fila) return; const id = idYoutube(videosAyuda()[k]), g = GUIAS[fila[2]];
-  abrirCajon(fila[1], (id ? `<div class="guia-video"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1" title="${esc(fila[1])}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : `<p class="lead">🎬 Este vídeo aún no está publicado. Mientras tanto, la guía:</p>`) + (g ? infografia(g) : ''), `<button type="button" class="pri" data-cerrar>Cerrar</button>`, null);
+  abrirCajon(fila[1], (id ? `<div class="guia-video"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" title="${esc(fila[1])}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : `<p class="lead">🎬 Este vídeo aún no está publicado. Mientras tanto, la guía:</p>`) + (g ? infografia(g) : ''), `<button type="button" class="pri" data-cerrar>Cerrar</button>`, null);
 }
 function formVideo(k) {
   const fila = VIDEOS_AYUDA.flatMap(x => x[1]).find(x => x[0] === k); if (!fila) return;
