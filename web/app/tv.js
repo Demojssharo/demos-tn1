@@ -3929,7 +3929,7 @@ function vHoy() {
   pidePendientesCfg();
   const xs = bandejaHoy(), F = st.hoyf || '', ver = xs.filter(x => !F || x.tipo === F || (F === 'Configuración' && x.tipo === 'Usuarios')), d = new Date(), C = st.comprob;
   const estC = !puede('finanzas') ? '' : C?.cargando ? 'Comprobando la contabilidad…' : C?.error ? 'No se pudieron pasar las comprobaciones' : C?.r ? (C.r.some(c => !c.ok && c.nivel === 'error') ? `<span style="color:var(--red)">${C.r.filter(c => !c.ok && c.nivel === 'error').length} descuadre(s) con el libro mayor</span>` : '✓ La app cuadra con el libro mayor') + ` · ${C.r.length} comprobaciones a las ${C.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}` : '';
-  const borr = (D.facturas || []).filter(f => f.docstatus === 0), mon = montajesActivos();
+  const hN = new Set(facturasHuerfanas().map(f => f.name)), borr = (D.facturas || []).filter(f => f.docstatus === 0 && !hN.has(f.name)), mon = montajesActivos();
   const K = (f, t, v, sub, rojo) => `<button class="kpi ${F === f ? 'sel' : ''}" data-hoyf="${esc(f)}"><small>${t}</small><b ${rojo ? 'style="color:var(--red)"' : ''}>${v}</b><span>${sub}</span></button>`;
   return `<h1>Hoy, ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</h1><p class="lead">Lo que te toca hacer, por urgencia. Cada acción se hace desde aquí.</p>
   <div class="kpis">${puede('finanzas') ? K('Confirmar', 'Facturas por confirmar', borr.length, eur(borr.reduce((t, f) => t + (f.net_total || 0), 0)) + ' sin IVA', borr.length) + K('Facturar', 'Toca facturar', xs.filter(x => x.tipo === 'Facturar').length, 'hitos con su fecha cumplida') : ''}
