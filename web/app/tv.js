@@ -479,6 +479,25 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv .medida{display:grid;grid-template-columns:200px 1fr 70px;gap:12px;align-items:center;margin:6px 0}
 #tv .medida input[type=range]{width:100%;accent-color:var(--red)}
 #tv button.lnk{text-align:left}
+#tv .guia-i{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:6px;border-radius:50%;background:var(--ink);color:#fff;font:700 11px/1 Georgia,serif;font-style:italic;cursor:pointer;vertical-align:1px;border:0;padding:0}
+#tv .guia-i:hover,#tv .guia-i:focus-visible{background:var(--red);outline:none}
+#tv .guia-sola{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:13px;margin:-6px 0 6px}
+#tv .guia-para{font-size:15px;margin:0 0 14px}
+#tv .guia-pasos{list-style:none;margin:0;padding:0;position:relative}
+#tv .guia-pasos li{display:grid;grid-template-columns:30px 34px 1fr;gap:10px;align-items:start;padding:0 0 16px;position:relative}
+#tv .guia-pasos li:not(:last-child)::after{content:'';position:absolute;left:14px;top:30px;bottom:0;border-left:2px dashed var(--rule)}
+#tv .guia-n{width:30px;height:30px;border-radius:50%;background:var(--red);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+#tv .guia-ic{font-size:24px;line-height:30px;text-align:center}
+#tv .guia-pasos b{display:block;margin-top:4px}#tv .guia-pasos p{margin:2px 0 0;font-size:14px;color:#444}
+#tv .guia-ojo{background:var(--soft);border-left:3px solid var(--red);padding:10px 12px;font-size:13px;margin:4px 0 0}
+#tv .guia-video{position:relative;padding-top:56.25%;margin:14px 0 0;background:#000}#tv .guia-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#tv .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin:0 0 10px}
+#tv .vcard{border:1px solid var(--rule);background:#fff;display:flex;flex-direction:column}
+#tv .vthumb{position:relative;display:block;width:100%;aspect-ratio:16/9;padding:0;border:0;border-radius:0;background:var(--soft);cursor:pointer;overflow:hidden}
+#tv .vthumb img{width:100%;height:100%;object-fit:cover;display:block}
+#tv .vplay{position:absolute;inset:0;margin:auto;width:56px;height:56px;border-radius:50%;background:rgba(200,30,30,.92);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center}
+#tv .vpend{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;font-size:34px;gap:6px}#tv .vpend small{font-size:13px;color:#555}
+#tv .vtxt{padding:12px 14px}#tv .vtxt h3{margin:0 0 6px;font-size:16px}#tv .vtxt p{margin:0 0 8px;font-size:13px;color:#444}
 #tv .tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin:0 0 18px}
 #tv .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--ink);padding:8px 12px;font-weight:500}
 #tv .tabs button.on{border-bottom-color:var(--red);font-weight:700;background:none;color:var(--ink)}
@@ -896,8 +915,8 @@ const AYUDA_BLOQUES = {
     '«Invitar comprador» crea un usuario con perfil Comprador: solo verá la home y sus solicitudes.']],
 };
 const cajaAyuda = k => { const [t, ls] = AYUDA_BLOQUES[k]; return `<details class="ayuda"><summary>ⓘ ${t}</summary><ul>${ls.map(l => `<li>${l}</li>`).join('')}</ul></details>`; };
-function vAyuda() {
-  return `<h1>Ayuda</h1><p class="lead">Cómo está organizada la operativa de TECNI-VALLÈS. Todo se guarda en ERPNext.</p><div class="ayuda-pag">
+function vAyudaBase() {
+  return `<p class="lead">Cómo está organizada la operativa de TECNI-VALLÈS. Todo se guarda en ERPNext.</p><div class="ayuda-pag">
   <section><h2>1. El catálogo es la base maestra</h2><dl>
    <dt>Se vende</dt><dd>${AYUDA_CAMPOS.vende}</dd>
    <dt>Mostrar en la home</dt><dd>${AYUDA_CAMPOS.home}</dd>
@@ -912,6 +931,69 @@ function vAyuda() {
    <dt>Aceptar una oferta</dt><dd>Crea el pedido de venta con cobros 50 % · 40 % · 10 %, el proyecto con sus fases (Gantt, entregas, montaje) y <b>un pedido de compra por proveedor</b> a partir de la lista de materiales. Sin lista de materiales, el equipo se pide a ON LEVEL.</dd>
    <dt>Rentabilidad</dt><dd>El Panel calcula el margen con el coste de esos pedidos de compra.</dd></dl></section>
   <section><h2>Asistente</h2><p>${esc(AYUDA).replace(/\n/g, '<br>')}</p></section></div>`;
+}
+
+// ---------------------------------------------------------------- GUÍAS: la «i» de cada pantalla y el centro de ayuda con vídeos
+// Cada guía es una infografía corta: para qué sirve, los pasos (icono, título, qué hacer) y lo que hay que tener en cuenta.
+// Los vídeos viven en YouTube; dirección pega el enlace de cada uno en Ayuda y se guarda en TV Ajustes (videos_ayuda).
+const GUIAS = {
+  hoy: { t: 'Bandeja de hoy', para: 'Lo que te toca hacer hoy, ordenado por urgencia. Empieza aquí cada mañana.', pasos: [['☀️', 'Abre Hoy', 'Arriba ves los contadores: facturas por confirmar, hitos por facturar, montajes por programar.'], ['🔎', 'Filtra', 'Pulsa un contador para ver solo ese tipo de tarea.'], ['✅', 'Resuelve desde aquí', 'Cada fila tiene su botón: confirmar, facturar, programar, validar…'], ['🟢', 'Mira el cuadre', 'Abajo ves si la app y el ERP cuadran; si no, sale en rojo.']], ojo: 'Lo rojo es urgente. Lo que haces aquí se guarda en ERPNext al momento.', video: 'hoy' },
+  clientes: { t: 'Expedientes de cliente', para: 'Cada cliente es un expediente que avanza: lead → visita → oferta → pedido → obra.', pasos: [['➕', 'Nuevo cliente', 'Pulsa «+ Nuevo cliente (lead y visita)» y rellena nombre, teléfono, email y dirección.'], ['📅', 'Agenda la visita', 'Elige fecha y técnico. El cliente queda en «Visita agendada».'], ['📝', 'Haz la oferta', 'Desde el expediente, «Hacer oferta» abre el configurador con sus datos.'], ['📂', 'Sigue el expediente', 'Pulsa el cliente para ver todo su historial: visitas, ofertas, pedidos, cobros y documentos.']], ojo: 'Si un expediente lleva días parado sale en Hoy para que no se olvide.', video: 'cliente' },
+  configurador: { t: 'Hacer un presupuesto', para: 'Configura el ascensor por opciones y la app calcula el precio, el coste y el margen.', pasos: [['🧩', 'Elige el modelo', 'Selecciona el producto (p. ej. C25-S) y el cliente.'], ['⚙️', 'Marca las opciones', 'Paradas, acabados, puertas… El precio se recalcula al momento.'], ['💶', 'Revisa el margen', 'Ves venta, coste y margen. Si baja del objetivo sale en rojo.'], ['📤', 'Crea la oferta', 'Guarda la oferta, revísala y envíala al cliente para que la firme.']], ojo: 'Los precios salen de la tarifa y los costes de la tarifa de costes de ajustes.', video: 'presupuesto' },
+  ofertas: { t: 'Ofertas', para: 'Todas las ofertas con su estado: borrador, enviada, firmada, aceptada o perdida.', pasos: [['📝', 'Revisa', 'Abre la oferta y comprueba líneas, descuento y forma de pago (50-40-10).'], ['✉️', 'Envía', 'Mándala al cliente con su enlace de firma.'], ['✍️', 'Firma', 'Cuando el cliente firma, la oferta pasa a «Firmada».'], ['🚀', 'Acepta', '«Aceptar» crea el pedido, la obra con sus fases y los pedidos a proveedores.']], ojo: 'Para cambiar una oferta enviada se anula y se crea una versión nueva.', video: 'presupuesto' },
+  pedidos: { t: 'Pedidos', para: 'Una fila por pedido de venta con su estado y el siguiente paso.', pasos: [['📋', 'Mira el estado', 'Cada pedido indica dónde está: proveedor, montaje, facturación…'], ['👉', 'Pulsa el pedido', 'Se abre el panel lateral con todo su historial.'], ['▶️', 'Siguiente paso', 'El botón del panel hace lo que toca: cobrar, facturar, programar…']], ojo: 'El % de cada hito solo lo cambian dirección o el jefe de proyectos.', video: 'factura' },
+  facturacion: { t: 'Cobros y facturas', para: 'Cobrar cada hito (50 %, 40 %, 10 %) y emitir su factura.', pasos: [['💳', 'Registra el cobro', 'Pulsa «Registrar cobro», adjunta el justificante de la transferencia y guarda.'], ['🔍', 'Valida', 'Administración comprueba el justificante (o el banco) y valida el cobro.'], ['🧾', 'Factura en borrador', 'Al validar, la app crea sola la factura del hito en borrador.'], ['✅', 'Confirma', 'Revisa y pulsa «Confirmar»: la factura cuenta en ingresos y en el IVA.']], ojo: 'Una factura en borrador no cuenta en ingresos ni en el IVA. Si se anula el cobro, su borrador sale en rojo en Hoy para borrarlo.', video: 'factura' },
+  compras: { t: 'Pedidos a proveedor', para: 'Lo que se compra para cada obra: equipo, montaje, albañilería…', pasos: [['📦', 'Revisa el pedido', 'Se crean solos al aceptar la oferta. Confírmalos al cobrar el anticipo.'], ['🚚', 'Recibido / hecho', 'Cuando llega el equipo o se acaba el trabajo, pulsa «Recibido». El equipo entra en el almacén de su obra.'], ['🧾', 'Factura del proveedor', 'Pulsa «Factura» y sube el PDF. Comprueba que el total coincide.'], ['➕', 'Fuera de presupuesto', 'Un trabajo extra márcalo como «fuera de presupuesto» para que cuente como sobrecoste.']], ojo: 'Varias facturas y abonos por pedido están permitidos: la app los suma.', video: 'compras' },
+  facturasprov: { t: 'Facturas de proveedor', para: 'Todas las facturas recibidas, pendientes de validar o de pagar.', pasos: [['📥', 'Revisa', 'Comprueba el PDF contra el pedido.'], ['✅', 'Valida', 'Validada, pasa a deuda con el proveedor.'], ['💸', 'Paga', 'Registra el pago con su justificante.']], ojo: 'Los abonos salen en negativo y se compensan con la siguiente factura.', video: 'compras' },
+  pagos: { t: 'Pagos a proveedores', para: 'Pagos registrados y pendientes de validar.', pasos: [['💸', 'Registra', 'Importe, fecha y justificante.'], ['🔍', 'Valida', 'Administración lo valida.'], ['🏦', 'Casa con el banco', 'Al importar el extracto se casa solo.']], ojo: 'Un pago repetido (misma referencia e importe) lo detecta el cuadre semanal.', video: 'compras' },
+  mismontajes: { t: 'Mis montajes y partes', para: 'El montador ve sus obras y hace el parte del día.', pasos: [['📱', 'Abre tu enlace', 'Cada montador propio tiene un enlace personal (sin usuario). Guárdalo en el móvil.'], ['⏱️', 'Haz el parte', 'Obra, horas, actividad y avance. Si hay incidencia, elige la causa.'], ['📸', 'Externos con foto', 'Para externos, administración sube la foto del parte firmado.'], ['📊', 'Cuenta en la obra', 'Las horas de los propios suman al coste de la obra (horas × coste/hora).']], ojo: 'Un día programado sin parte sale en Control y en Hoy.', video: 'partes' },
+  montajes: { t: 'Tablero de montajes', para: 'Todas las obras por estado: proveedor, por programar, programado, montando, acabado.', pasos: [['🗓️', 'Programa', 'En «Por programar» pulsa «Programar» y elige fecha y montador.'], ['🚧', 'Sigue', 'Las tarjetas avisan si el proveedor va tarde o el montador está ocupado.'], ['🏁', 'Cierra', 'Cuando acaba, el parte «Fin» la pasa a acabado.']], ojo: 'Si el proveedor retrasa la fecha, la obra avisa sola.', video: 'montajes' },
+  rentabilidad: { t: 'Rentabilidad de una obra', para: 'Cuánto se gana en cada obra: venta, coste previsto, coste real y margen.', pasos: [['🏗️', 'Elige la obra', 'Selecciona la obra en la lista.'], ['📊', 'Compara', 'Venta frente a coste previsto (presupuesto) y real (compras, partes, material).'], ['🚨', 'Sobrecoste', 'Si el real supera lo previsto sale «CRÍTICA» con el importe.'], ['🔎', 'Baja al detalle', 'Cada partida enlaza a sus pedidos, facturas y partes en ERPNext.']], ojo: 'El coste real cuadra con el libro mayor: lo vigila Comprobaciones.', video: 'rentabilidad' },
+  costes: { t: 'Costes teóricos vs reales', para: 'Por pedido: presupuesto frente a real y previsión al cierre.', pasos: [['📋', 'Mira la tabla', 'Primero los pedidos que más se desvían.'], ['▸', 'Despliega', 'Pulsa un pedido para ver sus partidas y documentos.'], ['📈', 'Previsión', '«Al cierre» suma lo real y lo que falta por recibir.']], ojo: 'Las facturas en borrador solo cuentan para la previsión, no para el real.', video: 'rentabilidad' },
+  banco: { t: 'Banco', para: 'Importar el extracto y casar cada movimiento con su cobro o pago.', pasos: [['⬇️', 'Descarga el extracto', 'De la banca online, en Norma 43 o CSV.'], ['📤', 'Importa', 'Pulsa «Importar extracto» y elige el archivo.'], ['🔗', 'Casa', 'La app casa sola por importe, fecha y referencia. Lo que quede, cásalo a mano.']], ojo: 'Un mes no se puede cerrar con movimientos sin casar.', video: 'banco' },
+  comprobaciones: { t: 'Comprobaciones y cuadre', para: 'Confirma que la app y el ERP cuadran al céntimo.', pasos: [['🔁', 'Comprobaciones', '19 cifras de la app comparadas con el libro mayor.'], ['🧮', 'Cuadre independiente', '«Pasar el cuadre» revisa el ERP solo: partida doble, bancos, clientes, stock…'], ['📧', 'Cada semana', 'El cuadre llega por email a dirección.'], ['🔒', 'Cierre de mes', 'Solo se cierra con todo en verde, el banco casado y sin borradores.']], ojo: 'Si algo no cuadra, sale en rojo con el documento que lo causa.', video: 'cierre' },
+  caja: { t: 'Caja', para: 'Entradas y salidas de dinero y la previsión de caja.', pasos: [['💶', 'Saldo', 'Lo que hay hoy en el banco.'], ['📅', 'Previsión', 'Cobros y pagos pendientes por fecha.']], ojo: 'Cuadra con el saldo del banco del ERP.', video: 'cierre' },
+  pyg: { t: 'Cuenta de resultados', para: 'Ingresos, gastos y resultado del periodo, igual que el ERP.', pasos: [['📆', 'Elige el periodo', 'Mes, trimestre o año.'], ['📊', 'Lee', 'Ventas, costes de obra, gastos y resultado.']], ojo: 'Solo cuentan las facturas confirmadas.', video: 'cierre' },
+  balance: { t: 'Balance', para: 'Lo que tiene y lo que debe la empresa.', pasos: [['🏦', 'Activo', 'Bancos, clientes, existencias.'], ['📄', 'Pasivo', 'Proveedores, anticipos de clientes, impuestos.']], ojo: 'Activo = pasivo + patrimonio + resultado: lo comprueba el cuadre.', video: 'cierre' },
+  proyectos: { t: 'Proyectos (obras)', para: 'Cada obra con sus fases, fechas y documentos.', pasos: [['🏗️', 'Abre la obra', 'Fases, compras, entregas y partes.'], ['📦', 'Entrega en obra', 'Cuando el equipo llega a la obra pulsa «Material entregado en obra».']], ojo: 'El equipo sale del almacén de su obra a su propio coste.', video: 'montajes' },
+  catalogos: { t: 'Montadores y parámetros', para: 'Alta de montadores, mantenedoras y avisos de la app.', pasos: [['👷', 'Montadores', 'Alta, enlace personal para el parte y coste/hora.'], ['⚙️', 'Parámetros', 'Días de aviso, sobrecoste crítico, festivos…']], ojo: 'Solo dirección y administración pueden cambiar los parámetros.', video: 'partes' },
+};
+const VIDEOS_AYUDA = [
+  ['Empezar', [['hoy', 'Tu día en la app: la bandeja de Hoy', 'hoy']]],
+  ['Clientes y ventas', [['cliente', 'Crear un cliente y agendar la visita', 'clientes'], ['presupuesto', 'Hacer un presupuesto y enviarlo a firmar', 'configurador']]],
+  ['Obras y montajes', [['montajes', 'Programar y seguir los montajes', 'montajes'], ['partes', 'Partes de trabajo: propios con enlace y externos con foto', 'mismontajes'], ['rentabilidad', 'Analizar la rentabilidad de una obra', 'rentabilidad']]],
+  ['Compras', [['compras', 'Del pedido al pago: recibir, factura y pago del proveedor', 'compras']]],
+  ['Finanzas', [['factura', 'Cobrar un hito y emitir la factura', 'facturacion'], ['banco', 'Importar el extracto y casar el banco', 'banco'], ['cierre', 'Comprobaciones, cuadre y cierre de mes', 'comprobaciones']]],
+];
+const videosAyuda = () => { try { return JSON.parse(D.ajustes?.videos_ayuda || '{}') || {}; } catch { return {}; } };
+const idYoutube = u => (String(u || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/) || [])[1] || (/^[\w-]{11}$/.test(String(u || '').trim()) ? String(u).trim() : null);
+function infografia(g) {
+  return `<div class="guia"><p class="guia-para">${esc(g.para)}</p><ol class="guia-pasos">${g.pasos.map(([ic, t, d], i) => `<li><span class="guia-n">${i + 1}</span><span class="guia-ic" aria-hidden="true">${ic}</span><div><b>${esc(t)}</b><p>${esc(d)}</p></div></li>`).join('')}</ol>${g.ojo ? `<p class="guia-ojo"><b>Ten en cuenta:</b> ${esc(g.ojo)}</p>` : ''}</div>`;
+}
+function abrirGuia(v) {
+  const g = GUIAS[v]; if (!g) return; const id = idYoutube(videosAyuda()[g.video]);
+  abrirCajon(`Cómo se usa · ${g.t}`, infografia(g) + (id ? `<div class="guia-video"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="Vídeo: ${esc(g.t)}" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>` : `<p class="lead" style="font-size:13px;margin:12px 0 0">🎬 El vídeo de esta guía aún no está publicado.</p>`) + `<p style="margin:14px 0 0"><button type="button" class="lnk" data-irayuda>Ver todas las guías y vídeos</button></p>`, `<button type="button" class="pri" data-cerrar>Entendido</button>`, null);
+}
+const botonGuia = v => GUIAS[v] ? `<button type="button" class="guia-i" data-guia="${esc(v)}" aria-label="Cómo se usa ${esc(GUIAS[v].t)}" title="Cómo se usa">i</button>` : '';
+function vAyuda() {
+  const V = videosAyuda(), edita = puede('ajustes');
+  const tarjeta = ([k, titulo, guia]) => { const id = idYoutube(V[k]), g = GUIAS[guia];
+    return `<article class="vcard"><button type="button" class="vthumb" data-vervideo="${esc(k)}" aria-label="Ver: ${esc(titulo)}">${id ? `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy"><span class="vplay">▶</span>` : `<span class="vpend">🎬<small>Vídeo en preparación</small></span>`}</button>
+     <div class="vtxt"><h3>${esc(titulo)}</h3>${g ? `<p>${esc(g.para)}</p>` : ''}<div class="bar" style="margin:0">${g ? `<button type="button" class="lnk" data-guia="${esc(guia)}">Guía paso a paso</button>` : ''}${edita ? `<button type="button" class="lnk" data-videoedit="${esc(k)}">${id ? 'Cambiar vídeo' : 'Poner enlace de YouTube'}</button>` : ''}</div></div></article>`; };
+  return `<h1>Ayuda</h1><p class="lead">Un vídeo corto por cada tarea, de principio a fin, y su guía paso a paso. En cada pantalla tienes además la <span class="guia-i" style="cursor:default">i</span> con la infografía de esa pantalla.</p>
+  ${VIDEOS_AYUDA.map(([sec, xs]) => `<h2>${esc(sec)}</h2><div class="vgrid">${xs.map(tarjeta).join('')}</div>`).join('')}
+  <details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">Cómo está organizada la operativa</summary>${vAyudaBase()}</details>`;
+}
+function verVideo(k) {
+  const fila = VIDEOS_AYUDA.flatMap(x => x[1]).find(x => x[0] === k); if (!fila) return; const id = idYoutube(videosAyuda()[k]), g = GUIAS[fila[2]];
+  abrirCajon(fila[1], (id ? `<div class="guia-video"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1" title="${esc(fila[1])}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>` : `<p class="lead">🎬 Este vídeo aún no está publicado. Mientras tanto, la guía:</p>`) + (g ? infografia(g) : ''), `<button type="button" class="pri" data-cerrar>Cerrar</button>`, null);
+}
+function formVideo(k) {
+  const fila = VIDEOS_AYUDA.flatMap(x => x[1]).find(x => x[0] === k); if (!fila) return;
+  abrirCajon(`Vídeo · ${fila[1]}`, `<label>Enlace de YouTube <small>p. ej. https://youtu.be/… (vacío para quitarlo)</small><input name="url" value="${esc(videosAyuda()[k] || '')}" placeholder="https://www.youtube.com/watch?v=…"></label>`,
+    `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+    async f => { const u = f.url.value.trim(); if (u && !idYoutube(u)) throw new Error('No reconozco el enlace de YouTube'); const V = videosAyuda(); if (u) V[k] = u; else delete V[k];
+      await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'videos_ayuda', value: JSON.stringify(V) }); D.ajustes = { ...(D.ajustes || {}), videos_ayuda: JSON.stringify(V) }; pintar(); toast('Vídeo guardado'); });
 }
 
 // ---------------------------------------------------------------- CATÁLOGO (base maestra)
@@ -4366,8 +4448,9 @@ function pintar() {
   const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
-  const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}</button>`; }).join('')}</div>` : '';
-  m.innerHTML = barraSuperior() + tabs + f();
+  const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}${GUIAS[v] ? `<span class="guia-i" data-guia="${v}" role="button" tabindex="0" aria-label="Cómo se usa ${esc(GUIAS[v].t)}" title="Cómo se usa">i</span>` : ''}</button>`; }).join('')}</div>` : '';
+  const sola = tabsV.length > 1 ? '' : GUIAS[st.vista] ? `<div class="guia-sola">${botonGuia(st.vista)}<span>Cómo se usa</span></div>` : '';
+  m.innerHTML = barraSuperior() + tabs + sola + f();
   const nb = $('#tv nav a[data-g=clientes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length + (D.visitas || []).filter(v => v.estado === 'Pendiente de agendar').length;
   if (nb) nb.dataset.badge = nuevas || '';
 }
@@ -4392,10 +4475,11 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
+    if (ds.irayuda !== undefined) { cerrarCajon(); ir('ayuda'); return; }
     if (ds.pedir) { e.stopPropagation(); cerrarCajon(); formSolicitud(ds.pedir, ds.h); return; }
     if (ds.llamar !== undefined) { e.stopPropagation(); cerrarCajon(); formLlamada(ds.llamar); return; }
     if (ds.act === 'llamada') { formLlamada(null); return; }
@@ -4431,6 +4515,9 @@ function eventos() {
     else if (ds.pygver) { st.pygProy = ds.pygver; pintar(); }
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
+    else if (ds.guia) { e.preventDefault(); e.stopPropagation(); abrirGuia(ds.guia); }
+    else if (ds.vervideo) verVideo(ds.vervideo);
+    else if (ds.videoedit) formVideo(ds.videoedit);
     else if (ds.confirmarfac) { if (facturasHuerfanas().some(f => f.name === ds.confirmarfac)) toast(`${ds.confirmarfac} no se puede confirmar: su cobro se anuló. Bórrala desde Hoy`, true); else formConfirmarFactura(ds.confirmarfac); }
     else if (ds.borrarfac) { if (st.borrarFac !== ds.borrarfac) { st.borrarFac = ds.borrarfac; pintar(); } else accion(async () => { const f = facturasHuerfanas().find(x => x.name === ds.borrarfac); if (!f) throw new Error('Esta factura ya no está huérfana'); await call('frappe.client.delete', { doctype: 'Sales Invoice', name: f.name }); st.borrarFac = null; await recargar(); toast(`Borrador ${f.name} borrado`); }); }
     else if (ds.programar) formProgramar(ds.programar);
