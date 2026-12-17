@@ -1,5 +1,6 @@
 # Prueba de humo de la app /tv después de cada publicación en GitHub Pages.
-# Abre la app como visitante sin sesión (canal de pruebas y producción) y comprueba la entrada,
+# Abre la app como visitante sin sesión (pruebas y producción, 6 pantallas: ayuda, montajes, mis montajes,
+# costes, facturación y banco) y comprueba la entrada,
 # el enlace «Entrar», que no haya errores de JavaScript ni respuestas 4xx/5xx, y el móvil.
 # La app no deja «Publicar versión» si la última ejecución ha fallado.
 name: Prueba de humo
