@@ -88,6 +88,7 @@ async function lista(doctype, fields, filters = [], order_by = 'modified desc', 
 }
 const leer = (doctype, name) => call('frappe.client.get', { doctype, name });
 const crear = doc => call('frappe.client.insert', { doc });
+const ES_EQUIPO = /^OLQ-(ASC|PLAT|SILLA)/; // equipo de fábrica comprado para una obra
 const validar = doc => call('frappe.client.submit', { doc });
 const fijar = (doctype, name, campos) => req(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(campos) }).then(j => j.data);
 // Los PDF de facturas, justificantes, albaranes y ofertas firmadas se guardan ordenados: Facturas/AAAA/Ventas|Compras|Cobros|Pagos|Albaranes.
@@ -191,7 +192,7 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
@@ -205,7 +206,8 @@ async function cargar() {
     seguro('Stock Entry', ['name', 'project', 'posting_date', 'total_outgoing_value', 'docstatus'], [['company', '=', CFG.empresa], ['purpose', '=', 'Material Issue'], ['docstatus', '=', 1]], 'posting_date desc', 500),
     seguro('Employee', ['name', 'employee_name', 'coste_hora', 'status'], [['company', '=', CFG.empresa], ['status', '=', 'Active']], 'employee_name asc', 500),
     seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet'),
-    seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000)]);
+    seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000),
+    seguro('Stock Entry Detail', ['parent', 'item_code', 'item_name', 'amount'], [['docstatus', '=', 1]], 'idx asc', 5000, 'Stock Entry')]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null, proyecto: (facProvLin.find(l => l.parent === f.name && l.project) || {}).project || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
@@ -215,7 +217,11 @@ async function cargar() {
   // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
   const empDe = Object.fromEntries(hojas.map(h => [h.name, h.employee]));
   D.horas = horasTS.map(h => { const e = empleados.find(x => x.name === empDe[h.parent]); return { ...h, employee: empDe[h.parent], costing_amount: h.hours * (e?.coste_hora || CFG.costeHoraDefecto) }; });
-  D.proyectos.forEach(pr => { pr.entrega = salidas.find(x => x.project === pr.name) || null; });
+  // Salidas de almacén a la obra: la del equipo comprado para ella es la «entrega»; el resto es material de almacén (coste de la obra en «Otros»).
+  salidas.forEach(x => { x.lineas = seLin.filter(l => l.parent === x.name); });
+  D.proyectos.forEach(pr => { const ss = salidas.filter(x => x.project === pr.name); pr.entrega = ss.find(x => x.lineas.some(l => ES_EQUIPO.test(l.item_code))) || (ss.length && !seLin.length ? ss[0] : null); pr.salidasMaterial = ss.filter(x => x !== pr.entrega); });
+  // Facturas de gasto directo (sin pedido de compra) imputadas a la obra.
+  D.facturasProv.forEach(f => { if (!f.pedidoCompra) f.lineas = facProvLin.filter(l => l.parent === f.name); });
   D.proyectos.forEach(pr => pr.compras.forEach(po => { po.facturas = D.facturasProv.filter(f => f.pedidoCompra === po.name); po.recepciones = [...new Set(recLin.filter(l => l.purchase_order === po.name).map(l => l.parent))]; po.lineas = poLin.filter(l => l.parent === po.name); po.lineasRec = recLin.filter(l => l.purchase_order === po.name);
     po.facturas.forEach(f => { f.lineas = facProvLin.filter(l => l.parent === f.name); }); }));
   st.pyg = null; st.pygObra = {}; st.saldos = null; st.cuadro = null; D.balance = null;
@@ -1585,7 +1591,6 @@ function formFacturaProv(poName) {
     await recargar(); toast(`Factura ${g.name} registrada: ${eur(g.grand_total)} con IVA${extraMsg}. Revísala y valídala`);
   });
 }
-const ES_EQUIPO = /^OLQ-(ASC|PLAT|SILLA)/;
 // Almacén propio de cada obra (hijo del grupo del almacén de equipos). Si el usuario no puede crearlo, se queda el almacén común.
 async function almacenObra(proyecto, base) {
   if (!proyecto) return null; const nombre = `Obra ${proyecto}`;
@@ -3071,6 +3076,12 @@ function costesProyecto(pr) {
     else (po.lineas || []).forEach(l => { const x = P(partidaDe(l.item_code, l.item_name)); x.cierre += l.amount || 0; if (po.docstatus === 1) x.comprometido += l.amount || 0; else x.borrador += l.amount || 0; pts.add(partidaDe(l.item_code, l.item_name)); });
     pts.forEach(pt => { const d = P(pt).docs; d.push(['Purchase Order', po.name]); (po.recepciones || []).forEach(n => d.push(['Purchase Receipt', n])); (po.facturas || []).forEach(f => d.push(['Purchase Invoice', f.name])); });
   });
+  // Gasto directo: facturas de proveedor sin pedido imputadas a la obra. Confirmadas = real; en borrador solo cuentan para la previsión al cierre.
+  (D.facturasProv || []).filter(f => !f.pedidoCompra && f.proyecto === pr.name && f.docstatus < 2).forEach(f => (f.lineas || []).filter(l => !l.project || l.project === pr.name).forEach(l => {
+    const x = P(partidaDe(l.item_code, l.item_name)), v = l.amount || 0; if (f.docstatus === 1) x.real += v; else x.borrador += v; x.cierre += v; x.docs.push(['Purchase Invoice', f.name]); }));
+  // Material de almacén entregado a la obra (no comprado para ella): su valor de salida es coste real.
+  (pr.salidasMaterial || []).forEach(se => { const v = (se.lineas || []).filter(l => !ES_EQUIPO.test(l.item_code)).reduce((t, l) => t + (l.amount || 0), 0) || (se.lineas?.length ? 0 : se.total_outgoing_value || 0); if (!v) return;
+    const x = P('Otros'); x.real += v; x.cierre += v; x.docs.push(['Stock Entry', se.name]); });
   return r;
 }
 async function sincronizarLeads() {
