@@ -4843,7 +4843,10 @@ function escuchar(btn) {
 }
 
 // ---------------------------------------------------------------- arranque
-async function usuario() { try { return await req('/api/method/frappe.auth.get_logged_user').then(j => j.message); } catch { return 'Guest'; } }
+async function usuario() {
+  // Sin sesión, Frappe deja la cookie user_id=Guest: así no se pide get_logged_user (respondería 403 en la consola).
+  const ck = (document.cookie.match(/(?:^|;\s*)user_id=([^;]*)/) || [])[1]; if (!ck || decodeURIComponent(ck) === 'Guest') return 'Guest';
+  try { return await req('/api/method/frappe.auth.get_logged_user').then(j => j.message); } catch { return 'Guest'; } }
 function cookie(k) { const m = document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; }
 function cargarPostHog() {
   const k = window.TV_POSTHOG_KEY || CFG.posthogKey; if (!k || window.posthog) return;
@@ -4865,7 +4868,9 @@ async function iniciar() {
   const enHome = location.pathname.replace(/\/$/, '') === '/home';
   if ((!u || u === 'Guest') && !enHome) {
     root.classList.add('comprador');
-    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="/home">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.search + location.hash)}">Entrar</a></main>`;
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="/home">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" id="tv-entrar" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.search + location.hash)}">Entrar</a></main>`;
+    // Si cambia el ancla antes de entrar, «Entrar» lleva a la nueva.
+    addEventListener('hashchange', () => { const e = document.getElementById('tv-entrar'); if (e) e.href = '/login?redirect-to=' + encodeURIComponent(location.pathname + location.search + location.hash); });
     return;
   }
   if (!u || u === 'Guest') {
