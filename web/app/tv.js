@@ -2504,7 +2504,15 @@ async function fijarVersion(url) {
   st.versiones = null; toast(`Producción fijada en ${url.split('/').pop()} (${n} páginas)`);
   await cargarVersiones();
 }
+// Última prueba de humo (GitHub Actions): si falló, no se publica. Si GitHub no responde, se avisa y se deja publicar.
+async function estadoHumo() {
+  try { const j = await fetch('https://api.github.com/repos/Demojssharo/demos-tn1/actions/workflows/prueba-humo.yml/runs?per_page=1&status=completed', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
+    const r = j?.workflow_runs?.[0]; return r ? { ok: r.conclusion === 'success', estado: r.conclusion, url: r.html_url, cuando: r.updated_at } : null; } catch { return null; }
+}
 async function publicarVersion() {
+  const h = await estadoHumo();
+  if (h && !h.ok) throw new Error(`No se publica: la última prueba automática ha fallado (${h.estado}, ${new Date(h.cuando).toLocaleString('es-ES')}). Mira el detalle en GitHub → Actions → «Prueba de humo», corrige y vuelve a probar.`);
+  if (!h) toast('No se pudo consultar la prueba automática en GitHub: se publica igualmente', true);
   const V = st.versiones || {};
   if (V.pruebas) { await fijarVersion(V.pruebas); return; }
   // Sin versión de pruebas guardada: se trae la última de GitHub (solo mientras el repositorio sea público).

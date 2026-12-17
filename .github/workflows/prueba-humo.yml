@@ -1,0 +1,40 @@
+# Prueba de humo de la app /tv después de cada publicación en GitHub Pages.
+# Abre la app como visitante sin sesión (canal de pruebas y producción) y comprueba la entrada,
+# el enlace «Entrar», que no haya errores de JavaScript ni respuestas 4xx/5xx, y el móvil.
+# La app no deja «Publicar versión» si la última ejecución ha fallado.
+name: Prueba de humo
+on:
+  workflow_run:
+    workflows: ["Sincronizar y publicar"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prueba-humo
+  cancel-in-progress: true
+jobs:
+  humo:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Sintaxis de la app
+        run: node --check web/app/tv.js
+      - name: Instalar navegador
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+      - name: Esperar a que GitHub Pages sirva la versión nueva
+        run: |
+          for i in $(seq 1 20); do
+            curl -sf "https://demojssharo.github.io/demos-tn1/app/tv.js?v=$RANDOM" -o /tmp/pub.js && cmp -s /tmp/pub.js web/app/tv.js && echo "Publicada" && exit 0
+            sleep 15
+          done
+          echo "GitHub Pages aún sirve otra versión: se prueba la que haya"
+      - name: Prueba de humo
+        run: node sync/prueba_humo.mjs
