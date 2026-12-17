@@ -2171,6 +2171,12 @@ async function comprobar() {
   if (!cierre) r.push({ id: 'cierre', titulo: 'Los periodos revisados están cerrados en ERPNext', ok: false, nivel: 'aviso', detalle: 'No hay ningún cierre ni fecha de «Cuentas congeladas hasta» en ERPNext: una factura, un cobro o una fecha de un mes ya revisado se pueden cambiar sin que nada lo impida. Ciérralo con «Cierre de mes», más abajo en esta pantalla (lo hace dirección).' });
   else { const desde = pcv?.creation || ajc.modified || '2000-01-01', tarde = await lista('GL Entry', ['voucher_type', 'voucher_no', 'posting_date', 'creation', 'owner'], [['company', '=', E], ['is_cancelled', '=', 0], ['posting_date', '<=', cierre], ['creation', '>', desde]], 'creation desc', 50).catch(() => []);
     r.push({ id: 'cierre', titulo: `Nada contabilizado en periodos cerrados (hasta ${fmt(cierre)}) después de cerrarlos`, ok: !tarde.length, nivel: 'error', detalle: tarde.length ? [...new Set(tarde.map(e => `${e.voucher_no} (${fmt(e.posting_date)}, ${(e.owner || '').split('@')[0]})`))].slice(0, 6).join(' | ') : 'Correcto' }); }
+  // 16 · el % de los hitos solo lo cambian dirección o el jefe de proyectos: se revisa el historial de cambios de los pedidos en el ERP.
+  const vers = await lista('Version', ['docname', 'owner', 'creation', 'data'], [['ref_doctype', '=', 'Sales Order'], ['data', 'like', '%invoice_portion%']], 'creation desc', 500).catch(() => null);
+  if (vers) { const autores = [...new Set(vers.map(v => v.owner))], roles = autores.length ? await lista('Has Role', ['parent', 'role'], [['parenttype', '=', 'User'], ['parent', 'in', autores]], null, 2000, 'User').catch(() => []) : [];
+    const autorizado = u => u === 'Administrator' || perfilesDe(roles.filter(x => x.parent === u).map(x => x.role)).some(pf => ['direccion', 'proyectos'].includes(pf));
+    const malos = vers.filter(v => !autorizado(v.owner) && /"invoice_portion"/.test(v.data || ''));
+    r.push({ id: 'pct', titulo: 'El % de los hitos solo lo han cambiado dirección o el jefe de proyectos', ok: !malos.length, nivel: 'error', detalle: malos.length ? malos.slice(0, 6).map(v => `${v.docname} por ${(v.owner || '').split('@')[0]} el ${fmt(v.creation)}`).join(' | ') : `${vers.length} cambio(s) de % en el historial, todos autorizados` }); }
   return { r, hora: new Date() };
 }
 // Pendientes de configuración y usuarios: se calculan leyendo el ERP y desaparecen solos cuando se resuelven.
