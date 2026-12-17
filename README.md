@@ -4,8 +4,8 @@
 
 | URL | Quién | Qué ve |
 |---|---|---|
-| **https://demo-onlevel.z.frappe.cloud/tv** | Empleados (usuarios de sistema) | Todo, ordenado por el recorrido del cliente: Hoy · Clientes · Obras · Facturación · Catálogo · Ajustes |
-| **https://demo-onlevel.z.frappe.cloud/home** | Compradores (rol «Comprador TV», usuario web) | Solo la home: productos publicados, pedir visita / oferta / comprar y sus solicitudes |
+| **https://demo-onlevel.z.frappe.cloud/operativa** (antes /tv) | Empleados (usuarios de sistema) | Todo, ordenado por el recorrido del cliente: Hoy · Clientes · Obras · Facturación · Catálogo · Ajustes |
+| **https://demo-onlevel.z.frappe.cloud/productos** (antes /home) | Compradores (rol «Comprador TV», usuario web) | Solo la home: productos publicados, pedir visita / oferta / comprar y sus solicitudes |
 
 **Perfiles.** El perfil sale del tipo de usuario de ERPNext: *System User* = empleado; *Website User* con rol
 «Comprador TV» = comprador. Los compradores solo tienen permiso de lectura sobre «TV Producto Home» y de crear/leer
@@ -106,6 +106,6 @@ y poner `PUBLICAR_DATOS_REALES=true`. Nunca se guardan claves en el código: van
 ## Versiones (pruebas → producción)
 
 - **Producción** carga una copia fija de `tv.js` guardada en el propio ERPNext (`/files/tv-vAAAAMMDD-hash.js`). Lo que se suba a GitHub **no** llega al equipo hasta publicarlo.
-- **Pruebas**: abrir `/tv?canal=pruebas` usa en ese navegador la última versión de GitHub Pages (aparece una etiqueta amarilla). `/tv?canal=produccion` vuelve a la fijada.
+- **Pruebas**: abrir `/operativa?canal=pruebas` usa en ese navegador la última versión de GitHub Pages (aparece una etiqueta amarilla). `/operativa?canal=produccion` vuelve a la fijada.
 - **Publicar**: Ajustes → Versiones → «Publicar la versión de pruebas en producción» (solo dirección). Sube la copia, comprueba que coincide y cambia el cargador de `/tv`, `/home` y las páginas `/firma/…`.
 - **Volver atrás**: en el historial, «Volver a esta» en cualquier versión anterior.

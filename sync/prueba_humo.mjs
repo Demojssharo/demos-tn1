@@ -7,6 +7,9 @@ const fallos = [], hecho = [];
 const ok = (cond, txt) => (cond ? hecho : fallos).push(txt);
 
 const navegador = await chromium.launch();
+// Ruta de la app: /operativa (nueva) o /tv mientras no se haya renombrado la página en el ERP.
+const APP = (await fetch(BASE + '/operativa', { redirect: 'manual' }).then(r => r.status).catch(() => 0)) === 200 ? '/operativa' : '/tv';
+const RENOMBRADA = APP === '/operativa';
 async function pagina(url, ancho = 1280) {
   const ctx = await navegador.newContext({ viewport: { width: ancho, height: 800 } });
   const p = await ctx.newPage(), errores = [], malas = [];
@@ -20,7 +23,7 @@ async function pagina(url, ancho = 1280) {
 
 const ANCLAS = ['ayuda', 'montajes', 'mismontajes', 'costes', 'facturacion', 'banco'];
 for (const [n, canal] of ['pruebas', 'produccion', 'pruebas', 'produccion', 'pruebas', 'produccion'].entries()) {
-  const ancla = ANCLAS[n], ruta = `/tv?canal=${canal}&r=humo#${ancla}`;
+  const ancla = ANCLAS[n], ruta = `${APP}?canal=${canal}&r=humo#${ancla}`;
   const { p, ctx, errores, malas } = await pagina(BASE + ruta);
   const texto = await p.innerText('body');
   ok(/Área de empleados/.test(texto), `${canal} #${ancla}: sin sesión sale la entrada de empleados`);
@@ -36,9 +39,17 @@ for (const [n, canal] of ['pruebas', 'produccion', 'pruebas', 'produccion', 'pru
 }
 // Móvil: la entrada cabe sin desplazamiento lateral.
 {
-  const { p, ctx } = await pagina(BASE + '/tv?canal=pruebas#hoy', 390);
+  const { p, ctx } = await pagina(BASE + APP + '?canal=pruebas#hoy', 390);
   const ancho = await p.evaluate(() => document.documentElement.scrollWidth);
   ok(ancho <= 392, `móvil: sin desplazamiento lateral (${ancho}px)`);
+  await ctx.close();
+}
+// Las direcciones antiguas siguen funcionando: /tv lleva a /operativa (con canal y ancla) y /home a /productos.
+for (const [vieja, nueva] of RENOMBRADA ? [['/tv?canal=produccion#montajes', '/operativa'], ['/home', '/productos']] : []) {
+  const ctx = await navegador.newContext(), p = await ctx.newPage();
+  await p.goto(BASE + vieja, { waitUntil: 'domcontentloaded', timeout: 60000 }); await p.waitForTimeout(1500);
+  const u = new URL(p.url());
+  ok(u.pathname === nueva && (!vieja.includes('canal') || u.search.includes('canal=produccion')), `${vieja} redirige a ${nueva} (${u.pathname}${u.search}${u.hash})`);
   await ctx.close();
 }
 await navegador.close();

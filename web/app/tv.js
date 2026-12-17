@@ -237,7 +237,7 @@ const CAMPOS_SOL = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', '
 function homeIncrustada() { try { const e = document.getElementById('tv-home-data'); return e ? JSON.parse(e.textContent) : null; } catch { return null; } }
 async function homeDesdeServidor() {
   // La página /home lleva los productos publicados incrustados (así los ve también quien no ha entrado).
-  try { const t = await (await fetch('/home', { credentials: 'omit', headers: { Accept: 'text/html' } })).text(); const m = t.match(/<script type="application\/json" id="tv-home-data">([\s\S]*?)<\/script>/); return m ? JSON.parse(m[1]) : null; } catch { return null; }
+  try { const t = await (await fetch(RUTA_CAT, { credentials: 'omit', headers: { Accept: 'text/html' } })).text(); const m = t.match(/<script type="application\/json" id="tv-home-data">([\s\S]*?)<\/script>/); return m ? JSON.parse(m[1]) : null; } catch { return null; }
 }
 async function cargarComprador() {
   const invitado = !USUARIO.id || USUARIO.id === 'Guest';
@@ -263,6 +263,8 @@ async function sincronizarHome() {
 }
 const PAGINA_HOME = 'tecni-vallès-·-home';
 // ---------------------------------------------------------------- versiones: producción fija en el ERP, pruebas desde GitHub
+// Rutas públicas de la app (las antiguas /tv y /home redirigen a estas).
+const RUTA_APP = '/operativa', RUTA_CAT = '/productos', esCatalogo = () => ['/productos', '/home'].includes(location.pathname.replace(/\/$/, ''));
 const SRC_PRUEBAS = 'https://demojssharo.github.io/tecnivalles-apps/app/tv.js';
 const SRC_ACTUAL = (document.currentScript && document.currentScript.src) || [...document.scripts].map(x => x.src).find(x => /\/tv(-v[^/]*)?\.js/.test(x)) || '';
 const CANAL = (window.__tvCanal === 'pruebas' || /github\.io/.test(SRC_ACTUAL)) ? 'pruebas' : 'produccion';
@@ -832,7 +834,7 @@ function formGasto() {
   });
 }
 function formEnlace() {
-  const base = location.origin + '/home';
+  const base = location.origin + RUTA_CAT;
   abrirCajon('Enlace de campaña', `
    <p class="lead" style="margin:0">Usa este enlace en el anuncio para saber qué canal y campaña trae cada solicitud. Google Ads añade además su gclid automáticamente.</p>
    <div class="dos"><label>Canal<input name="s" value="google" list="tv-canales2"><datalist id="tv-canales2">${['google', 'meta', 'instagram', 'linkedin', 'email', ...(D.canales || [])].map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
@@ -869,7 +871,7 @@ function vUsuarios() {
   const g = (D.loginGoogle || []).find(x => /google/i.test(x.name || x.provider_name) && x.enable_social_login);
   const fila = (u, tipo) => `<tr><td><b>${esc(u.full_name || u.name)}</b><br><small style="color:#666">${esc(u.name)}</small></td><td>${tipo === 'e' ? esc(puestoDe(u.roles)) : 'Comprador'}</td><td>${u.last_login ? fmt(u.last_login, { day: 'numeric', month: 'short', year: 'numeric' }) : '<span class="tag mut">nunca</span>'}</td>
     <td>${u.enabled ? '<span class="tag ok">Activo</span>' : '<span class="tag mut">Desactivado</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-uact="${u.enabled ? 'off' : 'on'}" data-u="${esc(u.name)}">${u.enabled ? 'Desactivar' : 'Activar'}</button> · <a href="${erp('user/' + encodeURIComponent(u.name))}" target="_blank" rel="noopener">Contraseña y detalle ↗</a></td></tr>`;
-  return `<h1>Usuarios</h1><p class="lead">Quién entra y qué ve. Los empleados entran por <b>/tv</b> con su usuario; los compradores registrados por <b>/home</b>. Cualquier visitante puede pedir visita, oferta, comprar o «Te llamamos» desde /home sin registrarse.</p>
+  return `<h1>Usuarios</h1><p class="lead">Quién entra y qué ve. Los empleados entran por <b>/operativa</b> con su usuario; los compradores registrados por <b>/home</b>. Cualquier visitante puede pedir visita, oferta, comprar o «Te llamamos» desde /home sin registrarse.</p>
   ${D.errUsuarios ? `<p class="aviso">No tienes permiso para gestionar usuarios (${esc(D.errUsuarios)}). Pídeselo a un administrador.</p>` : ''}
   <details class="ayuda"><summary>ⓘ Acceso seguro de los empleados</summary><ul>
    <li><b>Verificación en dos pasos</b> (código del móvil al entrar): ${D.seguridad ? (D.seguridad.dosPasos ? '<span class="tag ok">activada</span>' : '<span class="tag red">desactivada</span>') : 'sin datos'}. Se activa en ERPNext → Ajustes del sistema; aplica a todos los empleados.</li>
@@ -926,7 +928,7 @@ function vAyudaBase() {
    <dt>Foto, render y vídeo</dt><dd>Los ve el comprador en la home y salen en la ficha del producto.</dd></dl></section>
   <section><h2>2. Perfiles</h2><dl>
    <dt>Comprador</dt><dd>Usuario web con el perfil «Comprador TV». Entra por <b>${location.origin}/home</b> y solo ve los productos publicados y sus propias solicitudes. Desde la home puede <b>pedir visita</b>, <b>pedir oferta</b> o <b>comprar</b>. No ve costes, clientes ni ofertas de otros.</dd>
-   <dt>Empleado</dt><dd>Usuario de sistema de ERPNext. Entra por <b>${location.origin}/tv</b> y lo ve todo: Panel, Home, Catálogo, Solicitudes, Leads, Ofertas, Gantt, Entregas y Montaje.</dd>
+   <dt>Empleado</dt><dd>Usuario de sistema de ERPNext. Entra por <b>${location.origin}/operativa</b> y lo ve todo: Panel, Home, Catálogo, Solicitudes, Leads, Ofertas, Gantt, Entregas y Montaje.</dd>
    <dt>Dar de alta un comprador</dt><dd>Solicitudes → «Invitar comprador». Recibe un email para elegir su contraseña; si no llega, se la pone un administrador en ERPNext → Usuarios.</dd></dl></section>
   <section><h2>3. De la venta a la compra</h2><dl>
    <dt>Aceptar una oferta</dt><dd>Crea el pedido de venta con cobros 50 % · 40 % · 10 %, el proyecto con sus fases (Gantt, entregas, montaje) y <b>un pedido de compra por proveedor</b> a partir de la lista de materiales. Sin lista de materiales, el equipo se pide a ON LEVEL.</dd>
@@ -2382,7 +2384,7 @@ async function cuadreIndependiente() {
   const sinObra = partes.filter(x => !x.proyecto).length; add('Todos los partes tienen obra', !sinObra, sinObra ? `${sinObra} parte(s) sin obra` : `${partes.length} parte(s)`);
   return { r, hora: new Date() };
 }
-function htmlCuadre(c) { return `<p>${c.r.every(x => x.ok) ? 'Todo cuadra.' : `<b>${c.r.filter(x => !x.ok).length} descuadre(s).</b>`} Cuadre independiente del libro mayor de ${esc(CFG.empresa)} · ${c.hora.toLocaleString('es-ES')}</p><table border="1" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:13px">${c.r.map(x => `<tr><td>${x.ok ? '✅' : '❌'}</td><td>${esc(x.t)}</td><td>${esc(x.d)}</td></tr>`).join('')}</table><p>Detalle y comprobaciones de la app: ${location.origin}/tv#comprobaciones</p>`; }
+function htmlCuadre(c) { return `<p>${c.r.every(x => x.ok) ? 'Todo cuadra.' : `<b>${c.r.filter(x => !x.ok).length} descuadre(s).</b>`} Cuadre independiente del libro mayor de ${esc(CFG.empresa)} · ${c.hora.toLocaleString('es-ES')}</p><table border="1" cellpadding="6" style="border-collapse:collapse;font-family:sans-serif;font-size:13px">${c.r.map(x => `<tr><td>${x.ok ? '✅' : '❌'}</td><td>${esc(x.t)}</td><td>${esc(x.d)}</td></tr>`).join('')}</table><p>Detalle y comprobaciones de la app: ${location.origin}/operativa#comprobaciones</p>`; }
 async function enviarCuadre(c) {
   const aj = await leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), para = [aj.email_direccion].filter(Boolean);
   if (!para.length) throw new Error('Falta el email de dirección en Ajustes');
@@ -2458,7 +2460,7 @@ function vComprobaciones() {
 // ---------------------------------------------------------------- VERSIONES
 async function paginasApp() {
   const ps = await lista('Web Page', ['name', 'route'], [], 'creation asc', 2000);
-  const out = []; for (const x of ps) { if (!(x.route === 'tv' || x.route === 'home' || x.route.startsWith('firma/') || x.route.startsWith('parte/'))) continue; const d = await leer('Web Page', x.name); if (/tv\.js|\/files\/tv-v/.test(d.javascript || '')) out.push({ name: x.name, route: x.route, js: d.javascript }); }
+  const out = []; for (const x of ps) { if (!(['tv', 'home', 'operativa', 'productos'].includes(x.route) || x.route.startsWith('firma/') || x.route.startsWith('parte/'))) continue; const d = await leer('Web Page', x.name); if (/tv\.js|\/files\/tv-v/.test(d.javascript || '')) out.push({ name: x.name, route: x.route, js: d.javascript }); }
   return out;
 }
 async function cargarVersiones() {
@@ -2476,7 +2478,7 @@ function vVersiones() {
    <div class="kpi"><small>Versión de producción</small><b>${esc((V.fijada.match(/tv-(v[^/]+)\.js/) || [])[1] || 'sin fijar (última de GitHub)')}</b><span>${V.paginas.length} página(s) de la app</span></div>
    <div class="kpi"><small>Versión de pruebas</small><b>${esc((V.pruebas.match(/tv-(v[^/]+)\.js/) || [])[1] || 'última de GitHub')}</b><span>${V.pruebas && V.pruebas === V.fijada ? 'igual que producción' : V.pruebas ? 'pendiente de publicar' : 'mientras el repositorio sea público'}</span></div></div>
   <div class="bar"><label class="btn" style="cursor:pointer">Subir versión para pruebas (.js)<input type="file" data-subirversion accept=".js" style="display:none"></label><button class="pri" data-act="publicar-version">Publicar la versión de pruebas en producción</button>
-   ${CANAL === 'pruebas' ? '<a class="btn" href="/tv?canal=produccion">Volver a producción</a>' : '<a class="btn" href="/tv?canal=pruebas">Probar la versión de pruebas</a>'}</div>
+   ${CANAL === 'pruebas' ? '<a class="btn" href="${RUTA_APP}?canal=produccion">Volver a producción</a>' : '<a class="btn" href="${RUTA_APP}?canal=pruebas">Probar la versión de pruebas</a>'}</div>
   <p style="font-size:13px;color:var(--suave)">Para probar: «Probar la versión de pruebas» activa en este navegador la versión de pruebas; el resto del equipo sigue en producción. Cuando esté bien, publícala. Todo queda guardado en vuestro ERPNext.</p>
   <h2>Historial</h2>${V.archivos.length ? `<table><tr><th>Versión</th><th>Publicada</th><th>Por</th><th class="n">Tamaño</th><th></th></tr>${V.archivos.map(a => `<tr><td><a href="${esc(a.file_url)}" target="_blank" rel="noopener">${esc(a.file_name)}</a></td><td>${esc(String(a.creation).slice(0, 16))}</td><td>${esc(a.owner)}</td><td class="n">${Math.round((a.file_size || 0) / 1024)} KB</td><td>${enUso(a.file_url) ? `<span class="chip ok">en producción</span>` : `<button data-usarversion="${esc(a.file_url)}">Usar en producción</button>`}${a.file_url === V.pruebas && !enUso(a.file_url) ? ' <span class="chip">en pruebas</span>' : ''}</td></tr>`).join('')}</table>` : '<p class="vacio">Aún no hay versiones publicadas: producción carga la última de GitHub.</p>'}`;
 }
@@ -2489,7 +2491,7 @@ async function guardarVersion(txt) {
   if (!txt.includes('function iniciar') || !txt.includes('function vVersiones')) throw new Error('El archivo no parece una versión completa de la app: no se guarda');
   const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].slice(0, 4).map(x => x.toString(16).padStart(2, '0')).join('');
   const prev = (await lista('File', ['file_url'], [['file_name', 'like', `tv-v%-${h}.js`], ['is_private', '=', 0]], 'creation asc', 1))[0]; if (prev) return prev.file_url;
-  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
+  const pTV = (await lista('Web Page', ['name'], [['route', 'in', ['operativa', 'tv']]], null, 1))[0];
   const url = await subirArchivo(new File([txt], `tv-v${hoy.replace(/-/g, '')}-${h}.js`, { type: 'application/javascript' }), 'Web Page', pTV.name, null, false);
   const prueba = await fetch(url, { cache: 'no-store' }).then(r => r.ok && r.text()).catch(() => '');
   if (prueba.length !== txt.length) throw new Error('El archivo guardado no coincide con el subido');
@@ -2878,7 +2880,7 @@ async function enviarFirmaRemota(nombre) {
   if (!token) { const a = new Uint8Array(18); crypto.getRandomValues(a); token = [...a].map(x => x.toString(16).padStart(2, '0')).join(''); }
   const datos = JSON.stringify({ token, oferta: q.name, resumen: r }).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
   const html = `<div style="padding:40px;font:16px sans-serif">Cargando la oferta…</div><script type="application/json" id="tv-firma-data">${datos}</script>`;
-  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0];
+  const pTV = (await lista('Web Page', ['name'], [['route', 'in', ['operativa', 'tv']]], null, 1))[0];
   const jsTV = pTV ? (await leer('Web Page', pTV.name)).javascript : '';
   const loader = cargador(fijadaDe(jsTV), pruebasDe(jsTV));
   const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_FIRMA(token)]], 'creation asc', 1);
@@ -3881,7 +3883,7 @@ async function publicarEnlaceParte(nombre, nuevo) {
   const obras = tareasMontaje(mon.nombre, 15).map(({ p, t }) => ({ tarea: t.name, proyecto: p.name, nombre: sinDemo(p.customer || p.project_name || p.name), poblacion: poblacionDe(p), fase: t.subject.replace('Montaje · ', ''), ini: f10(t.exp_start_date), fin: f10(t.exp_end_date) }));
   const datos = JSON.stringify({ token, montador: mon.nombre, obras, causas: causasRetraso(), actividades: ACTIVIDADES, actualizado: hoy }).replace(/</g, '\\u003c').replace(/\{\{/g, '{ {').replace(/\{%/g, '{ %');
   const html = `<div style="padding:40px;font:16px sans-serif">Cargando…</div><script type="application/json" id="tv-parte-data">${datos}</script>`;
-  const pTV = (await lista('Web Page', ['name'], [['route', '=', 'tv']], null, 1))[0], jsTV = pTV ? (await leer('Web Page', pTV.name)).javascript : '';
+  const pTV = (await lista('Web Page', ['name'], [['route', 'in', ['operativa', 'tv']]], null, 1))[0], jsTV = pTV ? (await leer('Web Page', pTV.name)).javascript : '';
   const ex = await lista('Web Page', ['name'], [['route', '=', RUTA_PARTE(token)]], 'creation asc', 1);
   if (ex.length) await fijar('Web Page', ex[0].name, { main_section_html: html, published: 1, javascript: cargador(fijadaDe(jsTV), pruebasDe(jsTV)) });
   else await crear({ doctype: 'Web Page', title: `Partes de ${mon.nombre}`, route: RUTA_PARTE(token), published: 1, content_type: 'HTML', full_width: 1, show_title: 0, main_section_html: html, javascript: cargador(fijadaDe(jsTV), pruebasDe(jsTV)), meta_title: 'Partes de trabajo · TECNI-VALLÈS' });
@@ -4893,10 +4895,10 @@ async function iniciar() {
   USUARIO.id = u; USUARIO.nombre = (cookie('full_name') || '').replace(/^"|"$/g, ''); USUARIO.empleado = cookie('system_user') === 'yes';
   if (/^\/firma\//.test(location.pathname) && !USUARIO.empleado) { paginaFirma(root); return; }
   if (/^\/parte\//.test(location.pathname)) { paginaParte(root); return; }
-  const enHome = location.pathname.replace(/\/$/, '') === '/home';
+  const enHome = esCatalogo();
   if ((!u || u === 'Guest') && !enHome) {
     root.classList.add('comprador');
-    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="/home">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" id="tv-entrar" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.search + location.hash)}">Entrar</a></main>`;
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="${RUTA_CAT}">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" id="tv-entrar" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.search + location.hash)}">Entrar</a></main>`;
     // Si cambia el ancla antes de entrar, «Entrar» lleva a la nueva.
     addEventListener('hashchange', () => { const e = document.getElementById('tv-entrar'); if (e) e.href = '/login?redirect-to=' + encodeURIComponent(location.pathname + location.search + location.hash); });
     return;
@@ -4904,7 +4906,7 @@ async function iniciar() {
   if (!u || u === 'Guest') {
     // Visitante sin cuenta: home pública, puede pedir visita, oferta, comprar o que le llamemos.
     USUARIO.id = 'Guest'; root.classList.add('comprador');
-    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="bar" style="margin:0"><button class="pri" data-act="llamada">📞 Te llamamos</button><a class="lnk" href="/login?redirect-to=${encodeURIComponent('/home')}" style="font-size:13px">Entrar</a></span></header><main id="tv-main" tabindex="-1"></main><button class="tv-fab" data-act="llamada" aria-label="Te llamamos">📞 Te llamamos</button>`;
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><span class="bar" style="margin:0"><button class="pri" data-act="llamada">📞 Te llamamos</button><a class="lnk" href="/login?redirect-to=${encodeURIComponent(RUTA_CAT)}" style="font-size:13px">Entrar</a></span></header><main id="tv-main" tabindex="-1"></main><button class="tv-fab" data-act="llamada" aria-label="Te llamamos">📞 Te llamamos</button>`;
     eventos(); pintar();
     try { await cargarComprador(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudo cargar</h1><p class="lead">${esc(e.message)}</p>`; return; }
     pintar(); return;
@@ -4935,13 +4937,13 @@ async function iniciar() {
   $('#tv-bot-btn').addEventListener('click', () => { BOT.abierto = !BOT.abierto; botPintar(); });
   $('#tv-user').textContent = USUARIO.nombre || u;
   $('#tv-perfil').innerHTML = 'Perfil: ' + USUARIO.perfiles.map(p => esc(PERFILES[p].nombre)).join(' + ') + ' · datos en directo de ERPNext.' + (USUARIO.puedeSimular ? `<label style="display:block;margin-top:6px">Ver como<select data-vercomo style="margin-top:2px">${Object.entries(PERFILES).map(([k, v]) => `<option value="${k}" ${(USUARIO.simulado || 'direccion') === k ? 'selected' : ''}>${esc(v.nombre)}</option>`).join('')}</select></label>` : '');
-  if (CANAL === 'pruebas' && (USUARIO.perfiles || []).length) document.body.insertAdjacentHTML('beforeend', `<a href="/tv?canal=produccion" style="position:fixed;right:12px;bottom:12px;z-index:60;background:#fde68a;color:#713f12;padding:6px 12px;border-radius:999px;font:600 12px system-ui;text-decoration:none">Versión de pruebas · volver a producción</a>`);
+  if (CANAL === 'pruebas' && (USUARIO.perfiles || []).length) document.body.insertAdjacentHTML('beforeend', `<a href="${RUTA_APP}?canal=produccion" style="position:fixed;right:12px;bottom:12px;z-index:60;background:#fde68a;color:#713f12;padding:6px 12px;border-radius:999px;font:600 12px system-ui;text-decoration:none">Versión de pruebas · volver a producción</a>`);
   if (USUARIO.simulado) { const b = document.createElement('div'); b.className = 'aviso'; b.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:50;margin:0;padding:6px 14px'; b.innerHTML = `Viendo la app como <b>${esc(PERFILES[USUARIO.simulado].nombre)}</b> · <button class="lnk" data-vercomo-salir>volver a Dirección</button>`; document.body.append(b);
     b.querySelector('[data-vercomo-salir]').addEventListener('click', () => { try { sessionStorage.removeItem('tv-vercomo'); } catch {} location.reload(); }); }
   document.querySelector('[data-vercomo]')?.addEventListener('change', e => { try { sessionStorage.setItem('tv-vercomo', e.target.value); } catch {} location.hash = ''; location.reload(); });
   const h = location.hash.slice(1);
-  st.vista = (h && VISTAS.some(v => v[0] === h)) ? h : (location.pathname.replace(/\/$/, '') === '/home' ? 'home' : 'panel');
-  if (!h && USUARIO.empleado && location.pathname.replace(/\/$/, '') !== '/home') st.vista = vistaInicial();
+  st.vista = (h && VISTAS.some(v => v[0] === h)) ? h : (esCatalogo() ? 'home' : 'panel');
+  if (!h && USUARIO.empleado && !esCatalogo()) st.vista = vistaInicial();
   if (!puedeVer(st.vista)) st.vista = vistaInicial();
   pintar();
   try { await cargar(); } catch (e) { $('#tv-main').innerHTML = `<h1>No se pudieron cargar los datos</h1><p class="lead">${esc(e.message)}</p><button data-act="recargar">Reintentar</button>`; return; }
