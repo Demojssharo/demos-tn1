@@ -4140,7 +4140,21 @@ function vCircuito() {
   <div class="bar"><a class="btn pri" href="${ARTEFACTOS.circuito}" target="_blank" rel="noopener">Abrir la pizarra ↗</a></div>${nota_art}`;
 }
 function vPruebas() {
+  if (!st.humo && !st.humoPidiendo) { st.humoPidiendo = true; estadoHumo().then(h => { st.humo = h || { ok: false, estado: 'sin datos', url: 'https://github.com/Demojssharo/demos-tn1/actions', cuando: Date.now() }; if (st.vista === 'pruebas') pintar(); }); }
   return `<h1>Plan de pruebas y arranque</h1><p class="lead">Hoja compartida con dos pestañas: el <b>plan de pruebas</b> (los 4 ciclos y las comprobaciones, con resultado, fecha y quién) para repetirlo antes de cada versión, y los <b>datos para el arranque</b> (tarifa, montadores, festivos, IBAN…) con su estado.</p>
+  
+  <h2>Prueba automática</h2>
+  <p class="lead" style="font-size:14px">Después de cada publicación en GitHub, un navegador sin sesión abre la app (pruebas y producción) y comprueba la entrada, el enlace «Entrar», que no haya errores ni respuestas 4xx/5xx, y el móvil. Si ha fallado, «Publicar versión» no deja pasar la versión a producción.</p>
+  <p data-humo>${st.humo ? (st.humo.ok ? `<span class="tag ok">Superada</span> ${new Date(st.humo.cuando).toLocaleString('es-ES')}` : `<span class="tag red">Fallida</span> ${new Date(st.humo.cuando).toLocaleString('es-ES')}`) + ` · <a href="${esc(st.humo.url)}" target="_blank" rel="noopener">ver en GitHub ↗</a>` : 'Consultando la última ejecución…'}</p>
+  <h2>Antes de cada versión</h2>
+  <table style="font-size:13px"><tr><th>Ciclo</th><th>Qué se prueba</th><th>Dónde</th></tr>
+   <tr><td>1–4</td><td>Venta, cobro por hitos, compras y montaje de principio a fin; que todo cuadre con el ERP.</td><td>Hoja compartida</td></tr>
+   <tr><td>A</td><td>Un ascensor: cambio de % de hitos, retraso del proveedor, abono del proveedor, trabajo extra (sobrecoste), partes y banco.</td><td>Pedidos, Compras, Rentabilidad, Banco</td></tr>
+   <tr><td>B</td><td>Dos ascensores: recepción y factura en dos partes, pago duplicado, cobro de más, cobro en un mes cerrado, almacén por obra y banco.</td><td>Compras, Comprobaciones, Banco, Cierre</td></tr>
+   <tr><td>Costes</td><td>Material de almacén, horas, gasto directo sin pedido, borradores y anulación: vuelve exacto a la línea base.</td><td>Costes teóricos vs reales</td></tr>
+   <tr><td>Acceso</td><td>Sin sesión: entrada de empleados, «Entrar» con la dirección completa, sin errores, móvil. Lo hace la prueba automática.</td><td>GitHub → Prueba de humo</td></tr>
+   <tr><td>Ayuda</td><td>La «i» de cada pantalla y los 10 vídeos se abren. Para revisores externos: usuario revisor@tecnivalles.com, solo lectura (contraseña la pone dirección; desactivarlo al acabar).</td><td>Ayuda</td></tr>
+   <tr><td>Cuadre</td><td>Comprobaciones «Todo cuadra» y cuadre independiente en verde.</td><td>Comprobaciones</td></tr></table>
   <div class="bar"><a class="btn pri" href="${ARTEFACTOS.pruebas}" target="_blank" rel="noopener">Abrir la hoja ↗</a><button data-v="comprobaciones">Ir a Comprobaciones</button><button data-v="versiones">Ir a Versiones</button></div>${nota_art}`;
 }
 function vMontajes() {
