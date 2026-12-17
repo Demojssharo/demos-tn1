@@ -1801,6 +1801,9 @@ async function casarAutomatico() {
   // Casa cada movimiento libre con un cobro o pago del mismo importe y sentido, ±10 días; si hay referencia, manda la referencia.
   const usados = new Set([...(D.pedidos || []).flatMap(s => s.cobros), ...(D.pagos || [])].map(p => p.movimiento_banco).filter(Boolean));
   const libres = (D.movimientos || []).filter(m => !usados.has(m.name)), cands = [...D.pedidos.flatMap(s => s.cobros).map(p => ({ ...p, tipo: 'Receive' })), ...(D.pagos || []).map(p => ({ ...p, tipo: 'Pay' }))].filter(p => !p.movimiento_banco);
+  // Cobros sueltos (sin pedido: cobro de más, a cuenta…): también se casan.
+  const ya = new Set(cands.map(p => p.name)), sueltos = await lista('Payment Entry', ['name', 'paid_amount', 'posting_date', 'reference_no', 'docstatus', 'movimiento_banco'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500).catch(() => []);
+  sueltos.filter(p => !ya.has(p.name) && !p.movimiento_banco).forEach(p => cands.push({ ...p, tipo: 'Receive' }));
   let n = 0;
   for (const m of libres) {
     const imp = m.deposit || m.withdrawal, tipo = m.deposit ? 'Receive' : 'Pay';
