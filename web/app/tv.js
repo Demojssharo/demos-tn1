@@ -192,7 +192,7 @@ async function cargar() {
     tareas,
     actualizado: new Date(),
   });
-  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin] = await Promise.all([
+  const [facLin, pagos, refsPagos, facProv, facProvLin, movs, recLin, poLin, partes, ordenes, salidas, empleados, horasTS, hojas, seLin, cobrosRec] = await Promise.all([
     D.facturas.length ? seguro('Sales Invoice Item', ['parent', 'sales_order'], [['parent', 'in', D.facturas.map(f => f.name)]], 'idx asc', 3000, 'Sales Invoice') : [],
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'movimiento_banco', 'payment_type'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Pay'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Payment Entry Reference', ['parent', 'reference_doctype', 'reference_name', 'allocated_amount'], [['reference_doctype', 'in', ['Purchase Invoice', 'Purchase Order']]], 'modified desc', 3000, 'Payment Entry'),
@@ -207,13 +207,14 @@ async function cargar() {
     seguro('Employee', ['name', 'employee_name', 'coste_hora', 'status'], [['company', '=', CFG.empresa], ['status', '=', 'Active']], 'employee_name asc', 500),
     seguro('Timesheet Detail', ['parent', 'project', 'task', 'hours', 'from_time'], [['docstatus', '=', 1], ['project', 'is', 'set']], 'from_time asc', 5000, 'Timesheet'),
     seguro('Timesheet', ['name', 'employee'], [['company', '=', CFG.empresa], ['docstatus', '=', 1]], 'modified desc', 5000),
-    seguro('Stock Entry Detail', ['parent', 'item_code', 'item_name', 'amount'], [['docstatus', '=', 1]], 'idx asc', 5000, 'Stock Entry')]);
+    seguro('Stock Entry Detail', ['parent', 'item_code', 'item_name', 'amount'], [['docstatus', '=', 1]], 'idx asc', 5000, 'Stock Entry'),
+    seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'movimiento_banco', 'unallocated_amount'], [['company', '=', CFG.empresa], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 1000)]);
   D.facturas.forEach(f => { f.pedido = (facLin.find(l => l.parent === f.name && l.sales_order) || {}).sales_order || null; f.proyecto = f.project; });
   D.facturasProv = facProv.map(f => ({ ...f, pedidoCompra: (facProvLin.find(l => l.parent === f.name && l.purchase_order) || {}).purchase_order || null, proyecto: (facProvLin.find(l => l.parent === f.name && l.project) || {}).project || null,
     pagos: pagos.filter(pg => refsPagos.some(r => r.parent === pg.name && r.reference_name === f.name)) }));
   // Un abono sin pedido en sus líneas pertenece al pedido y a la obra de la factura que corrige.
   D.facturasProv.forEach(f => { if (f.is_return && f.return_against && (!f.pedidoCompra || !f.proyecto)) { const o = D.facturasProv.find(x => x.name === f.return_against); if (o) { f.pedidoCompra = f.pedidoCompra || o.pedidoCompra; f.proyecto = f.proyecto || o.proyecto; } } });
-  D.pagos = pagos; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
+  D.pagos = pagos; D.cobrosRec = cobrosRec; D.movimientos = movs; D.partes = partes; D.ordenes = ordenes; D.empleados = empleados;
   // El importe se valora con el coste/hora vigente del técnico (el campo de coste de ERPNext no se expone por la API a todos los perfiles).
   const empDe = Object.fromEntries(hojas.map(h => [h.name, h.employee]));
   D.horas = horasTS.map(h => { const e = empleados.find(x => x.name === empDe[h.parent]); return { ...h, employee: empDe[h.parent], costing_amount: h.hours * (e?.coste_hora || CFG.costeHoraDefecto) }; });
@@ -1819,7 +1820,10 @@ async function conciliar(bt, doctype, name, importe) {
   return call('erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.reconcile_vouchers', { bank_transaction_name: bt, vouchers: JSON.stringify([{ payment_doctype: doctype, payment_name: name, amount: importe }]) });
 }
 function vBanco() {
-  const M = D.movimientos || [], todos = [...D.pedidos.flatMap(s => s.cobros.map(c => ({ ...c, quien: sinDemo(s.customer), tipo: 'Cobro' }))), ...(D.pagos || []).map(p => ({ ...p, quien: sinDemo(p.party), tipo: 'Pago' }))];
+  const cP = D.pedidos.flatMap(s => s.cobros.map(c => ({ ...c, quien: sinDemo(s.customer), tipo: 'Cobro' }))), enP = new Set(cP.map(c => c.name));
+  // Cobros sin pedido (cobro de más, a cuenta…) también aparecen para casarlos con el banco.
+  const sueltos = (D.cobrosRec || []).filter(c => !enP.has(c.name)).map(c => ({ ...c, quien: sinDemo(c.party) + (c.unallocated_amount ? ' (sin asignar)' : ''), tipo: 'Cobro' }));
+  const M = D.movimientos || [], todos = [...cP, ...sueltos, ...(D.pagos || []).map(p => ({ ...p, quien: sinDemo(p.party), tipo: 'Pago' }))];
   const de = m => todos.find(p => p.movimiento_banco === m.name);
   const sinCasar = todos.filter(p => !p.movimiento_banco);
   return `<h1>Banco</h1><p class="lead">Importa el extracto de la cuenta (Norma 43 o el CSV/Excel guardado como CSV que da la banca online). Cada movimiento se casa con su cobro o pago por importe, fecha y referencia; un cobro casado con el banco es un cobro comprobado.</p>
