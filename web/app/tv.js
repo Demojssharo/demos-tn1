@@ -1609,9 +1609,12 @@ async function almacenObra(proyecto, base) {
 async function entregarEnObra(proyecto) {
   // El equipo de fábrica entra en existencias (grupo 3) al recibirlo; al entregarlo en obra sale a coste de la obra (grupo 6).
   const pr = D.proyectos.find(x => x.name === proyecto); if (pr.entrega) throw new Error('Ya está entregado');
-  const ls = pr.compras.flatMap(po => po.lineasRec || []).filter(l => /^OLQ-(ASC|PLAT|SILLA)/.test(l.item_code));
+  const ls = pr.compras.flatMap(po => po.lineasRec || []).map(l => ({ ...l })).filter(l => /^OLQ-(ASC|PLAT|SILLA)/.test(l.item_code));
   if (!ls.length) throw new Error('No hay equipo recibido en almacén para esta obra');
   const cc = (await call('frappe.client.get_value', { doctype: 'Company', filters: { name: CFG.empresa }, fieldname: 'cost_center' }))?.cost_center;
+  // Si el equipo está en el almacén propio de la obra (recibido allí o trasladado), sale de ahí: así sale a su propio coste.
+  const wObra = (await call('frappe.client.get_value', { doctype: 'Warehouse', filters: { warehouse_name: `Obra ${proyecto}`, company: CFG.empresa }, fieldname: 'name' }).catch(() => null))?.name;
+  if (wObra) { const bins = await lista('Bin', ['item_code', 'actual_qty'], [['warehouse', '=', wObra]], null, 50).catch(() => []); ls.forEach(l => { const b = bins.find(x => x.item_code === l.item_code); if (b && b.actual_qty >= (l.qty || 1)) l.warehouse = wObra; }); }
   const se = await crear({ doctype: 'Stock Entry', stock_entry_type: 'Material Issue', purpose: 'Material Issue', company: CFG.empresa, project: proyecto, posting_date: hoy, set_posting_time: 1, remarks: `Entrega en obra · ${proyecto}`,
     items: ls.map(l => ({ item_code: l.item_code, qty: l.qty || 1, s_warehouse: l.warehouse, expense_account: '5111 - Costo sobre ventas - TV', cost_center: cc, project: proyecto, basic_rate: l.valuation_rate || l.amount })) });
   await validar(se);
