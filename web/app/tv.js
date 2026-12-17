@@ -4496,7 +4496,7 @@ function eventos() {
     else if (ds.visita) { st.visita = ds.visita; if (st.vista !== 'visitas') ir('visitas', { filtroVis: 'todas' }); else pintar(); }
     else if (ds.act === 'fase-plantilla') formFasePlantilla();
     else if (ds.act === 'enlace-campana') formEnlace();
-    else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname); });
+    else if (ds.act === 'salir') accion(async () => { await req('/api/method/logout', { method: 'POST' }); location.href = '/login?redirect-to=' + encodeURIComponent(location.pathname + location.search + location.hash); });
     else if (ds.act === 'mis') document.getElementById('mis-solicitudes')?.scrollIntoView({ behavior: 'smooth' });
     else if (ds.hprod) fichaHome(ds.hprod);
     else if (ds.fcat) { st.filtroCat = ds.fcat; pintar(); }
@@ -4759,7 +4759,7 @@ async function iniciar() {
   const enHome = location.pathname.replace(/\/$/, '') === '/home';
   if ((!u || u === 'Guest') && !enHome) {
     root.classList.add('comprador');
-    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="/home">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent('/tv' + location.hash)}">Entrar</a></main>`;
+    root.innerHTML = `<header class="top"><b>TECNI-VALLÈS</b><a class="btn" href="/home">Ver productos</a></header><main id="tv-main"><h1>Área de empleados</h1><p class="lead">Entra con tu usuario de TECNI-VALLÈS.</p><a class="btn pri" href="/login?redirect-to=${encodeURIComponent(location.pathname + location.search + location.hash)}">Entrar</a></main>`;
     return;
   }
   if (!u || u === 'Guest') {
