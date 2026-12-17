@@ -417,6 +417,12 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv table{border-collapse:collapse;width:100%}
 #tv th{text-align:left;font-size:12px;color:var(--mut);font-weight:600;border-bottom:1.5px solid var(--ink);padding:6px 8px 6px 0}
 #tv td{border-bottom:1px solid var(--rule);padding:9px 8px 9px 0;vertical-align:top}
+#tv .sk-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+#tv .sk-b,#tv .sk-l{border-radius:6px;background:linear-gradient(90deg,var(--soft) 25%,#ece7df 50%,var(--soft) 75%);background-size:200% 100%;animation:sk 1.2s ease-in-out infinite}
+#tv .sk-b{height:84px}#tv .sk-l{height:34px;margin:8px 0}
+@keyframes sk{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){#tv .sk-b,#tv .sk-l{animation:none}}
+#tv .kpi b{font-variant-numeric:tabular-nums}
 #tv td.n,#tv th.n{text-align:right;font-variant-numeric:tabular-nums}
 #tv .tag{display:inline-block;font-size:12px;border:1px solid var(--ink);border-radius:4px;padding:0 6px;white-space:nowrap}
 #tv .tag.red{border-color:var(--red);color:var(--red)} #tv .tag.ok{border-color:var(--ok);color:var(--ok)} #tv .tag.mut{border-color:var(--rule);color:var(--mut)} #tv .tag.amb{border-color:#b26a00;color:#b26a00}
@@ -4474,7 +4480,7 @@ function pintar() {
   const gr = grupoDe(st.vista);
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
-  if (!D.cargado) { m.innerHTML = '<p class="vacio">Cargando datos de ERPNext…</p>'; return; }
+  if (!D.cargado) { m.innerHTML = vCargando(); return; }
   const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
@@ -4483,6 +4489,15 @@ function pintar() {
   m.innerHTML = barraSuperior() + tabs + sola + f();
   const nb = $('#tv nav a[data-g=clientes]'); const nuevas = (D.solicitudes || []).filter(x => x.estado === 'Nueva').length + (D.visitas || []).filter(v => v.estado === 'Pendiente de agendar').length;
   if (nb) nb.dataset.badge = nuevas || '';
+}
+// Espera inicial: esqueleto con la forma de la pantalla (cabecera, indicadores y tabla) y, si tarda, aviso con reintento.
+function vCargando() {
+  if (!st.cargaIni) { st.cargaIni = Date.now(); setTimeout(() => { if (!D.cargado) pintar(); }, 6000); }
+  const lento = Date.now() - st.cargaIni > 5500, V = VISTAS.find(v => v[0] === st.vista);
+  return `<div class="sk" aria-busy="true" aria-live="polite"><h1>${esc(V ? V[1] : 'Operativa')}</h1>
+   <p class="lead">${lento ? 'Está tardando más de lo normal: ERPNext tiene muchos datos que leer o la conexión va lenta.' : 'Leyendo de ERPNext pedidos, compras, cobros, obras y partes…'}</p>
+   ${lento ? `<div class="bar"><a class="btn pri" href="${esc(location.pathname + location.search + location.hash)}" onclick="location.reload();return false">Reintentar</a></div>` : ''}
+   <div class="sk-kpis">${'<div class="sk-b"></div>'.repeat(4)}</div>${'<div class="sk-l"></div>'.repeat(6)}</div>`;
 }
 async function recargar() { if (USUARIO.empleado) await cargar(); else await cargarComprador(); pintar(); }
 // Refresco: al volver a la pestaña (si pasó más de 1 minuto) y cada 5 minutos con la pestaña visible; nunca con un formulario abierto.
