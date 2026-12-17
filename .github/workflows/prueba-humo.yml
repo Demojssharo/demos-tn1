@@ -24,6 +24,10 @@ jobs:
         with: { node-version: "22" }
       - name: Sintaxis de la app
         run: node --check web/app/tv.js
+      - name: Nombres que tapan los del navegador
+        # La app tiene su propia constante CSS (los estilos): CSS.escape o CSS.supports deben ir como window.CSS.
+        run: |
+          if grep -nE '(^|[^.[:alnum:]_])CSS\.(escape|supports)' web/app/tv.js; then echo "Usa window.CSS.escape / window.CSS.supports"; exit 1; fi
       - name: Instalar navegador
         run: |
           npm init -y >/dev/null

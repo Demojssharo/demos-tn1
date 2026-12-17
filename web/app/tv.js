@@ -4718,7 +4718,7 @@ function eventos() {
     if (e.target.matches('[data-busca]')) { st.bq = e.target.value; st.bqAbierto = true; const r = $('.bq-res'); if (r) { r.innerHTML = resultadosBusqueda(st.bq); r.hidden = !st.bq || st.bq.length < 2; } return; }
     const cfgIn = e.target.closest('[data-cfgval],[data-cfgimp],[data-cfgdto],[data-cfgcli]');
     if (cfgIn && st.cfg) { const ds = cfgIn.dataset, v = cfgIn.value;
-      if (ds.cfgval) { st.cfg.val[ds.cfgval] = +v; const lb = document.querySelector(`[data-cfgvalv="${CSS.escape(ds.cfgval)}"]`); if (lb) lb.textContent = fmtN(+v) + ' ' + (UNIDAD_PARAM[ds.cfgval] || ''); }
+      if (ds.cfgval) { st.cfg.val[ds.cfgval] = +v; const lb = document.querySelector(`[data-cfgvalv="${window.CSS.escape(ds.cfgval)}"]`); if (lb) lb.textContent = fmtN(+v) + ' ' + (UNIDAD_PARAM[ds.cfgval] || ''); }
       else if (ds.cfgimp) st.cfg.imp[ds.cfgimp] = +v; else if (ds.cfgdto !== undefined) st.cfg.dto = +v; else st.cfg.cliente = v;
       if (!ds.cfgcli && !('cfgdto' in ds)) { const r = $('#cfg-res'); if (r) r.innerHTML = resumenCfg(); }
       else if ('cfgdto' in ds) { const r = $('#cfg-res'); if (r) { r.innerHTML = resumenCfg(); const i = r.querySelector('[data-cfgdto]'); i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch {} } }
