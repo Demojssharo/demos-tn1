@@ -1,7 +1,7 @@
 /* TECNI-VALLÈS · Operativa en una página.
  * Se ejecuta dentro de ERPNext (página web /tv): usa la sesión del usuario conectado,
  * lee y escribe directamente en ERPNext por su API. No guarda claves.
- * Código fuente: github.com/Demojssharo/demos-tn1 (web/app/tv.js).
+ * Código fuente: github.com/Demojssharo/tecnivalles-apps (web/app/tv.js).
  */
 (function () {
 'use strict';
@@ -262,7 +262,7 @@ async function sincronizarHome() {
 }
 const PAGINA_HOME = 'tecni-vallès-·-home';
 // ---------------------------------------------------------------- versiones: producción fija en el ERP, pruebas desde GitHub
-const SRC_PRUEBAS = 'https://demojssharo.github.io/demos-tn1/app/tv.js';
+const SRC_PRUEBAS = 'https://demojssharo.github.io/tecnivalles-apps/app/tv.js';
 const SRC_ACTUAL = (document.currentScript && document.currentScript.src) || [...document.scripts].map(x => x.src).find(x => /\/tv(-v[^/]*)?\.js/.test(x)) || '';
 const CANAL = (window.__tvCanal === 'pruebas' || /github\.io/.test(SRC_ACTUAL)) ? 'pruebas' : 'produccion';
 const VERSION = (SRC_ACTUAL.match(/tv-(v[\w.-]+)\.js/) || [])[1] || (/github\.io/.test(SRC_ACTUAL) ? 'última de GitHub' : '—');
@@ -2314,7 +2314,7 @@ async function cargarPendientesCfg() {
     s(lista('Property Setter', ['field_name', 'value'], [['doc_type', '=', 'Payment Schedule'], ['property', '=', 'permlevel']], null, 50)),
     s(leer('TV Ajustes', 'TV Ajustes')),
     s(Promise.all(['%(Prueba)%', '%Test%'].map(q => lista('Customer', ['name'], [['customer_name', 'like', q]], null, 100))).then(([a, b]) => [...new Set([...a, ...b].map(x => x.name))])),
-    s(fetch('https://api.github.com/repos/Demojssharo/demos-tn1').then(x => x.ok ? x.json() : { private: true })),
+    s(fetch('https://api.github.com/repos/Demojssharo/tecnivalles-apps').then(x => x.ok ? x.json() : { private: true })),
     sv('enable_two_factor_auth'), sv('session_expiry'), sv('allow_consecutive_login_attempts'), sv('minimum_password_score')]);
   // Configuración
   if (ba && !ba.iban) add('Configuración', 'Falta el IBAN de la cuenta bancaria de la empresa: sale en las facturas y en los cobros.', 'Cópialo del certificado del banco en la cuenta bancaria del ERP.');
@@ -2506,7 +2506,7 @@ async function fijarVersion(url) {
 }
 // Última prueba de humo (GitHub Actions): si falló, no se publica. Si GitHub no responde, se avisa y se deja publicar.
 async function estadoHumo() {
-  try { const j = await fetch('https://api.github.com/repos/Demojssharo/demos-tn1/actions/workflows/prueba-humo.yml/runs?per_page=1&status=completed', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
+  try { const j = await fetch('https://api.github.com/repos/Demojssharo/tecnivalles-apps/actions/workflows/prueba-humo.yml/runs?per_page=1&status=completed', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
     const r = j?.workflow_runs?.[0]; return r ? { ok: r.conclusion === 'success', estado: r.conclusion, url: r.html_url, cuando: r.updated_at } : null; } catch { return null; }
 }
 async function publicarVersion() {
@@ -4140,7 +4140,7 @@ function vCircuito() {
   <div class="bar"><a class="btn pri" href="${ARTEFACTOS.circuito}" target="_blank" rel="noopener">Abrir la pizarra ↗</a></div>${nota_art}`;
 }
 function vPruebas() {
-  if (!st.humo && !st.humoPidiendo) { st.humoPidiendo = true; estadoHumo().then(h => { st.humo = h || { ok: false, estado: 'sin datos', url: 'https://github.com/Demojssharo/demos-tn1/actions', cuando: Date.now() }; if (st.vista === 'pruebas') pintar(); }); }
+  if (!st.humo && !st.humoPidiendo) { st.humoPidiendo = true; estadoHumo().then(h => { st.humo = h || { ok: false, estado: 'sin datos', url: 'https://github.com/Demojssharo/tecnivalles-apps/actions', cuando: Date.now() }; if (st.vista === 'pruebas') pintar(); }); }
   return `<h1>Plan de pruebas y arranque</h1><p class="lead">Hoja compartida con dos pestañas: el <b>plan de pruebas</b> (los 4 ciclos y las comprobaciones, con resultado, fecha y quién) para repetirlo antes de cada versión, y los <b>datos para el arranque</b> (tarifa, montadores, festivos, IBAN…) con su estado.</p>
   
   <h2>Prueba automática</h2>
