@@ -130,7 +130,7 @@ async function cargar() {
     seguro('Item', ['name', 'item_code', 'item_name', 'description', 'item_group', 'image', 'url_video', 'url_render', 'url_ficha', 'zona_catalogo', 'descuento_catalogo', 'disabled', 'is_sales_item', 'mostrar_en_home', 'requiere_mantenedora', 'dias_montaje_f1', 'dias_montaje_f2'], [['item_group', 'in', CFG.familiasProducto.concat(['Mantenimiento y servicios'])]], 'item_name asc', 500),
     seguro('Item Price', ['name', 'item_code', 'price_list_rate'], [['price_list', '=', CFG.tarifa]], 'modified desc', 1000),
     seguro('Customer', ['name', 'customer_name', 'customer_type', 'email_id', 'mobile_no'], [['disabled', '=', 0]], 'customer_name asc', 1000),
-    seguro('Quotation', ['name', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Quotation', ['name', 'owner', 'quotation_to', 'party_name', 'customer_name', 'transaction_date', 'valid_till', 'status', 'docstatus', 'net_total', 'grand_total', 'modified', 'utm_source', 'utm_medium', 'utm_campaign', 'modalidad_oferta', 'direccion_obra', 'poblacion_obra', 'plazo_semanas', 'inicio_previsto', 'estado_firma', 'metodo_firma', 'firmante_nombre', 'firmante_dni', 'fecha_firma', 'firma_imagen', 'pdf_firmado', 'firma_huella', 'firma_token', 'configuracion'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     seguro('Sales Order', ['name', 'customer', 'transaction_date', 'delivery_date', 'net_total', 'grand_total', 'advance_paid', 'per_billed', 'status', 'docstatus', 'utm_source', 'utm_medium', 'utm_campaign', 'owner', 'reserva'], [['company', '=', E], ['docstatus', '=', 1]], 'transaction_date desc', 300),
     seguro('Payment Entry', ['name', 'party', 'paid_amount', 'docstatus', 'posting_date', 'reference_no', 'justificante', 'tv_hito', 'movimiento_banco', 'payment_type', 'mode_of_payment'], [['company', '=', E], ['payment_type', '=', 'Receive'], ['docstatus', '<', 2]], 'posting_date desc', 500),
     seguro('Sales Invoice', ['name', 'customer', 'net_total', 'grand_total', 'outstanding_amount', 'docstatus', 'posting_date', 'tv_hito', 'project', 'status', 'due_date'], [['company', '=', E], ['docstatus', '<', 2]], 'posting_date desc', 500),
@@ -149,7 +149,7 @@ async function cargar() {
   [D.montadores, D.mantenedoras, D.ajustes, D.recibos, D.plantillaPagos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'empleado', 'proveedor', 'token'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000), leer('Payment Terms Template', CFG.plantillaPagos).catch(() => null)]);
   D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
-  D.visitas = await seguro('TV Visita', ['name', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
+  D.visitas = await seguro('TV Visita', ['name', 'owner', 'comercial', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate', 'description'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['name', 'parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty', 'rate'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
@@ -338,14 +338,30 @@ const GRUPOS = [
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
-const PERFILES = {
-  direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'] },
-  administracion: { nombre: 'Administración', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'facturasprov', 'pagos', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'] },
-  comercial: { nombre: 'Comercial', vistas: ['hoy', 'pedidos', 'montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [] },
-  tecnico: { nombre: 'Técnico / obra', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [] },
-  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'facturasprov', 'pagos', 'ayuda'], capac: ['costes'] },
-  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['pedidos', 'balance', 'costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'] },
+// Tipos de usuario: pantallas que ve, capacidades y roles de ERPNext que necesita. Son los de por defecto;
+// dirección los cambia en Ajustes → Usuarios (se guardan en TV Ajustes.tipos_usuario) y asigna el tipo de cada persona (usuarios_tipo).
+const ROLES_ERP = ['System Manager', 'Accounts Manager', 'Accounts User', 'Sales Manager', 'Sales User', 'Purchase Manager', 'Purchase User', 'Stock Manager', 'Stock User', 'Projects Manager', 'Projects User', 'Manufacturing Manager', 'Manufacturing User', 'HR User', 'Website Manager', 'TV Consulta'];
+const CAPACIDADES = [['costes', 'Ver costes y márgenes'], ['finanzas', 'Finanzas: cobros, pagos, banco y contabilidad'], ['ajustes', 'Ajustes: usuarios, versiones y configuración']];
+const PERFILES_BASE = {
+  direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'], roles: ['Sales Manager', 'Accounts Manager', 'Projects Manager', 'Purchase Manager', 'Sales User', 'Accounts User', 'Projects User', 'Purchase User', 'Stock User', 'Manufacturing Manager', 'HR User', 'Website Manager'] },
+  administrador: { nombre: 'Administrador', vistas: '*', capac: ['costes', 'finanzas'], roles: ['Accounts Manager', 'Accounts User', 'Sales User', 'Purchase User', 'Stock User', 'Projects Manager', 'Projects User'] },
+  administracion: { nombre: 'Contabilidad', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'facturasprov', 'pagos', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'], roles: ['Accounts User', 'Purchase User'] },
+  comercial: { nombre: 'Comercial', vistas: ['hoy', 'pedidos', 'montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [], roles: ['Sales User', 'Projects User'], soloLoSuyo: true },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'facturasprov', 'pagos', 'ayuda'], capac: ['costes'], roles: ['Projects Manager', 'Projects User', 'Purchase User', 'Stock User'] },
+  tecnico: { nombre: 'Operario', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [], roles: ['Projects User'] },
+  consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['pedidos', 'balance', 'costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'], roles: ['TV Consulta'] },
 };
+let PERFILES = JSON.parse(JSON.stringify(PERFILES_BASE)), TIPOS_ASIGNADOS = {};
+const jsonDe = t => { try { return JSON.parse(t || '{}') || {}; } catch { return {}; } };
+// Aplica los tipos guardados en TV Ajustes sobre los de por defecto (pueden cambiarse y añadirse; dirección siempre lo ve todo).
+function aplicarTipos(aj) {
+  const g = jsonDe(aj?.tipos_usuario); PERFILES = JSON.parse(JSON.stringify(PERFILES_BASE));
+  Object.entries(g).forEach(([id, t]) => { if (id === 'direccion' || !t || !t.nombre) return; PERFILES[id] = { ...(PERFILES[id] || { vistas: [], capac: [], roles: [] }), ...t }; });
+  TIPOS_ASIGNADOS = jsonDe(aj?.usuarios_tipo);
+}
+const soloLoSuyo = () => (USUARIO.perfiles || []).length && USUARIO.perfiles.every(p => PERFILES[p]?.soloLoSuyo);
+// Comercial que lleva un expediente: el de la visita; si no, quien hizo la visita, la oferta o el pedido.
+const comercialExp = e => e.v?.comercial || e.v?.owner || e.q?.owner || e.so?.owner || '';
 function perfilesDe(roles) {
   const R = r => roles.includes(r), p = [];
   if (R('System Manager') || R('Accounts Manager') || R('Administrator')) p.push('direccion');
@@ -359,7 +375,7 @@ function perfilesDe(roles) {
 const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v));
 const puede = c => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].capac.includes(c));
 // Comerciales y técnicos entran al tablero de montajes; dirección y administración, al panel.
-const vistaInicial = () => ((USUARIO.perfiles || []).some(p => ['direccion', 'administracion'].includes(p)) ? ['hoy', 'panel'] : (USUARIO.perfiles || []).every(p => p === 'tecnico') ? ['mismontajes', 'montajes'] : ['hoy', 'montajes', 'panel', 'montaje', 'gantt']).find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
+const vistaInicial = () => ((USUARIO.perfiles || []).some(p => ['direccion', 'administrador', 'administracion'].includes(p)) ? ['hoy', 'panel'] : (USUARIO.perfiles || []).every(p => p === 'tecnico') ? ['mismontajes', 'montajes'] : ['hoy', 'montajes', 'panel', 'montaje', 'gantt']).find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
 const grupoDe = v => (GRUPOS.find(g => g[3].includes(v) || (g[4] || []).includes(v)) || GRUPOS[0]);
 const USUARIO = { id: '', nombre: '', empleado: false };
 const st = { filtroSol: 'abiertas', sol: null, filtroCat: 'todos', vista: 'panel', periodo: 'ytd', familia: 'todas', buscar: '', oferta: null, tipo: 'Todo', mes: null, tecnico: '' };
@@ -863,6 +879,63 @@ const PUESTOS = {
   'Dirección': ['Sales Manager', 'Accounts Manager', 'Projects Manager', 'Purchase Manager', 'Sales User', 'Accounts User', 'Projects User', 'Purchase User', 'Stock User', 'Manufacturing Manager', 'HR User', 'Website Manager'],
 };
 const puestoDe = roles => roles.includes('System Manager') ? 'Administrador del sistema' : roles.includes('Sales Manager') && roles.includes('Accounts Manager') ? 'Dirección' : roles.includes('Accounts User') ? 'Administración' : roles.includes('TV Consulta') ? 'Consejo / asesor (solo lectura)' : roles.includes('Projects Manager') ? 'Jefe de proyectos' : roles.includes('Sales User') ? 'Comercial' : roles.includes('Projects User') ? 'Técnico / producción' : roles.length ? 'Otro' : '—';
+const nombreTipos = ids => ids.map(t => PERFILES[t]?.nombre || t).join(' + ');
+function tiposDeUsuario(u) {
+  const a = (TIPOS_ASIGNADOS[u.name] || []).filter(t => PERFILES[t]);
+  if (a.length) { const faltan = [...new Set(a.flatMap(t => PERFILES[t].roles || []))].filter(r => !u.roles.includes(r));
+    return esc(nombreTipos(a)) + (faltan.length ? `<br><small class="tag amb" title="${esc(faltan.join(', '))}">le faltan ${faltan.length} rol(es) del ERP</small>` : ''); }
+  return `${esc(nombreTipos(perfilesDe(u.roles)))}<br><small style="color:#666">según sus roles</small>`;
+}
+async function guardarAsignacion(email, ids) {
+  const aj = await leer('TV Ajustes', 'TV Ajustes'), m = jsonDe(aj.usuarios_tipo);
+  if (ids.length) m[email] = ids; else delete m[email];
+  await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'usuarios_tipo', value: JSON.stringify(m) });
+  TIPOS_ASIGNADOS = m; D.ajustes = { ...(D.ajustes || {}), usuarios_tipo: JSON.stringify(m) };
+}
+// Asignar tipo: la app le muestra esas pantallas y se le AÑADEN en ERPNext los roles que le falten (nunca se quitan: así nadie se queda sin acceso).
+function formTipoUsuario(email) {
+  const u = (D.usuarios || []).find(x => x.name === email); if (!u) return;
+  const a = (TIPOS_ASIGNADOS[email] || perfilesDe(u.roles)).filter(t => PERFILES[t]);
+  abrirCajon(`Tipo de usuario · ${u.full_name || email}`, `<p class="lead" style="font-size:14px">Puede tener más de uno (por ejemplo Comercial + Jefe de proyectos). Ve la suma de sus pantallas.</p>
+   ${Object.entries(PERFILES).map(([id, t]) => `<label class="chk"><input type="checkbox" name="t_${id}"${a.includes(id) ? ' checked' : ''}${id === 'direccion' && email === USUARIO.id ? ' disabled' : ''}> <b>${esc(t.nombre)}</b> <small>${t.vistas === '*' ? 'todas las pantallas' : t.vistas.length + ' pantallas'} · roles: ${esc((t.roles || []).join(', ') || '—')}</small></label>`).join('')}
+   <label class="chk" style="margin-top:12px"><input type="checkbox" name="roles" checked> Añadir en ERPNext los roles que le falten</label>
+   <p class="lead" style="font-size:12px;margin:0">Los roles que ya tiene no se quitan. Para quitarle uno, hazlo en ERPNext (Contraseña y detalle).</p>`,
+   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+   async f => {
+     const ids = Object.keys(PERFILES).filter(id => f['t_' + id]?.checked || (id === 'direccion' && email === USUARIO.id && a.includes('direccion')));
+     if (!ids.length) throw new Error('Elige al menos un tipo');
+     await guardarAsignacion(email, ids);
+     let n = 0; if (f.roles.checked) { const faltan = [...new Set(ids.flatMap(t => PERFILES[t].roles || []))].filter(r => !u.roles.includes(r));
+       if (faltan.length) { const doc = await leer('User', email); doc.roles = [...(doc.roles || []), ...faltan.map(role => ({ role }))]; await call('frappe.client.save', { doc }); n = faltan.length; } }
+     D.usuarios = null; pintar(); toast(`Tipo guardado${n ? ` · ${n} rol(es) añadidos en ERPNext` : ''}. Lo verá la próxima vez que abra la app.`);
+   });
+}
+function bloqueTipos() {
+  return `<h2>Tipos de usuario</h2><p class="lead" style="font-size:14px">Qué ve cada tipo en la app y qué roles necesita en ERPNext. Cámbialos aquí; la asignación de cada persona está en la columna «Tipo».</p>
+  <div class="scroll"><table><tr><th>Tipo</th><th>Pantallas</th><th>Puede</th><th>Roles en ERPNext</th><th></th></tr>${Object.entries(PERFILES).map(([id, t]) => `<tr><td><b>${esc(t.nombre)}</b>${t.soloLoSuyo ? '<br><small style="color:#666">ve solo lo suyo en Hoy</small>' : ''}</td><td>${t.vistas === '*' ? 'Todas' : t.vistas.length}</td><td>${(t.capac || []).map(c => (CAPACIDADES.find(x => x[0] === c) || [c, c])[1].split(':')[0]).join(', ') || '—'}</td><td><small>${esc((t.roles || []).join(', ') || '—')}</small></td><td>${id === 'direccion' ? '<small>fijo</small>' : `<button class="lnk" data-tipoedit="${id}">Editar</button>`}</td></tr>`).join('')}</table></div>
+  <div class="bar"><button data-tipoedit="+">+ Nuevo tipo</button></div>`;
+}
+function formTipo(id) {
+  const nuevo = id === '+', t = nuevo ? { nombre: '', vistas: ['hoy', 'ayuda'], capac: [], roles: [] } : PERFILES[id], todas = t.vistas === '*';
+  const grupos = GRUPOS.map(([g, tit, d, vs]) => `<fieldset style="border:1px solid var(--rule);padding:8px 10px;margin:0 0 8px"><legend style="font-weight:600">${esc(tit)}</legend>${vs.map(v => `<label class="chk" style="display:inline-flex;margin:2px 12px 2px 0"><input type="checkbox" name="v_${v}"${todas || t.vistas.includes(v) ? ' checked' : ''}> ${esc((VISTAS.find(x => x[0] === v) || [v, v])[1])}</label>`).join('')}</fieldset>`).join('');
+  abrirCajon(nuevo ? 'Nuevo tipo de usuario' : `Tipo · ${t.nombre}`, `<label>Nombre<input name="nombre" value="${esc(t.nombre)}" required></label>
+   <label class="chk"><input type="checkbox" name="todas"${todas ? ' checked' : ''}> Todas las pantallas</label>
+   <h3 style="margin:12px 0 6px">Pantallas</h3>${grupos}
+   <h3 style="margin:12px 0 6px">Puede</h3>${CAPACIDADES.filter(([c]) => c !== 'ajustes').map(([c, txt]) => `<label class="chk"><input type="checkbox" name="c_${c}"${(t.capac || []).includes(c) ? ' checked' : ''}> ${esc(txt)}</label>`).join('')}
+   <label class="chk"><input type="checkbox" name="solo"${t.soloLoSuyo ? ' checked' : ''}> En Hoy ve solo sus expedientes (los que lleva como comercial)</label>
+   <h3 style="margin:12px 0 6px">Roles en ERPNext</h3><p class="lead" style="font-size:12px;margin:0 0 6px">Lo que el ERP le deja hacer: Accounts User = cobros, pagos y facturas; Purchase User = compras; Sales User = presupuestos y pedidos; Projects User = obras y partes.</p>
+   ${ROLES_ERP.filter(r => r !== 'System Manager').map(r => `<label class="chk" style="display:inline-flex;margin:2px 12px 2px 0"><input type="checkbox" name="r_${r.replace(/ /g, '_')}"${(t.roles || []).includes(r) ? ' checked' : ''}> ${esc(r)}</label>`).join('')}`,
+   `${!nuevo && !PERFILES_BASE[id] ? `<button type="button" data-tipoborrar="${id}">Borrar tipo</button>` : ''}<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+   async f => {
+     const vistas = f.todas.checked ? '*' : VISTAS.map(v => v[0]).filter(v => f['v_' + v]?.checked);
+     if (vistas !== '*' && !vistas.length) throw new Error('Marca al menos una pantalla');
+     const x = { nombre: f.nombre.value.trim(), vistas, capac: CAPACIDADES.map(c => c[0]).filter(c => f['c_' + c]?.checked), roles: ROLES_ERP.filter(r => f['r_' + r.replace(/ /g, '_')]?.checked), soloLoSuyo: f.solo.checked };
+     const nid = nuevo ? norm(x.nombre).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tipo' : id; if (nuevo && PERFILES[nid]) throw new Error('Ya hay un tipo con ese nombre');
+     const aj = await leer('TV Ajustes', 'TV Ajustes'), g = jsonDe(aj.tipos_usuario); g[nid] = x;
+     await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'tipos_usuario', value: JSON.stringify(g) });
+     aplicarTipos({ ...aj, tipos_usuario: JSON.stringify(g) }); pintar(); toast('Tipo guardado. Los usuarios lo verán al abrir la app.');
+   });
+}
 async function cargarUsuarios() {
   const us = await lista('User', ['name', 'full_name', 'user_type', 'enabled', 'last_login', 'creation'], [['name', 'not in', ['Administrator', 'Guest']]], 'creation desc', 500);
   const roles = await lista('Has Role', ['parent', 'role'], [['parenttype', '=', 'User']], 'parent asc', 5000, 'User').catch(() => []);
@@ -875,8 +948,8 @@ function vUsuarios() {
   if (!D.usuarios) { cargarUsuarios().then(pintar).catch(e => { D.usuarios = []; D.errUsuarios = e.message; pintar(); }); return '<h1>Usuarios</h1><p class="vacio">Cargando usuarios…</p>'; }
   const emp = D.usuarios.filter(u => u.user_type === 'System User'), com = D.usuarios.filter(u => u.user_type !== 'System User' && u.roles.includes('Comprador TV'));
   const g = (D.loginGoogle || []).find(x => /google/i.test(x.name || x.provider_name) && x.enable_social_login);
-  const fila = (u, tipo) => `<tr><td><b>${esc(u.full_name || u.name)}</b><br><small style="color:#666">${esc(u.name)}</small></td><td>${tipo === 'e' ? esc(puestoDe(u.roles)) : 'Comprador'}</td><td>${u.last_login ? fmt(u.last_login, { day: 'numeric', month: 'short', year: 'numeric' }) : '<span class="tag mut">nunca</span>'}</td>
-    <td>${u.enabled ? '<span class="tag ok">Activo</span>' : '<span class="tag mut">Desactivado</span>'}</td><td style="white-space:nowrap"><button class="lnk" data-uact="${u.enabled ? 'off' : 'on'}" data-u="${esc(u.name)}">${u.enabled ? 'Desactivar' : 'Activar'}</button> · <a href="${erp('user/' + encodeURIComponent(u.name))}" target="_blank" rel="noopener">Contraseña y detalle ↗</a></td></tr>`;
+  const fila = (u, tipo) => `<tr><td><b>${esc(u.full_name || u.name)}</b><br><small style="color:#666">${esc(u.name)}</small></td><td>${tipo === 'e' ? tiposDeUsuario(u) : 'Comprador'}</td><td>${u.last_login ? fmt(u.last_login, { day: 'numeric', month: 'short', year: 'numeric' }) : '<span class="tag mut">nunca</span>'}</td>
+    <td>${u.enabled ? '<span class="tag ok">Activo</span>' : '<span class="tag mut">Desactivado</span>'}</td><td style="white-space:nowrap">${tipo === 'e' && puede('ajustes') ? `<button class="lnk" data-tipou="${esc(u.name)}">Tipo</button> · ` : ''}<button class="lnk" data-uact="${u.enabled ? 'off' : 'on'}" data-u="${esc(u.name)}">${u.enabled ? 'Desactivar' : 'Activar'}</button> · <a href="${erp('user/' + encodeURIComponent(u.name))}" target="_blank" rel="noopener">Contraseña y detalle ↗</a></td></tr>`;
   return `<h1>Usuarios</h1><p class="lead">Quién entra y qué ve. Los empleados entran por <b>/operativa</b> con su usuario; los compradores registrados por <b>/home</b>. Cualquier visitante puede pedir visita, oferta, comprar o «Te llamamos» desde /home sin registrarse.</p>
   ${D.errUsuarios ? `<p class="aviso">No tienes permiso para gestionar usuarios (${esc(D.errUsuarios)}). Pídeselo a un administrador.</p>` : ''}
   <details class="ayuda"><summary>ⓘ Acceso seguro de los empleados</summary><ul>
@@ -884,20 +957,22 @@ function vUsuarios() {
    <li><b>Entrar con Google</b> (y con ello Face ID o huella mediante las llaves de acceso de Google): ${g ? '<span class="tag ok">activado</span>' : '<span class="tag mut">no configurado</span>'}. ERPNext no admite Face ID directamente; se consigue entrando con una cuenta de Google o Microsoft que lo tenga activado.</li>
    <li>Los compradores no necesitan cuenta; si se registran, solo ven la home y sus solicitudes.</li></ul></details>
   <div class="bar"><button class="pri" data-act="nuevo-empleado">+ Empleado</button><button data-act="invitar">+ Comprador</button><button data-act="recargar-usuarios">↻</button></div>
-  <h2>Empleados (${emp.length})</h2>${emp.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Puesto</th><th>Último acceso</th><th>Estado</th><th></th></tr>${emp.map(u => fila(u, 'e')).join('')}</table></div>` : '<p class="vacio">—</p>'}
+  <h2>Empleados (${emp.length})</h2>${emp.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Tipo</th><th>Último acceso</th><th>Estado</th><th></th></tr>${emp.map(u => fila(u, 'e')).join('')}</table></div>` : '<p class="vacio">—</p>'}
+  ${puede('ajustes') ? bloqueTipos() : ''}
   <h2>Compradores registrados (${com.length})</h2>${com.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Perfil</th><th>Último acceso</th><th>Estado</th><th></th></tr>${com.map(u => fila(u, 'c')).join('')}</table></div>` : '<p class="vacio">Ninguno. No es necesario: pueden comprar sin cuenta.</p>'}`;
 }
 function formEmpleado() {
   abrirCajon('Nuevo empleado', `
    <div class="dos"><label>Nombre<input name="first_name" required></label><label>Apellidos<input name="last_name"></label></div>
    <label>Email<input name="email" type="email" required></label>
-   <label>Puesto <small>define qué puede hacer en ERPNext</small><select name="puesto">${Object.keys(PUESTOS).map(p => `<option>${p}</option>`).join('')}</select></label>
+   <label>Tipo de usuario <small>qué pantallas ve y qué roles tiene en ERPNext</small><select name="tipo">${Object.entries(PERFILES).filter(([id]) => id !== 'direccion' || puede('ajustes')).map(([id, t]) => `<option value="${id}"${id === 'comercial' ? ' selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label>
    <p class="lead" style="margin:0;font-size:12px">Comercial: CRM, ofertas y pedidos · Administración: cobros, facturas y compras · Técnico: proyectos, entregas y montaje · Dirección: todo lo anterior con permisos de responsable.</p>
    <label class="chk"><input type="checkbox" name="bienvenida" checked> Enviar email para que elija su contraseña</label>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear empleado</button>`,
   async f => {
     const d = Object.fromEntries(new FormData(f));
-    await crear({ doctype: 'User', email: d.email.trim().toLowerCase(), first_name: d.first_name, last_name: d.last_name, user_type: 'System User', send_welcome_email: f.bienvenida.checked ? 1 : 0, enabled: 1, roles: PUESTOS[d.puesto].map(role => ({ role })) });
+    await crear({ doctype: 'User', email: d.email.trim().toLowerCase(), first_name: d.first_name, last_name: d.last_name, user_type: 'System User', send_welcome_email: f.bienvenida.checked ? 1 : 0, enabled: 1, roles: (PERFILES[d.tipo]?.roles || []).map(role => ({ role })) });
+    await guardarAsignacion(d.email.trim().toLowerCase(), [d.tipo]);
     D.usuarios = null; pintar(); toast('Empleado creado. Si el email no llega, pon la contraseña desde «Contraseña y detalle».');
   });
 }
@@ -1351,6 +1426,7 @@ function formVisita(previo = {}) {
    <div class="dos"><label>Dirección de la obra<input name="direccion"></label><label>Población<input name="poblacion"></label></div>
    <label>Producto de interés <small>opcional</small><select name="producto"><option value="">—</option>${D.productos.filter(p => p.is_sales_item).map(p => `<option value="${esc(p.item_code)}">${esc(p.item_name)}</option>`).join('')}</select></label>
    <div class="dos"><label>Fecha y hora de la visita <small>vacío = por agendar</small><input name="fecha" type="datetime-local"></label><label>Técnico<input name="tecnico" list="tv-tecv"><datalist id="tv-tecv">${[...new Set((D.visitas || []).map(v => v.tecnico).concat(D.tecnicos || []).filter(Boolean))].map(x => `<option>${esc(x)}</option>`).join('')}</datalist></label></div>
+   ${selComercial()}
    <label>Notas <small>si llega por email, pega aquí el mensaje</small><textarea name="notas" rows="4"></textarea></label>
    <p class="lead" style="margin:0;font-size:12px">Se crea el lead en el CRM y su visita técnica. La oferta se prepara cuando la visita esté realizada.</p>`,
   `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear lead y visita</button>`,
@@ -1359,9 +1435,18 @@ function formVisita(previo = {}) {
     const utm = await asegurarUTM({ utm_source: d.origen });
     const lead = await crear({ doctype: 'Lead', ...utm, lead_name: d.nombre.trim(), mobile_no: d.telefono || null, email_id: d.email || null, city: d.poblacion || null, company: CFG.empresa, status: 'Lead' });
     const fecha = d.fecha ? d.fecha.replace('T', ' ') + ':00' : null;
-    const v = await crear({ doctype: 'TV Visita', estado: fecha ? 'Agendada' : 'Pendiente de agendar', origen: d.origen, nombre: d.nombre.trim(), telefono: d.telefono || null, email: d.email || null, direccion: d.direccion || null, poblacion: d.poblacion || null, producto: d.producto || null, fecha, tecnico: d.tecnico || null, notas: d.notas || null, lead: lead.name, utm_source: d.origen });
+    const v = await crear({ doctype: 'TV Visita', estado: fecha ? 'Agendada' : 'Pendiente de agendar', origen: d.origen, nombre: d.nombre.trim(), telefono: d.telefono || null, email: d.email || null, direccion: d.direccion || null, poblacion: d.poblacion || null, producto: d.producto || null, fecha, tecnico: d.tecnico || null, comercial: d.comercial || null, notas: d.notas || null, lead: lead.name, utm_source: d.origen });
     st.visita = v.name; await recargar(); ir('expediente', { exp: v.name }); toast(`Lead ${lead.name} y visita ${v.name} creados`);
   });
+}
+// Selector del comercial que lleva el expediente (usuarios con un tipo que «ve solo lo suyo» o con rol de ventas). Por defecto, quien lo crea si es comercial.
+function selComercial(actual) {
+  const asig = Object.keys(TIPOS_ASIGNADOS).filter(n => TIPOS_ASIGNADOS[n].some(t => PERFILES[t]?.soloLoSuyo));
+  const com = (D.usuarios || []).filter(u => u.enabled && (asig.includes(u.name) || u.roles?.includes('Sales User')));
+  asig.filter(n => !com.some(u => u.name === n)).forEach(n => com.push({ name: n }));
+  const yo = soloLoSuyo() ? USUARIO.id : '', val = actual ?? yo;
+  if (!com.length && !val) return '';
+  return `<label>Comercial que lo lleva <small>lo verá en su Hoy</small><select name="comercial"><option value="">—</option>${[...new Set([...com.map(u => u.name), val].filter(Boolean))].map(n => { const u = com.find(x => x.name === n); return `<option value="${esc(n)}"${n === val ? ' selected' : ''}>${esc(u?.full_name || n)}</option>`; }).join('')}</select></label>`;
 }
 function formAgendar(name) {
   const v = D.visitas.find(x => x.name === name);
@@ -4008,7 +4093,7 @@ async function vigilarCambios() {
 
 // Bandeja de Hoy: lo que toca hacer, con su botón. Cada perfil ve lo suyo.
 function bandejaHoy() {
-  const fin = puede('finanzas'), mont = USUARIO.perfiles.some(p => ['direccion', 'comercial', 'proyectos', 'tecnico'].includes(p)), com = USUARIO.perfiles.some(p => ['direccion', 'comercial'].includes(p)), out = [];
+  const fin = puede('finanzas'), mont = USUARIO.perfiles.some(p => ['direccion', 'administrador', 'comercial', 'proyectos', 'tecnico'].includes(p)), com = USUARIO.perfiles.some(p => ['direccion', 'administrador', 'comercial'].includes(p)), out = [];
   const add = (tipo, cls, txt, desde, boton, orden) => out.push({ tipo, cls, txt, desde, boton, orden });
   // Posventa (Helpdesk): tickets abiertos y los que han pasado su plazo de respuesta o de resolución.
   if ((D.tickets || []).length && !USUARIO.perfiles.every(p => p === 'consulta')) {
@@ -4026,8 +4111,12 @@ function bandejaHoy() {
   }
   const vistos = new Set();
   if (fin && st.comprob?.r) st.comprob.r.filter(c => !c.ok && c.nivel === 'error').forEach(c => add('Descuadre', 'red', `<b>${esc(c.titulo)}</b>${c.detalle ? ' — ' + esc(String(c.detalle).slice(0, 160)) : ''}`, st.comprob.hora ? st.comprob.hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '', `<button data-v="comprobaciones">Ver</button>`, 0));
-  if (mont) avisosMontaje(montajesActivos()).filter(a => !/^Facturar|Cobro vencido/.test(a.tipo) && !(a.tipo === 'Montador ocupado' && !['programar', 'programado', 'montando'].includes(estadoMontaje(a.pr).col)) && !vistos.has(a.txt) && vistos.add(a.txt)).forEach(a => add(a.tipo, a.nivel === 3 ? 'red' : '', esc(a.txt), '', a.tipo === 'Parte sin hacer' ? `<button data-v="catalogos">Enlaces de partes</button>` : `<button data-programar="${esc(a.pr.name)}">${a.tipo === 'Programar el montaje' ? 'Programar' : 'Abrir'}</button>`, a.nivel === 3 ? 1 : 2));
-  if (com) expedientes().filter(e => e.alerta && !['Obra y cobros', 'Cerrado', 'Perdido'].includes(e.etapa)).forEach(e => add(e.etapa, '', `<b>${esc(e.nombre)}</b> — ${esc(e.alerta)}`, e.dias ? `${e.dias} d` : '', e.sig ? botonSig(e, '') : `<button data-exp="${esc(e.v.name)}">Abrir</button>`, 2));
+  const mioPr = pr => !soloLoSuyo() || (D.pedidos.find(x => x.name === pr?.sales_order) || {}).owner === USUARIO.id;
+  if (mont) avisosMontaje(montajesActivos()).filter(a => mioPr(a.pr) && !/^Facturar|Cobro vencido/.test(a.tipo) && !(a.tipo === 'Montador ocupado' && !['programar', 'programado', 'montando'].includes(estadoMontaje(a.pr).col)) && !vistos.has(a.txt) && vistos.add(a.txt)).forEach(a => add(a.tipo, a.nivel === 3 ? 'red' : '', esc(a.txt), '', a.tipo === 'Parte sin hacer' ? `<button data-v="catalogos">Enlaces de partes</button>` : `<button data-programar="${esc(a.pr.name)}">${a.tipo === 'Programar el montaje' ? 'Programar' : 'Abrir'}</button>`, a.nivel === 3 ? 1 : 2));
+  // Un comercial (tipo con «ve solo lo suyo») ve solo los expedientes que lleva él y sus pedidos con cobros pendientes.
+  const mio = soloLoSuyo(), esMio = e => !mio || comercialExp(e) === USUARIO.id;
+  if (com && mio) expedientes().filter(e => esMio(e) && e.so && e.etapa === 'Obra y cobros' && e.pendiente > 0.5).forEach(e => add('Mi pedido', e.alerta ? 'red' : '', `<b>${esc(e.nombre)}</b> — pendiente de cobro ${eur(e.pendiente)}${e.alerta ? ' · ' + esc(e.alerta) : ''}`, fmt(e.so.transaction_date), botonSig(e, 'sec'), e.alerta ? 2 : 6));
+  if (com) expedientes().filter(e => esMio(e) && e.alerta && !['Obra y cobros', 'Cerrado', 'Perdido'].includes(e.etapa)).forEach(e => add(e.etapa, '', `<b>${esc(e.nombre)}</b> — ${esc(e.alerta)}`, e.dias ? `${e.dias} d` : '', e.sig ? botonSig(e, '') : `<button data-exp="${esc(e.v.name)}">Abrir</button>`, 2));
   if (puede('ajustes') && st.pendCfg?.r) st.pendCfg.r.forEach(x => add(x.grupo, 'amb', `${esc(x.txt)} <small style="color:var(--mut)">${esc(x.como)}</small>`, '', x.ok ? `<button data-cfgok="${esc(x.ok)}">Ya está hecho</button>` : `<button data-v="comprobaciones">Ver</button>`, 3));
   return out.sort((a, b) => a.orden - b.orden);
 }
@@ -4086,7 +4175,7 @@ function vPedidos() {
    <td><small>${Math.round(r.fac)} % · ${Math.round(r.cob)} %</small><div class="pbar"><i style="width:${Math.min(100, r.cob)}%"></i></div></td>${puede('costes') ? `<td class="n" style="${r.riesgo ? 'color:var(--red);font-weight:700' : ''}">${r.margen == null ? '—' : pc(r.margen)}</td>` : ''}<td class="n" style="white-space:nowrap">${r.paso || `<small>${esc(r.pasoTxt)}</small>`}</td></tr>`).join('') || `<tr><td colspan="6" class="vacio">Ningún pedido en este filtro.</td></tr>`}</tbody></table></div>
   ${sel ? panelPedido(sel) : ''}</div>`;
 }
-const puedeReserva = () => (USUARIO.perfiles || []).some(p => ['direccion', 'comercial', 'administracion', 'proyectos'].includes(p));
+const puedeReserva = () => (USUARIO.perfiles || []).some(p => ['direccion', 'administrador', 'comercial', 'administracion', 'proyectos'].includes(p));
 async function cambiarReserva(son, on) {
   await call('frappe.client.set_value', { doctype: 'Sales Order', name: son, fieldname: 'reserva', value: on ? 1 : 0 });
   if (!on) { const so = D.pedidos.find(x => x.name === son), p0 = so && ordenPlazos(so)[0]; if (p0 && (!p0.due_date || p0.due_date < hoy)) await call('frappe.client.set_value', { doctype: 'Payment Schedule', name: p0.name, fieldname: 'due_date', value: hoy }).catch(() => 0); }
@@ -4520,7 +4609,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4560,6 +4649,9 @@ function eventos() {
     else if (ds.pygver) { st.pygProy = ds.pygver; pintar(); }
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
+    else if (ds.tipou) formTipoUsuario(ds.tipou);
+    else if (ds.tipoedit) formTipo(ds.tipoedit);
+    else if (ds.tipoborrar) accion(async () => { const aj = await leer('TV Ajustes', 'TV Ajustes'), g = jsonDe(aj.tipos_usuario); delete g[ds.tipoborrar]; await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'tipos_usuario', value: JSON.stringify(g) }); aplicarTipos({ ...aj, tipos_usuario: JSON.stringify(g) }); cerrarCajon(); pintar(); toast('Tipo borrado'); });
     else if (ds.guia) { e.preventDefault(); e.stopPropagation(); abrirGuia(ds.guia); }
     else if (ds.vervideo) verVideo(ds.vervideo);
     else if (ds.videoedit) formVideo(ds.videoedit);
@@ -4936,7 +5028,10 @@ async function iniciar() {
   }
   try { const ud = await leer('User', u); USUARIO.roles = (ud.roles || []).map(r => r.role); } catch { USUARIO.roles = []; }
   if (u === 'Administrator') USUARIO.roles.push('System Manager');
-  USUARIO.perfiles = perfilesDe(USUARIO.roles);
+  try { aplicarTipos(await leer('TV Ajustes', 'TV Ajustes')); } catch {}
+  const asig = (TIPOS_ASIGNADOS[u] || []).filter(t => PERFILES[t]);
+  USUARIO.perfiles = asig.length ? asig : perfilesDe(USUARIO.roles);
+  if (USUARIO.roles.includes('System Manager') && !USUARIO.perfiles.includes('direccion')) USUARIO.perfiles.unshift('direccion'); // quien administra el ERP nunca pierde Ajustes
   // Dirección puede previsualizar la app como otro perfil (solo cambia lo que se ve; los permisos de ERPNext siguen siendo los suyos).
   let verComo = null; try { verComo = sessionStorage.getItem('tv-vercomo'); } catch {}
   if (USUARIO.perfiles.includes('direccion') && verComo && PERFILES[verComo] && verComo !== 'direccion') { USUARIO.perfiles = [verComo]; USUARIO.simulado = verComo; USUARIO.puedeSimular = true; }
