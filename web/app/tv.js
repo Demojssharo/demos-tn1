@@ -148,7 +148,7 @@ async function cargar() {
   D.firmasPendientes = firmas;
   [D.montadores, D.mantenedoras, D.ajustes, D.recibos, D.plantillaPagos] = await Promise.all([seguro('TV Montador', ['name', 'nombre', 'tipo', 'activo', 'email', 'usuario', 'empleado', 'proveedor', 'token'], [], 'nombre asc', 200), seguro('Supplier', ['name'], [['supplier_group', '=', 'Mantenedoras']], 'name asc', 50), leer('TV Ajustes', 'TV Ajustes').catch(() => ({})), seguro('Purchase Receipt', ['name', 'posting_date'], [['company', '=', E], ['docstatus', '=', 1]], 'posting_date asc', 2000), leer('Payment Terms Template', CFG.plantillaPagos).catch(() => null)]);
   D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
-  D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
+  D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'imagen', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'owner', 'comercial', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate', 'description'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
@@ -293,6 +293,7 @@ const VISTAS = [
   ['configurador', 'Configurador', ''],
   ['opciones', 'Opciones del configurador', ''],
   ['expediente', 'Expediente', '', true],
+  ['dossier', 'Dossier de la oferta', '', true],
   ['facturacion', 'Cobros y facturas', ''],
   ['compras', 'Pedidos a proveedor', ''],
   ['facturasprov', 'Facturas de proveedor', ''],
@@ -403,7 +404,7 @@ function perfilesDe(roles) {
   if (R('Projects User') || R('Manufacturing User') || R('Stock User')) p.push('tecnico');
   return p.length ? p : ['tecnico'];
 }
-const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v));
+const puedeVer = v => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].vistas === '*' || PERFILES[p].vistas.includes(v === 'dossier' ? 'expediente' : v));
 const puede = c => (USUARIO.perfiles || ['direccion']).some(p => PERFILES[p].capac.includes(c));
 // Comerciales y técnicos entran al tablero de montajes; dirección y administración, al panel.
 const vistaInicial = () => ((USUARIO.perfiles || []).some(p => ['direccion', 'administrador', 'administracion'].includes(p)) ? ['hoy', 'panel'] : (USUARIO.perfiles || []).every(p => p === 'tecnico') ? ['mismontajes', 'montajes'] : ['hoy', 'montajes', 'panel', 'montaje', 'gantt']).find(puedeVer) || VISTAS.map(v => v[0]).find(puedeVer);
@@ -530,6 +531,14 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv button.opc.on{border:2px solid var(--ink);padding:6px 13px;background:var(--soft);font-weight:700}
 #tv button.opc small{color:var(--mut);font-weight:500;margin-left:4px}
 #tv .sw{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.2);vertical-align:-3px;margin-right:7px}
+#tv .galeria{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}#tv .galeria img{width:84px;height:63px;object-fit:cover;border-radius:6px;border:1px solid var(--rule)}
+#tv button.opc:has(.opc-img){width:150px;text-align:left;vertical-align:top}#tv .opc-img{display:block;width:100%;height:64px;object-fit:cover;border-radius:6px;margin:0 0 6px}
+#tv .dossier{max-width:820px;background:#fff;color:#111;padding:28px 32px;border:1px solid var(--rule);border-radius:10px}#tv .dossier h2{margin:22px 0 8px;font-size:17px;border-bottom:1px solid #ddd;padding-bottom:4px}
+#tv .dos-cab{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:10px}#tv .dos-hero{width:100%;max-height:320px;object-fit:contain;background:#f6f6f6;border-radius:8px}
+#tv .dos-ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}#tv .dos-op{border:1px solid #ddd;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:2px;break-inside:avoid}#tv .dos-op img{width:100%;height:96px;object-fit:cover;border-radius:6px}#tv .dos-op small{color:#666}
+#tv .dos-sw{display:block;height:40px;border-radius:6px;border:1px solid rgba(0,0,0,.15)}#tv .dos-fotos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#tv .dos-fotos img{width:100%;height:150px;object-fit:cover;border-radius:6px;break-inside:avoid}
+#tv .dos-plano{margin:0 0 12px;break-inside:avoid}#tv .dos-plano img{width:100%;border:1px solid #ddd}#tv .dos-plano figcaption{font-size:12px;color:#666}#tv .dos-firma{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px}#tv .dos-firma div{border-top:1px solid #111;padding-top:6px;font-size:13px}
+@media print{body *{visibility:hidden}#tv .dossier,#tv .dossier *{visibility:visible}#tv .dossier{position:absolute;left:0;top:0;width:100%;max-width:none;border:0;padding:0}#tv .noimp{display:none}@page{margin:14mm}}
 #tv .cfg-g{border-top:1px solid var(--rule);padding:14px 0}
 #tv .cfg-g h3{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between}
 #tv .medida{display:grid;grid-template-columns:200px 1fr 70px;gap:12px;align-items:center;margin:6px 0}
@@ -929,14 +938,16 @@ function formTipoUsuario(email) {
   const a = (TIPOS_ASIGNADOS[email] || perfilesDe(u.roles)).filter(t => PERFILES[t]);
   abrirCajon(`Tipo de usuario · ${u.full_name || email}`, `<p class="lead" style="font-size:14px">Puede tener más de uno (por ejemplo Comercial + Jefe de proyectos). Ve la suma de sus pantallas.</p>
    ${Object.entries(PERFILES).map(([id, t]) => `<label class="chk"><input type="checkbox" name="t_${id}"${a.includes(id) ? ' checked' : ''}${id === 'direccion' && email === USUARIO.id ? ' disabled' : ''}> <b>${esc(t.nombre)}</b> <small>${t.vistas === '*' ? 'todas las pantallas' : t.vistas.length + ' pantallas'} · roles: ${esc((t.roles || []).join(', ') || '—')}</small></label>`).join('')}
-   <label class="chk" style="margin-top:12px"><input type="checkbox" name="roles" checked> Añadir en ERPNext los roles que le falten</label>
+   <label class="chk" style="margin-top:12px"><input type="checkbox" name="fichar" ${u.roles.includes('Employee') ? 'checked' : ''}> Puede fichar en las obras <small>(crea su ficha de empleado en RR. HH.)</small></label>
+   <label class="chk"><input type="checkbox" name="roles" checked> Añadir en ERPNext los roles que le falten</label>
    <p class="lead" style="font-size:12px;margin:0">Los roles que ya tiene no se quitan. Para quitarle uno, hazlo en ERPNext (Contraseña y detalle).</p>`,
    `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
    async f => {
      const ids = Object.keys(PERFILES).filter(id => f['t_' + id]?.checked || (id === 'direccion' && email === USUARIO.id && a.includes('direccion')));
      if (!ids.length) throw new Error('Elige al menos un tipo');
      await guardarAsignacion(email, ids);
-     let n = 0; if (f.roles.checked) { const faltan = [...new Set(ids.flatMap(t => PERFILES[t].roles || []))].filter(r => !u.roles.includes(r));
+     if (f.fichar.checked) await asegurarEmpleado(u);
+     let n = 0; if (f.roles.checked || f.fichar.checked) { const faltan = [...new Set([...(f.roles.checked ? ids.flatMap(t => PERFILES[t].roles || []) : []), ...(f.fichar.checked ? ['Employee'] : [])])].filter(r => !u.roles.includes(r));
        if (faltan.length) { const doc = await leer('User', email); doc.roles = [...(doc.roles || []), ...faltan.map(role => ({ role }))]; await call('frappe.client.save', { doc }); n = faltan.length; } }
      D.usuarios = null; pintar(); toast(`Tipo guardado${n ? ` · ${n} rol(es) añadidos en ERPNext` : ''}. Lo verá la próxima vez que abra la app.`);
    });
@@ -1446,9 +1457,136 @@ function detalleVisita(v) {
     ${v.notas ? `<tr><td>Notas</td><td style="white-space:pre-wrap">${esc(v.notas)}</td></tr>` : ''}
     ${v.resultado ? `<tr><td>Resultado</td><td style="white-space:pre-wrap">${esc(v.resultado)}</td></tr>` : ''}
     ${v.motivo_cancelacion ? `<tr><td>Cancelada</td><td>${esc(v.motivo_cancelacion)}</td></tr>` : ''}
+    ${v.estado !== 'Cancelada' ? bloqueToma(v) : ''}
     <tr><td>Circuito</td><td>${v.lead ? `Lead ${enlaceErp('lead/' + encodeURIComponent(v.lead), v.lead)} ✓` : 'Sin lead'} · Visita ${v.estado === 'Realizada' ? '✓' : '…'} · Oferta ${v.oferta ? `<button class="lnk" data-ofe="${esc(v.oferta)}">${esc(v.oferta)}</button> ✓` : 'pendiente'}${v.solicitud ? ` · solicitud web ${esc(v.solicitud)}` : ''}</td></tr>
    </table>
    <div class="bar" style="margin-top:14px">${acc}</div></div>`;
+}
+// ---------------------------------------------------------------- FASE 2: HOJA DE DATOS EN OBRA, FICHAJE Y DOSSIER
+// Hoja de datos en obra: medidas y datos que el comercial toma en la visita. Se guardan en TV Visita.toma_datos (JSON);
+// las fotos y los planos son adjuntos privados de la visita (foto-…, plano-…) y los vídeos, enlaces a Google Drive.
+const CAMPOS_OBRA = [
+  ['Obra', [['tipo_obra', 'Tipo de obra', ['Edificio existente', 'Obra nueva', 'Unifamiliar', 'Local o comercial']], ['ubicacion', 'Dónde va', ['Hueco de escalera', 'Patio de luces', 'Interior de vivienda', 'Exterior / fachada']], ['paradas', 'Paradas', 'n'], ['embarques', 'Embarques', ['Simple', 'Doble a 180°', 'Doble a 90°', 'Triple']]]],
+  ['Medidas (mm)', [['hueco_ancho', 'Ancho del hueco', 'mm'], ['hueco_fondo', 'Fondo del hueco', 'mm'], ['recorrido', 'Recorrido total', 'mm'], ['altura_planta', 'Altura entre plantas', 'mm'], ['foso', 'Foso disponible', 'mm'], ['huida', 'Huida (altura última planta)', 'mm'], ['puerta_paso', 'Paso libre de puerta deseado', 'mm']]],
+  ['Instalación y obra', [['acometida', 'Acometida eléctrica', ['Monofásica 230 V', 'Trifásica 400 V', 'No hay', 'A revisar']], ['obra_civil', 'Obra civil', ['Ninguna', 'Hacer foso', 'Hueco nuevo', 'Refuerzo de estructura', 'A estudiar']], ['accesos', 'Accesos para el material', 't'], ['arquitecto', 'Arquitecto o estudio', 't']]],
+];
+const tomaDe = v => { try { return JSON.parse(v?.toma_datos || '{}') || {}; } catch { return {}; } };
+const esImagen = u => /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(u || '');
+async function adjuntosVisita(name, forzar) {
+  st.adjV = st.adjV || {};
+  if (!st.adjV[name] || forzar) st.adjV[name] = await lista('File', ['name', 'file_name', 'file_url', 'creation'], [['attached_to_doctype', '=', 'TV Visita'], ['attached_to_name', '=', name]], 'creation asc', 100);
+  return st.adjV[name];
+}
+function resumenToma(v) {
+  const t = tomaDe(v), m = CAMPOS_OBRA.flatMap(g => g[1]).filter(([k]) => t[k] !== undefined && t[k] !== '' && t[k] !== null);
+  return m.length ? m.map(([k, l, tp]) => `${esc(l)}: <b>${esc(t[k])}${tp === 'mm' ? ' mm' : ''}</b>`).join(' · ') : '';
+}
+function bloqueToma(v) {
+  const t = tomaDe(v), adj = st.adjV?.[v.name];
+  if (!adj) adjuntosVisita(v.name).then(() => { if (['expediente', 'visitas'].includes(st.vista)) pintar(); }).catch(() => {});
+  const fotos = (adj || []).filter(a => /^foto-/i.test(a.file_name) && esImagen(a.file_url)), planos = (adj || []).filter(a => /^plano-/i.test(a.file_name)), videos = (t.videos || []).filter(Boolean);
+  const res = resumenToma(v);
+  return `<tr><td>Hoja de datos en obra</td><td>${res || '<span style="color:var(--mut)">Sin tomar todavía</span>'}${t.observaciones ? `<br><span style="white-space:pre-wrap">${esc(t.observaciones)}</span>` : ''}
+   ${fotos.length ? `<div class="galeria">${fotos.map(a => `<a href="${esc(a.file_url)}" target="_blank" rel="noopener"><img src="${esc(a.file_url)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
+   ${planos.length || videos.length ? `<p style="margin:6px 0 0">${planos.map(a => `<a href="${esc(a.file_url)}" target="_blank" rel="noopener">📐 ${esc(a.file_name.replace(/^plano-/i, ''))}</a>`).join(' · ')}${planos.length && videos.length ? ' · ' : ''}${videos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">🎬 vídeo ${i + 1}</a>`).join(' · ')}</p>` : ''}
+   ${t.tomada_por ? `<br><small style="color:var(--mut)">Tomada por ${esc(t.tomada_por)} el ${fmt(t.fecha)}</small>` : ''}
+   <div class="bar" style="margin:8px 0 0"><button data-tomadatos="${esc(v.name)}">${res ? 'Editar la hoja de datos' : 'Tomar datos de la obra'}</button>${botonesFichaje({ visita: v.name, lugar: [v.direccion, v.poblacion].filter(Boolean).join(', ') })}</div></td></tr>`;
+}
+async function formTomaDatos(name) {
+  const v = (D.visitas || []).find(x => x.name === name); if (!v) return;
+  const t = tomaDe(v), adj = await adjuntosVisita(name, true).catch(() => []), aj = D.ajustes || {};
+  const campo = ([k, l, tp]) => Array.isArray(tp) ? `<label>${esc(l)}<select name="t_${k}"><option value="">—</option>${tp.map(o => `<option ${t[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`
+    : `<label>${esc(l)}${tp === 'mm' ? ' <small>mm</small>' : ''}<input name="t_${k}" ${tp === 't' ? '' : 'type="number" inputmode="numeric" min="0" step="1"'} value="${esc(t[k] ?? '')}"></label>`;
+  const pares = xs => { let h = ''; for (let i = 0; i < xs.length; i += 2) h += `<div class="dos">${xs.slice(i, i + 2).map(campo).join('')}</div>`; return h; };
+  const lst = (pref, tit) => adj.filter(a => new RegExp('^' + pref + '-', 'i').test(a.file_name)).map(a => `<a href="${esc(a.file_url)}" target="_blank" rel="noopener">${esImagen(a.file_url) ? `<img src="${esc(a.file_url)}" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:4px;vertical-align:middle">` : '📄'} ${esc(a.file_name.replace(new RegExp('^' + pref + '-', 'i'), ''))}</a>`).join(' ') || `<small style="color:var(--mut)">Sin ${tit}</small>`;
+  abrirCajon(`Hoja de datos en obra · ${sinDemo(v.nombre)}`, `<p class="lead" style="font-size:13px;margin:0 0 10px">${esc([v.direccion, v.poblacion].filter(Boolean).join(', ') || 'Obra sin dirección')}. Rellena lo que puedas medir; lo demás se puede completar después.</p>
+   ${CAMPOS_OBRA.map(([g, cs]) => `<h3 style="margin:14px 0 6px">${esc(g)}</h3>${pares(cs)}`).join('')}
+   <label class="chk"><input type="checkbox" name="t_hay_proyecto" ${t.hay_proyecto ? 'checked' : ''}> Hay proyecto o planos del arquitecto</label>
+   <label>Observaciones<textarea name="t_observaciones" rows="3">${esc(t.observaciones || '')}</textarea></label>
+   <h3 style="margin:14px 0 6px">Fotos de la zona</h3><p style="margin:0 0 6px">${lst('foto', 'fotos')}</p>
+   <label>Añadir fotos <small>desde el móvil abre la cámara; hasta 15 MB cada una</small><input name="fotos" type="file" accept="image/*" multiple></label>
+   <h3 style="margin:14px 0 6px">Planos y presupuesto del arquitecto</h3><p style="margin:0 0 6px">${lst('plano', 'planos')}</p>
+   <label>Añadir planos <small>PDF o foto</small><input name="planos" type="file" accept="application/pdf,image/*" multiple></label>
+   <h3 style="margin:14px 0 6px">Vídeos (Google Drive)</h3>
+   <p class="lead" style="font-size:12px;margin:0 0 6px">Los vídeos pesan mucho para el ERP: súbelos a Google Drive desde el móvil${aj.carpeta_videos ? ` (<a href="${esc(aj.carpeta_videos)}" target="_blank" rel="noopener">carpeta de vídeos de obra ↗</a>)` : ''} y pega aquí el enlace, uno por línea.</p>
+   <label>Enlaces<textarea name="t_videos" rows="2" placeholder="https://drive.google.com/…">${esc((t.videos || []).join('\n'))}</textarea></label>
+   ${puede('ajustes') ? `<label>Carpeta de Google Drive para los vídeos de obra <small>la ven todos los comerciales; compártela con ellos en Drive</small><input name="carpeta" value="${esc(aj.carpeta_videos || '')}" placeholder="https://drive.google.com/drive/folders/…"></label>` : ''}`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar</button>`,
+  async f => {
+    const n = { ...t };
+    CAMPOS_OBRA.flatMap(g => g[1]).forEach(([k, , tp]) => { const x = f['t_' + k].value.trim(); n[k] = x === '' ? '' : (['mm', 'n'].includes(tp) ? +x : x); });
+    n.hay_proyecto = f.t_hay_proyecto.checked; n.observaciones = f.t_observaciones.value.trim();
+    n.videos = f.t_videos.value.split(/\s+/).map(x => x.trim()).filter(x => /^https?:\/\//.test(x));
+    n.tomada_por = USUARIO.nombre || USUARIO.id; n.fecha = hoy;
+    const sube = async (files, pref) => { for (const fl of [...files]) { const nf = new File([fl], `${pref}-${fl.name}`, { type: fl.type }); await subirArchivo(nf, 'TV Visita', name, null, true); } };
+    await sube(f.fotos.files, 'foto'); await sube(f.planos.files, 'plano');
+    if (f.carpeta && f.carpeta.value.trim() !== (aj.carpeta_videos || '')) { const cv = f.carpeta.value.trim(); if (cv && !/^https:\/\/drive\.google\.com\//.test(cv)) throw new Error('La carpeta tiene que ser un enlace de drive.google.com'); await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'carpeta_videos', value: cv }); D.ajustes = { ...(D.ajustes || {}), carpeta_videos: cv }; }
+    await fijar('TV Visita', name, { toma_datos: JSON.stringify(n) }); v.toma_datos = JSON.stringify(n);
+    await adjuntosVisita(name, true); pintar(); toast('Hoja de datos guardada en la visita');
+  });
+}
+// Fichaje: entrada y salida en la obra con la ubicación del móvil, en «Employee Checkin» de ERPNext (RR. HH.).
+// Necesita que el usuario tenga ficha de empleado (Ajustes → Usuarios → Tipo → «Puede fichar»).
+async function fichaEmpleado() {
+  if (USUARIO.ficha !== undefined) return USUARIO.ficha;
+  try { USUARIO.ficha = (await lista('Employee', ['name', 'employee_name'], [['user_id', '=', USUARIO.id], ['status', '=', 'Active']], null, 1))[0] || null; } catch { USUARIO.ficha = null; }
+  return USUARIO.ficha;
+}
+function botonesFichaje(ctx) {
+  if (USUARIO.ficha === undefined) { fichaEmpleado().then(f => { if (f) pintar(); }); return ''; }
+  if (!USUARIO.ficha) return '';
+  const k = encodeURIComponent(JSON.stringify(ctx)), u = st.ultimoFichaje;
+  const dentro = u && u.log_type === 'IN' && (u.tv_visita || '') === (ctx.visita || '') && (u.proyecto || '') === (ctx.proyecto || '') && u.time.slice(0, 10) === hoy;
+  return `<button data-fichar="IN|${k}" ${dentro ? 'disabled' : ''}>⏱ Fichar entrada</button><button data-fichar="OUT|${k}" ${dentro ? 'class="pri"' : ''}>Fichar salida</button>${dentro ? `<small style="color:var(--mut)">dentro desde las ${u.time.slice(11, 16)}</small>` : ''}`;
+}
+const posicion = () => new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }); });
+async function fichar(tipo, ctx) {
+  const f = await fichaEmpleado(); if (!f) throw new Error('No tienes ficha de empleado: pídela a dirección (Ajustes → Usuarios → Tipo → Puede fichar)');
+  const c = await posicion(), ahora = new Date(), t = `${hoy} ${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}:${String(ahora.getSeconds()).padStart(2, '0')}`;
+  const doc = { doctype: 'Employee Checkin', employee: f.name, log_type: tipo, time: t, tv_visita: ctx.visita || null, proyecto: ctx.proyecto || null, lugar: (ctx.lugar || '').slice(0, 140) || null, device_id: 'App TECNI-VALLÈS' };
+  if (c) Object.assign(doc, { latitude: c.latitude, longitude: c.longitude, precision_m: Math.round(c.accuracy || 0), geolocation: JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.longitude, c.latitude] } }] }) });
+  const r = await crear(doc); st.ultimoFichaje = { ...doc, name: r.name };
+  pintar(); toast(`${tipo === 'IN' ? 'Entrada' : 'Salida'} fichada a las ${t.slice(11, 16)}${c ? ` · ubicación guardada (±${Math.round(c.accuracy)} m)` : ' · sin ubicación: el móvil no la ha dado'}`);
+}
+// Ficha de empleado para fichar: se crea con lo mínimo (nombre, usuario, empresa y fecha de alta) y el rol Employee.
+async function asegurarEmpleado(u) {
+  const ya = (await lista('Employee', ['name'], [['user_id', '=', u.name]], null, 1))[0]; if (ya) return ya.name;
+  const [first_name, ...resto] = String(u.full_name || u.name.split('@')[0]).split(' ');
+  return (await crear({ doctype: 'Employee', first_name, last_name: resto.join(' ') || null, user_id: u.name, company: CFG.empresa, date_of_joining: hoy, status: 'Active' })).name;
+}
+// Dossier de la oferta: lo que el cliente firma con todo el detalle (configuración con imágenes, medidas, fotos y planos), para imprimir o guardar en PDF.
+async function abrirDossier(nombre) {
+  st.dossier = { nombre, cargando: true }; ir('dossier');
+  try {
+    const q = await leer('Quotation', nombre), v = (D.visitas || []).find(x => x.oferta === nombre);
+    const adj = v ? await adjuntosVisita(v.name, true) : [];
+    st.dossier = { nombre, q, v, adj }; pintar();
+  } catch (e) { st.dossier = { nombre, error: e.message }; pintar(); }
+}
+function vDossier() {
+  const d = st.dossier; if (!d) return '<p class="vacio">Abre el dossier desde una oferta.</p>';
+  if (d.cargando) return '<h1>Dossier de la oferta</h1><p class="vacio">Preparando el dossier…</p>';
+  if (d.error) return `<h1>Dossier de la oferta</h1><p class="vacio">${esc(d.error)}</p>`;
+  const { q, v, adj } = d; let g = {}; try { g = JSON.parse(q.configuracion || '{}'); } catch {}
+  const it = g.item && D.productos.find(p => p.item_code === g.item), t = tomaDe(v);
+  const ops = Object.entries(g.sel || {}).flatMap(([gr, ns]) => (ns || []).map(n => ({ gr, o: (D.opciones || []).find(o => o.name === n) }))).filter(x => x.o);
+  const fotos = (adj || []).filter(a => /^foto-/i.test(a.file_name) && esImagen(a.file_url)), planos = [...(adj || []).filter(a => /^plano-/i.test(a.file_name)).map(a => ({ t: a.file_name.replace(/^plano-/i, ''), u: a.file_url })), ...(q.documentos || []).filter(x => x.tipo === 'Plano' && x.archivo).map(x => ({ t: x.titulo || 'Plano', u: x.archivo }))];
+  const medidas = CAMPOS_OBRA.flatMap(x => x[1]).filter(([k]) => t[k] !== undefined && t[k] !== '');
+  return `<div class="noimp bar" style="margin:0 0 12px"><button data-exp="${esc(v?.name || '')}" ${v ? '' : 'disabled'}>← Expediente</button><button class="pri" onclick="window.print()">Imprimir / Guardar PDF</button><small style="color:var(--mut)">En el diálogo de impresión elige «Guardar como PDF».</small></div>
+  <article class="dossier">
+   <header class="dos-cab"><div><b style="font-size:20px;letter-spacing:.02em">TECNI-VALLÈS</b><br><small>${esc(CFG.empresa)}</small></div><div style="text-align:right"><b>Oferta ${esc(q.name)}</b><br><small>${fmt(q.transaction_date, { day: 'numeric', month: 'long', year: 'numeric' })}${q.valid_till ? ' · válida hasta ' + fmt(q.valid_till) : ''}</small></div></header>
+   <h1 style="margin:18px 0 4px">${esc(it?.item_name || 'Propuesta de instalación')}</h1>
+   <p class="lead" style="margin:0 0 14px">Para <b>${esc(sinDemo(q.customer_name || q.party_name))}</b> · obra en ${esc([q.direccion_obra || v?.direccion, q.poblacion_obra || v?.poblacion].filter(Boolean).join(', ') || '—')}${q.plazo_semanas ? ` · plazo ${q.plazo_semanas} semanas` : ''}</p>
+   ${it?.image ? `<img class="dos-hero" src="${esc(it.image)}" alt="">` : ''}
+   ${ops.length ? `<h2>Su configuración</h2><div class="dos-ops">${ops.map(({ gr, o }) => `<div class="dos-op">${o.imagen ? `<img src="${esc(o.imagen)}" alt="">` : o.color ? `<span class="dos-sw" style="background:${esc(o.color)}"></span>` : ''}<small>${esc(gr)}</small><b>${esc(o.nombre)}</b></div>`).join('')}</div>` : ''}
+   ${medidas.length || t.observaciones ? `<h2>Datos de la obra</h2><table>${medidas.map(([k, l, tp]) => `<tr><td>${esc(l)}</td><td><b>${esc(t[k])}${tp === 'mm' ? ' mm' : ''}</b></td></tr>`).join('')}${t.observaciones ? `<tr><td>Observaciones</td><td style="white-space:pre-wrap">${esc(t.observaciones)}</td></tr>` : ''}</table>${t.tomada_por ? `<p class="lead" style="font-size:12px">Datos tomados en la visita del ${fmt(t.fecha)}. Las medidas definitivas se confirman antes de fabricar.</p>` : ''}` : ''}
+   ${fotos.length ? `<h2>La obra hoy</h2><div class="dos-fotos">${fotos.slice(0, 12).map(a => `<img src="${esc(a.file_url)}" alt="">`).join('')}</div>` : ''}
+   ${planos.length ? `<h2>Planos</h2>${planos.filter(p => esImagen(p.u)).map(p => `<figure class="dos-plano"><img src="${esc(p.u)}" alt=""><figcaption>${esc(p.t)}</figcaption></figure>`).join('')}${planos.filter(p => !esImagen(p.u)).length ? `<p>Se adjuntan: ${planos.filter(p => !esImagen(p.u)).map(p => `<a href="${esc(p.u)}" target="_blank" rel="noopener">${esc(p.t)}</a>`).join(' · ')}</p>` : ''}` : ''}
+   <h2>Presupuesto</h2><table><tr><th>Concepto</th><th class="n">Ud.</th><th class="n">Importe</th></tr>${(q.items || []).map(l => `<tr><td>${esc(nomLinea(l))}</td><td class="n">${l.qty}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}
+    ${q.discount_amount ? `<tr><td colspan="2" class="n">Descuento</td><td class="n">−${eur(q.discount_amount)}</td></tr>` : ''}<tr><td colspan="2" class="n">Base imponible</td><td class="n">${eur(q.net_total)}</td></tr><tr><td colspan="2" class="n">IVA</td><td class="n">${eur(q.total_taxes_and_charges)}</td></tr><tr class="tot"><td colspan="2" class="n">Total</td><td class="n">${eur(q.grand_total)}</td></tr></table>
+   <h2>Forma de pago</h2><p>50 % a la aceptación (Bizum o transferencia) · 40 % a la entrega del material · 10 % tras la revisión de la instalación.</p>
+   ${q.estado_firma === 'Firmada' ? `<p><b>Firmada</b> por ${esc(q.firmante_nombre || '')} el ${fmt(q.fecha_firma)}.</p>` : `<div class="dos-firma"><div>Conforme, el cliente<br><br><br>Firma y fecha</div><div>TECNI-VALLÈS<br><br><br>Firma y fecha</div></div>`}
+  </article>`;
 }
 function formVisita(previo = {}) {
   abrirCajon(previo.titulo || 'Nueva visita técnica', `
@@ -1551,6 +1689,7 @@ function detalleOferta(q) {
     ${q.docstatus === 0 && q.configuracion ? `<button class="pri" data-reconf="${esc(q.name)}">Reconfigurar</button>` : ''}${q.docstatus === 0 ? `<button class="${q.configuracion ? '' : 'pri'}" data-editar-of="${esc(q.name)}">Modificar oferta</button><button class="neg" data-enviar="${esc(q.name)}">Validar oferta</button>` : ''}
     ${editableOf(q) ? `<button data-revisar-of="${esc(q.name)}" title="La oferta validada se anula y se crea una nueva versión en borrador para modificarla">Modificar (nueva versión)</button>` : ''}
     <a class="btn" href="${pdf}" target="_blank" rel="noopener" title="Abre la oferta para imprimir o «Guardar como PDF»">PDF / imprimir</a>
+    <button data-dossier="${esc(q.name)}" title="Oferta con la configuración en imágenes, las medidas, las fotos de la obra y los planos">Dossier con imágenes</button>
     <a class="btn" href="mailto:?subject=${encodeURIComponent('Oferta ' + q.name + ' · TECNI-VALLÈS')}&body=${encodeURIComponent(textoOferta(q))}">Email</a>
     <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(textoOferta(q))}">WhatsApp</a>
     ${q.docstatus === 1 && q.status === 'Open' && q.estado_firma === 'Firmada' ? `<button class="pri" data-aceptar="${esc(q.name)}">Firmada → crear pedido y plan</button>` : ''}${so && (!pr || !pr.compras.length) ? `<button class="pri" data-aceptar="${esc(q.name)}">Completar plan de compra</button>` : ''}
@@ -2831,7 +2970,7 @@ function vConfigurador() {
        return `<div class="cfg-g"><h3><span>${n++} · ${esc(g.nombre)}</span></h3>${params.map(pm => { const os = g.ops.filter(o => o.parametro === pm), min = pm === 'Paradas' ? 2 : pm === 'Giros' ? 0 : Math.min(...os.map(o => o.incluido || 0)) > 1 ? 1 : 0.5, max = Math.max(...os.map(o => o.maximo || o.incluido || 1)), val = c.val[pm] ?? os[0].incluido ?? 0;
          return `<div class="medida"><span>${esc(pm)}<br><small style="color:var(--mut)">${os.map(o => `${esc(o.nombre)}: ${eur(c.imp[o.name] ?? o.precio)}/${UNIDAD_PARAM[pm] === 'm' ? 'm' : 'ud.'}`).join('<br>')}</small></span><input type="range" data-cfgval="${esc(pm)}" min="${min}" max="${max}" step="${PASO_PARAM[pm] || 1}" value="${val}"><b data-cfgvalv="${esc(pm)}">${fmtN(val)} ${UNIDAD_PARAM[pm] || ''}</b></div>`; }).join('')}</div>`; }
      return `<div class="cfg-g"><h3><span>${n++} · ${esc(g.nombre)}</span><small style="color:var(--mut);font-weight:400">${g.eleccion === 'Varias' ? 'puedes elegir varias' : ''}</small></h3><div class="opcs">${g.ops.map(o => { const on = (c.sel[g.nombre] || []).includes(o.name), pr = c.imp[o.name] ?? o.precio;
-       return `<button class="opc ${on ? 'on' : ''}" data-cfgop="${esc(o.name)}" data-g="${esc(g.nombre)}" data-el="${esc(g.eleccion)}">${o.color ? `<span class="sw" style="background:${esc(o.color)}"></span>` : ''}${o.codigo ? esc(o.codigo) + ' · ' : ''}${esc(o.nombre)}${pr ? `<small>+${eur(pr)}${o.parametro === 'Paradas' ? '/parada' : ''}</small>` : ''}</button>`; }).join('')}</div>
+       return `<button class="opc ${on ? 'on' : ''}" data-cfgop="${esc(o.name)}" data-g="${esc(g.nombre)}" data-el="${esc(g.eleccion)}">${o.imagen ? `<img class="opc-img" src="${esc(o.imagen)}" alt="" loading="lazy">` : ''}${o.color && !o.imagen ? `<span class="sw" style="background:${esc(o.color)}"></span>` : ''}${o.codigo ? esc(o.codigo) + ' · ' : ''}${esc(o.nombre)}${pr ? `<small>+${eur(pr)}${o.parametro === 'Paradas' ? '/parada' : ''}</small>` : ''}</button>`; }).join('')}</div>
        ${g.ops.filter(o => o.editable && (c.sel[g.nombre] || []).includes(o.name)).map(o => `<div class="medida"><span>${esc(o.nombre)}</span><span class="lead" style="margin:0;font-size:12px">importe ajustable según lo visto en la obra</span><input type="number" min="0" step="10" data-cfgimp="${esc(o.name)}" value="${c.imp[o.name] ?? o.precio}"></div>`).join('')}</div>`; }).join('')}
   </div><aside class="cfg-res" id="cfg-res">${resumenCfg()}</aside></div>`;
 }
@@ -2887,9 +3026,9 @@ function vOpciones() {
   const chk = (o, k) => `<input data-opc="${esc(o.name)}" data-campo="${k}" type="checkbox" ${o[k] ? 'checked' : ''} style="width:auto">`;
   return `<h1>Opciones del configurador</h1><p class="lead">Lo que el técnico puede elegir en la visita y lo que suma cada opción al precio del modelo. Los cambios se guardan en ERPNext al salir de cada casilla. El precio base de cada modelo está en el Catálogo.</p>
   <div class="bar"><select data-famopc style="max-width:260px">${fams.map(f => `<option value="${esc(f)}" ${f === F ? 'selected' : ''}>${esc(f || 'Todas las familias (obra y servicios)')}</option>`).join('')}</select><button class="pri" data-act="nueva-opcion">+ Opción</button><a class="btn" href="/desk/tv-opcion" target="_blank" rel="noopener">Ver en ERPNext ↗</a></div>
-  <table><tr><th>Grupo</th><th>Opción</th><th>Modelos</th><th class="n">Precio €</th><th>× medida</th><th class="n">Incluido</th><th>Por defecto</th><th>Activa</th></tr>
+  <table><tr><th>Grupo</th><th>Opción</th><th>Modelos</th><th class="n">Precio €</th><th>× medida</th><th class="n">Incluido</th><th>Por defecto</th><th>Activa</th><th>Imagen</th></tr>
   ${os.map(o => `<tr><td>${esc(o.grupo)}<br><small style="color:var(--mut)">${esc(o.eleccion)}</small></td><td>${o.color ? `<span class="sw" style="background:${esc(o.color)}"></span>` : ''}${o.codigo ? esc(o.codigo) + ' · ' : ''}${esc(o.nombre)}${o.articulo ? `<br><small style="color:var(--mut)">línea ${esc(o.articulo)}</small>` : ''}</td><td><small>${esc(o.modelos || 'todos')}</small></td>
-   <td class="n">${inp(o, 'precio')}</td><td><small>${esc(o.parametro || '—')}</small></td><td class="n">${o.parametro ? inp(o, 'incluido', 'number', 70) : ''}</td><td>${o.eleccion === 'Una' ? chk(o, 'defecto') : ''}</td><td>${chk(o, 'activo')}</td></tr>`).join('')}</table>`;
+   <td class="n">${inp(o, 'precio')}</td><td><small>${esc(o.parametro || '—')}</small></td><td class="n">${o.parametro ? inp(o, 'incluido', 'number', 70) : ''}</td><td>${o.eleccion === 'Una' ? chk(o, 'defecto') : ''}</td><td>${chk(o, 'activo')}</td><td style="white-space:nowrap">${o.imagen ? `<a href="${esc(o.imagen)}" target="_blank" rel="noopener"><img src="${esc(o.imagen)}" alt="" style="width:44px;height:33px;object-fit:cover;border-radius:4px;vertical-align:middle"></a> ` : ''}<label class="lnk" style="cursor:pointer">${o.imagen ? 'Cambiar' : '+ Foto'}<input type="file" accept="image/*" data-opcimg="${esc(o.name)}" style="display:none"></label></td></tr>`).join('')}</table>`;
 }
 function formOpcion() {
   const grupos = [...new Set((D.opciones || []).map(o => o.grupo))];
@@ -3834,6 +3973,7 @@ function vMisMontajes() {
   <div class="mm">${ts.map(({ p, t }) => { const so = D.pedidos.find(s => s.name === p.sales_order), m = modeloDe(p), hecho = !!t.act_end_date, emp = !!t.act_start_date, hoyToca = f10(t.exp_start_date) <= hoy;
     return `<div class="mmc ${hecho ? 'ok' : emp ? 'en' : hoyToca ? 'toca' : ''}"><b>${esc(sinDemo(p.customer || p.name))}</b><small>${esc([poblacionDe(p), m?.item_code, so?.name].filter(Boolean).join(' · '))}</small>
      <span>${esc(t.subject.replace('Montaje · ', ''))}${nom ? '' : ' · ' + esc(t.tecnico)}</span><span>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</span>${p.nota_montaje ? `<em>${esc(p.nota_montaje)}</em>` : ''}
+     ${hecho ? '' : `<div class="bar" style="margin:4px 0">${botonesFichaje({ proyecto: p.name, lugar: poblacionDe(p) || '' })}</div>`}
      <div>${hecho ? `<span class="tag ok">✓ Acabado ${fmt(t.act_end_date)}</span>` : emp ? `<span class="tag">Empezado ${fmt(t.act_start_date)}</span> <button class="pri" data-mmfin="${esc(t.name)}">He acabado</button>` : `<button class="${hoyToca ? 'pri' : ''}" data-mmini="${esc(t.name)}">He empezado</button>`}
      ${emp || hecho || hoyToca ? (() => { const ph = (D.partes || []).filter(x => x.tarea === t.name && f10(x.fecha) === hoy), h = ph.reduce((a, x) => a + (x.horas || 0), 0); const ext = montadorDe(t.tecnico)?.tipo === 'Externo' && (puede('finanzas') || puede('ajustes')); return (ext ? `<button data-parteext="${esc(t.name)}">Parte con foto</button> ` : '') + (ph.length ? `<span class="tag ok">Parte de hoy: ${h} h${ph.some(x => x.causa) ? ' · incidencia' : ''}</span> <button class="lnk" data-mmparte="${esc(t.name)}">+ otro</button>` : `<button data-mmparte="${esc(t.name)}">Parte de hoy</button>`); })() : ''}</div></div>`; }).join('') || '<p class="vacio">No tienes montajes programados.</p>'}</div>`;
 }
@@ -4629,7 +4769,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = vCargando(); return; }
-  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, dossier: vDossier, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}${GUIAS[v] ? `<span class="guia-i" data-guia="${v}" role="button" tabindex="0" aria-label="Cómo se usa ${esc(GUIAS[v].t)}" title="Cómo se usa">i</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -4668,7 +4808,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4710,6 +4850,9 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.tipou) formTipoUsuario(ds.tipou);
+    else if (ds.tomadatos) accion(() => formTomaDatos(ds.tomadatos));
+    else if (ds.dossier) abrirDossier(ds.dossier);
+    else if (ds.fichar) { const [tp, k] = ds.fichar.split('|'); accion(() => fichar(tp, JSON.parse(decodeURIComponent(k)))); }
     else if (ds.tipoedit) formTipo(ds.tipoedit);
     else if (ds.tipoborrar) accion(async () => { const aj = await leer('TV Ajustes', 'TV Ajustes'), g = jsonDe(aj.tipos_usuario); delete g[ds.tipoborrar]; await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'tipos_usuario', value: JSON.stringify(g) }); aplicarTipos({ ...aj, tipos_usuario: JSON.stringify(g) }); cerrarCajon(); pintar(); toast('Tipo borrado'); });
     else if (ds.guia) { e.preventDefault(); e.stopPropagation(); abrirGuia(ds.guia); }
@@ -4875,6 +5018,7 @@ function eventos() {
     if (e.target.matches('[data-mesreparto]')) { st.mesReparto = e.target.value; pintar(); return; }
     if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-opcimg]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opcimg), fl = e.target.files[0]; if (o && fl) accion(async () => { const url = await subirArchivo(fl, 'TV Opcion', o.name, 'imagen', false); await fijar('TV Opcion', o.name, { imagen: url }); o.imagen = url; pintar(); toast('Imagen guardada: sale en el configurador y en el dossier'); }); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
     if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
       accion(async () => { await fijar('TV Opcion', o.name, { [k]: val }); o[k] = val; toast('Guardado en ERPNext'); }); return; }
