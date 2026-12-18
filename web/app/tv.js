@@ -1000,7 +1000,7 @@ function vUsuarios() {
    <li>Los compradores no necesitan cuenta; si se registran, solo ven la home y sus solicitudes.</li></ul></details>
   <div class="bar"><button class="pri" data-act="nuevo-empleado">+ Empleado</button><button data-act="invitar">+ Comprador</button><button data-act="recargar-usuarios">↻</button></div>
   <h2>Empleados (${emp.length})</h2>${emp.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Tipo</th><th>Último acceso</th><th>Estado</th><th></th></tr>${emp.map(u => fila(u, 'e')).join('')}</table></div>` : '<p class="vacio">—</p>'}
-  ${puede('ajustes') ? bloqueTipos() : ''}
+  ${puede('ajustes') ? bloqueTipos() + `<p class="lead" style="font-size:13px">Los fichajes de entrada y salida en obra (con su ubicación) están en ${enlaceErp('employee-checkin?order_by=time%20desc', 'RR. HH. → Fichajes')}.</p>` : ''}
   <h2>Compradores registrados (${com.length})</h2>${com.length ? `<div class="scroll"><table><tr><th>Nombre</th><th>Perfil</th><th>Último acceso</th><th>Estado</th><th></th></tr>${com.map(u => fila(u, 'c')).join('')}</table></div>` : '<p class="vacio">Ninguno. No es necesario: pueden comprar sin cuenta.</p>'}`;
 }
 function formEmpleado() {
@@ -1576,7 +1576,7 @@ function vDossier() {
   <article class="dossier">
    <header class="dos-cab"><div><b style="font-size:20px;letter-spacing:.02em">TECNI-VALLÈS</b><br><small>${esc(CFG.empresa)}</small></div><div style="text-align:right"><b>Oferta ${esc(q.name)}</b><br><small>${fmt(q.transaction_date, { day: 'numeric', month: 'long', year: 'numeric' })}${q.valid_till ? ' · válida hasta ' + fmt(q.valid_till) : ''}</small></div></header>
    <h1 style="margin:18px 0 4px">${esc(it?.item_name || 'Propuesta de instalación')}</h1>
-   <p class="lead" style="margin:0 0 14px">Para <b>${esc(sinDemo(q.customer_name || q.party_name))}</b> · obra en ${esc([q.direccion_obra || v?.direccion, q.poblacion_obra || v?.poblacion].filter(Boolean).join(', ') || '—')}${q.plazo_semanas ? ` · plazo ${q.plazo_semanas} semanas` : ''}</p>
+   <p class="lead" style="margin:0 0 14px">Para <b>${esc(sinDemo(q.customer_name || q.party_name))}</b> ${(() => { const o = [q.direccion_obra || v?.direccion, q.poblacion_obra || v?.poblacion].filter(Boolean).join(', '); return o ? ' · obra en ' + esc(o) : ''; })()}${q.plazo_semanas ? ` · plazo ${q.plazo_semanas} semanas` : ''}</p>
    ${it?.image ? `<img class="dos-hero" src="${esc(it.image)}" alt="">` : ''}
    ${ops.length ? `<h2>Su configuración</h2><div class="dos-ops">${ops.map(({ gr, o }) => `<div class="dos-op">${o.imagen ? `<img src="${esc(o.imagen)}" alt="">` : o.color ? `<span class="dos-sw" style="background:${esc(o.color)}"></span>` : ''}<small>${esc(gr)}</small><b>${esc(o.nombre)}</b></div>`).join('')}</div>` : ''}
    ${medidas.length || t.observaciones ? `<h2>Datos de la obra</h2><table>${medidas.map(([k, l, tp]) => `<tr><td>${esc(l)}</td><td><b>${esc(t[k])}${tp === 'mm' ? ' mm' : ''}</b></td></tr>`).join('')}${t.observaciones ? `<tr><td>Observaciones</td><td style="white-space:pre-wrap">${esc(t.observaciones)}</td></tr>` : ''}</table>${t.tomada_por ? `<p class="lead" style="font-size:12px">Datos tomados en la visita del ${fmt(t.fecha)}. Las medidas definitivas se confirman antes de fabricar.</p>` : ''}` : ''}
