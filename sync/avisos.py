@@ -53,9 +53,11 @@ def api(metodo, ruta, **kw):
     return r.json()
 
 
-def lista(doctype, campos, filtros=None, orden="modified desc", limite=500):
-    return api("GET", f"/api/resource/{doctype}", params={"fields": json.dumps(campos), "filters": json.dumps(filtros or []),
-                                                         "order_by": orden, "limit_page_length": limite})["data"]
+def lista(doctype, campos, filtros=None, orden="modified desc", limite=500, padre=None):
+    datos = {"doctype": doctype, "fields": campos, "filters": filtros or [], "order_by": orden, "limit_page_length": limite}
+    if padre:
+        datos["parent"] = padre
+    return api("POST", "/api/method/frappe.client.get_list", json=datos)["message"]
 
 
 def leer(doctype, nombre):
@@ -153,7 +155,7 @@ def main():
         if activa("firma"):
             for q in lista("Quotation", ["name", "party_name", "customer_name", "contact_email", "estado_firma", "fecha_firma", "grand_total"],
                            [["company", "=", EMPRESA], ["estado_firma", "=", "Firmada"], ["fecha_firma", ">=", desde]], "fecha_firma asc", 200):
-                so = lista("Sales Order Item", ["parent"], [["prevdoc_docname", "=", q["name"]], ["docstatus", "=", 1]], limite=1)
+                so = lista("Sales Order Item", ["parent"], [["prevdoc_docname", "=", q["name"]], ["docstatus", "=", 1]], limite=1, padre="Sales Order")
                 if not so:
                     continue  # aún sin pedido: se envía cuando exista, con su proforma
                 email = q.get("contact_email") or (leer("Customer", q["party_name"]).get("email_id") if q.get("party_name") else None)
