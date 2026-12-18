@@ -1,0 +1,31 @@
+# Mensajes automáticos por email (clientes y equipo). Cada hora de 7 a 19 UTC (8 a 20 h de Madrid en invierno);
+# el script mira la hora de Madrid, así que en verano sigue mandando los resúmenes a las 8, 14 y 16 h.
+name: Mensajes y avisos
+on:
+  schedule:
+    - cron: "7 6-19 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      hora:
+        description: "Forzar la hora (8, 14 o 16) para probar los resúmenes del equipo"
+        required: false
+      solo_mostrar:
+        description: "1 = no envía nada, solo muestra los mensajes"
+        required: false
+concurrency:
+  group: avisos
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    env:
+      ERPNEXT_URL: ${{ secrets.ERPNEXT_URL }}
+      ERPNEXT_API_KEY: ${{ secrets.ERPNEXT_API_KEY }}
+      ERPNEXT_API_SECRET: ${{ secrets.ERPNEXT_API_SECRET }}
+      FORZAR_HORA: ${{ inputs.hora }}
+      SOLO_MOSTRAR: ${{ inputs.solo_mostrar }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python sync/avisos.py

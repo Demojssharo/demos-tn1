@@ -325,6 +325,7 @@ const VISTAS = [
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
   ['control', 'Previsto vs real', 'M4 19V9M10 19V5M16 19v-8M22 19H2'],
   ['usuarios', 'Usuarios', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8'],
+  ['mensajes', 'Mensajes y avisos', 'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5'],
   ['plantilla', 'Plantilla de obra', 'M4 6h16M4 12h10M4 18h6'],
   ['ayuda', 'Ayuda', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'],
 ];
@@ -336,7 +337,7 @@ const GRUPOS = [
   ['obras', 'Obras y montajes', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
   ['compras', 'Compras', 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01', ['compras', 'facturasprov', 'pagos']],
   ['finanzas', 'Finanzas', 'M4 19V9M10 19V5M16 19v-8M22 19H2', ['facturacion', 'balance', 'pyg', 'caja', 'banco']],
-  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'plantilla', 'ayuda']],
+  ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'mensajes', 'plantilla', 'ayuda']],
 ];
 // Perfiles: salen de los roles de ERPNext del usuario. La app oculta lo que no toca; la seguridad real la ponen los permisos de ERPNext.
 // Tipos de usuario: pantallas que ve, capacidades y roles de ERPNext que necesita. Son los de por defecto;
@@ -1452,7 +1453,7 @@ function detalleVisita(v) {
    <table>
     <tr><td>Fecha de la visita</td><td><b>${v.fecha ? fmtHora(v.fecha) : 'Sin agendar'}</b>${v.tecnico ? ' · ' + esc(v.tecnico) : ''}</td></tr>
     <tr><td>Obra</td><td>${esc([v.direccion, v.poblacion].filter(Boolean).join(', ') || '—')}${v.direccion || v.poblacion ? ` · <a href="https://www.google.com/maps/search/${encodeURIComponent([v.direccion, v.poblacion].filter(Boolean).join(', '))}" target="_blank" rel="noopener">mapa</a>` : ''}</td></tr>
-    <tr><td>Contacto</td><td>${v.telefono ? `<a href="tel:${esc(v.telefono)}">${esc(v.telefono)}</a>` : '—'}${v.email ? ` · <a href="mailto:${esc(v.email)}">${esc(v.email)}</a>` : ''}</td></tr>
+    <tr><td>Contacto</td><td>${v.telefono ? `<a href="tel:${esc(v.telefono)}">${esc(v.telefono)}</a>` : '—'}${v.email ? ` · <a href="mailto:${esc(v.email)}">${esc(v.email)}</a>` : ''}${v.telefono ? ' ' + botonWhatsApp(v.telefono, v.fecha && v.estado === 'Agendada' ? 'visita' : 'solicitud', { nombre: String(sinDemo(v.nombre) || '').split(' ')[0], producto_txt: v.producto_nombre ? ' de ' + v.producto_nombre.toLowerCase() : '', fecha_visita: v.fecha ? fmtHora(v.fecha) : '', direccion_obra: [v.direccion, v.poblacion].filter(Boolean).join(', ') || 'la obra' }) : ''}</td></tr>
     <tr><td>Interés</td><td>${esc(v.producto_nombre || '—')}</td></tr>
     ${v.notas ? `<tr><td>Notas</td><td style="white-space:pre-wrap">${esc(v.notas)}</td></tr>` : ''}
     ${v.resultado ? `<tr><td>Resultado</td><td style="white-space:pre-wrap">${esc(v.resultado)}</td></tr>` : ''}
@@ -1587,6 +1588,68 @@ function vDossier() {
    <h2>Forma de pago</h2><p>50 % a la aceptación (Bizum o transferencia) · 40 % a la entrega del material · 10 % tras la revisión de la instalación.</p>
    ${q.estado_firma === 'Firmada' ? `<p><b>Firmada</b> por ${esc(q.firmante_nombre || '')} el ${fmt(q.fecha_firma)}.</p>` : `<div class="dos-firma"><div>Conforme, el cliente<br><br><br>Firma y fecha</div><div>TECNI-VALLÈS<br><br><br>Firma y fecha</div></div>`}
   </article>`;
+}
+// ---------------------------------------------------------------- FASE 3: MENSAJES AL CLIENTE Y AVISOS AL EQUIPO
+// Los envía cada hora sync/avisos.py desde GitHub Actions («Mensajes y avisos»); aquí se activan y se editan los textos.
+// Las variables entre llaves se rellenan con los datos de cada cliente. Los mismos textos sirven para el botón de WhatsApp.
+const PLANTILLAS_DEF = {
+  solicitud: { nombre: 'Gracias por la solicitud', cuando: 'Al entrar una visita o presupuesto nuevo (web, teléfono, email)', vars: 'nombre, producto_txt',
+    asunto: 'Hemos recibido tu solicitud · TECNI-VALLÈS', cuerpo: 'Hola {nombre},\n\nGracias por contactar con TECNI-VALLÈS. Hemos recibido tu solicitud{producto_txt} y te llamaremos en menos de 24 horas laborables para concertar la visita técnica, que es gratuita.\n\nSi lo prefieres, responde a este correo y te contestamos.\n\nUn saludo,\nEl equipo de TECNI-VALLÈS' },
+  visita: { nombre: 'Confirmación de la visita', cuando: 'Al agendar la visita (y si cambia la fecha)', vars: 'nombre, fecha_visita, direccion_obra',
+    asunto: 'Tu visita técnica: {fecha_visita}', cuerpo: 'Hola {nombre},\n\nTe confirmamos la visita técnica el {fecha_visita} en {direccion_obra}. Nuestro técnico tomará las medidas y fotos del espacio y te explicará las opciones.\n\nSi necesitas cambiar la hora, responde a este correo.\n\nUn saludo,\nEl equipo de TECNI-VALLÈS' },
+  firma: { nombre: 'Gracias por firmar (con la proforma)', cuando: 'Cuando la oferta firmada ya tiene pedido; adjunta la proforma en PDF', vars: 'nombre, pedido, oferta, total',
+    asunto: 'Gracias por confiar en TECNI-VALLÈS · pedido {pedido}', cuerpo: 'Hola {nombre},\n\nMuchas gracias por confiar en nosotros. Hemos recibido tu oferta firmada y ya hemos abierto el pedido {pedido} por {total} (IVA incluido).\n\nTe adjuntamos la factura proforma del anticipo. En cuanto lo recibamos, encargamos el equipo y te diremos la fecha prevista de montaje.\n\nForma de pago: 50 % a la aceptación, 40 % a la entrega del material y 10 % tras la revisión de la instalación.\n\nUn saludo,\nEl equipo de TECNI-VALLÈS' },
+  vencimiento: { nombre: 'Recordatorio de cobro', cuando: 'Facturas confirmadas pendientes: 3 días antes, el día del vencimiento y cada 7 días si sigue sin pagar (desde las 8 h)', vars: 'nombre, factura, importe, vence_txt',
+    asunto: 'Recordatorio de pago · factura {factura}', cuerpo: 'Hola {nombre},\n\nTe recordamos que la factura {factura} por {importe} {vence_txt}.\n\nPuedes pagarla por transferencia o Bizum indicando el número de factura. Si ya la has pagado, gracias y disculpa este aviso.\n\nUn saludo,\nAdministración de TECNI-VALLÈS' },
+  cobro: { nombre: 'Gracias por el pago', cuando: 'Al validar un cobro de cliente', vars: 'nombre, importe',
+    asunto: 'Hemos recibido tu pago · gracias', cuerpo: 'Hola {nombre},\n\nHemos recibido tu pago de {importe}{concepto_txt}. Muchas gracias.\n\nUn saludo,\nAdministración de TECNI-VALLÈS' },
+};
+const EJEMPLO_MSG = { nombre: 'Marta', producto_txt: ' de ascensor unifamiliar', fecha_visita: '22 de diciembre a las 10:30', direccion_obra: 'C/ Major 12, Sabadell', pedido: 'SAL-ORD-2026-00099', oferta: 'SAL-QTN-2026-00099', total: '39.567 €', factura: 'ACC-SINV-2026-00099', importe: '3.956,70 €', vence_txt: 'vence el 24 de diciembre', concepto_txt: '' };
+const plantillasMsg = () => { const g = jsonDe(D.ajustes?.plantillas_mensajes); return Object.fromEntries(Object.entries(PLANTILLAS_DEF).map(([k, d]) => [k, { ...d, activa: true, ...(g[k] || {}) }])); };
+const configAvisos = () => ({ clientes_activo: false, modo_prueba: true, internos_activo: false, horas: [8, 14, 16], ...jsonDe(D.ajustes?.avisos_config) });
+const rellenar = (t, d) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => d[k] ?? '');
+// WhatsApp a mano: abre el chat con el texto de la plantilla ya escrito (no hay envío automático por WhatsApp).
+function botonWhatsApp(tel, clave, datos) {
+  const n = String(tel || '').replace(/[^\d+]/g, '').replace(/^\+/, ''); if (n.length < 9) return '';
+  const p = plantillasMsg()[clave]; return `<a class="btn" href="https://wa.me/${n.length === 9 ? '34' + n : n}?text=${encodeURIComponent(rellenar(p.cuerpo, datos))}" target="_blank" rel="noopener" title="Abre WhatsApp con el mensaje «${esc(p.nombre)}» ya escrito">WhatsApp</a>`;
+}
+function vMensajes() {
+  const c = configAvisos(), P = plantillasMsg(), ult = jsonDe(D.ajustes?.avisos_ultimo), env = jsonDe(D.ajustes?.avisos_enviados);
+  const tarj = ([k, p]) => `<details class="sec"><summary><label class="chk" style="display:inline-flex;margin:0" onclick="event.stopPropagation()"><input type="checkbox" data-msgact="${k}" ${p.activa ? 'checked' : ''}> <b>${esc(p.nombre)}</b></label> <small style="color:var(--mut)">· ${esc(p.cuando)}</small></summary>
+    <label>Asunto<input data-msgasunto="${k}" value="${esc(p.asunto)}"></label><label>Texto<textarea data-msgcuerpo="${k}" rows="9">${esc(p.cuerpo)}</textarea></label>
+    <p class="lead" style="font-size:12px;margin:4px 0">Variables: ${p.vars.split(', ').map(v => `<code>{${v}}</code>`).join(' ')}. Ejemplo: <i>${esc(rellenar(p.asunto, EJEMPLO_MSG))}</i></p>
+    <div class="bar"><button data-msgprueba="${k}">Enviármelo de prueba</button><button data-msgdef="${k}">Volver al texto original</button></div></details>`;
+  return `<h1>Mensajes y avisos</h1><p class="lead">Emails automáticos a los clientes y resúmenes al equipo. Se envían cada hora de 8 a 20 h (lunes a sábado) desde GitHub y quedan en la ficha de cada documento en ERPNext. El WhatsApp es manual: botón «WhatsApp» en la visita, con el mismo texto.</p>
+  <div class="box"><h2 style="margin:0 0 8px">A los clientes</h2>
+   <label class="chk"><input type="checkbox" data-avcfg="clientes_activo" ${c.clientes_activo ? 'checked' : ''}> Enviar los mensajes a los clientes</label>
+   <label class="chk"><input type="checkbox" data-avcfg="modo_prueba" ${c.modo_prueba ? 'checked' : ''}> Modo prueba: mandarlos a ${esc(D.ajustes?.email_direccion || 'dirección')} en vez de al cliente</label>
+   <p class="lead" style="font-size:12px;margin:4px 0 0">${c.clientes_activo ? `Activo desde el ${fmt(c.desde)}: solo se avisa de lo que pase a partir de ese día.` : 'Desactivado: no sale ningún email a clientes.'} Al quitar el modo prueba la fecha se pone a hoy, para que los clientes no reciban avisos de cosas pasadas.</p></div>
+  ${Object.entries(P).map(tarj).join('')}
+  <div class="bar"><button class="pri" data-act="msg-guardar">Guardar los textos</button></div>
+  <div class="box" style="margin-top:16px"><h2 style="margin:0 0 8px">Al equipo</h2>
+   <label class="chk"><input type="checkbox" data-avcfg="internos_activo" ${c.internos_activo ? 'checked' : ''}> Enviar los resúmenes al equipo</label>
+   <p style="margin:6px 0">Horas: ${[8, 10, 12, 14, 16, 18].map(h => `<label class="chk" style="display:inline-flex;margin-right:12px"><input type="checkbox" data-avhora="${h}" ${c.horas.includes(h) ? 'checked' : ''}> ${h} h</label>`).join('')}</p>
+   <ul class="lead" style="font-size:13px;margin:0"><li><b>Comerciales</b> (tipo de usuario que ve solo lo suyo): sus visitas de hoy, las que hay que agendar, presupuestos por hacer o validar y ofertas sin firmar. Si no tiene nada, no se le escribe.</li>
+   <li><b>Operarios</b>, a las 8 h: el montaje que le toca hoy, con la nota de la obra y el enlace a «Mis montajes» para fichar y hacer el parte. Necesita el email o el usuario en Ajustes → Montadores y parámetros.</li></ul></div>
+  <h2>Última ejecución</h2><p>${ult.hora ? `${esc(ult.hora)} · ${(ult.enviados || []).length ? (ult.enviados || []).map(esc).join('<br>') : 'nada que enviar'}` : 'Todavía no se ha ejecutado.'}</p>
+  <p class="lead" style="font-size:13px">${Object.keys(env).length} mensaje(s) enviados en los últimos 120 días. <a href="https://github.com/Demojssharo/tecnivalles-apps/actions/workflows/avisos.yml" target="_blank" rel="noopener">Ver o lanzar ahora en GitHub ↗</a></p>`;
+}
+async function guardarAvisos(cambios) {
+  const aj = await leer('TV Ajustes', 'TV Ajustes'), c = { ...configAvisos(), ...jsonDe(aj.avisos_config), ...cambios };
+  if ((cambios.clientes_activo === true) || (cambios.modo_prueba === false)) c.desde = hoy;
+  await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'avisos_config', value: JSON.stringify(c) });
+  D.ajustes = { ...(D.ajustes || {}), avisos_config: JSON.stringify(c) }; pintar(); toast('Guardado');
+}
+async function guardarPlantillas(reset) {
+  const g = {}; Object.keys(PLANTILLAS_DEF).forEach(k => { const a = document.querySelector(`[data-msgasunto="${k}"]`), b = document.querySelector(`[data-msgcuerpo="${k}"]`), on = document.querySelector(`[data-msgact="${k}"]`);
+    g[k] = k === reset ? { activa: on?.checked ?? true } : { activa: on?.checked ?? true, asunto: a?.value ?? PLANTILLAS_DEF[k].asunto, cuerpo: b?.value ?? PLANTILLAS_DEF[k].cuerpo }; });
+  await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: 'plantillas_mensajes', value: JSON.stringify(g) });
+  D.ajustes = { ...(D.ajustes || {}), plantillas_mensajes: JSON.stringify(g) }; pintar(); toast(reset ? 'Texto original recuperado' : 'Textos guardados');
+}
+async function enviarPruebaMsg(k) {
+  const a = document.querySelector(`[data-msgasunto="${k}"]`)?.value, b = document.querySelector(`[data-msgcuerpo="${k}"]`)?.value;
+  await call('frappe.core.doctype.communication.email.make', { recipients: USUARIO.id, subject: '[PRUEBA] ' + rellenar(a, EJEMPLO_MSG), content: rellenar(b, EJEMPLO_MSG).split('\n\n').map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''), send_email: 1 });
+  toast(`Enviado a ${USUARIO.id} con datos de ejemplo`);
 }
 function formVisita(previo = {}) {
   abrirCajon(previo.titulo || 'Nueva visita técnica', `
@@ -4769,7 +4832,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = vCargando(); return; }
-  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, dossier: vDossier, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, dossier: vDossier, mensajes: vMensajes, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}${GUIAS[v] ? `<span class="guia-i" data-guia="${v}" role="button" tabindex="0" aria-label="Cómo se usa ${esc(GUIAS[v].t)}" title="Cómo se usa">i</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -4808,7 +4871,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-msgprueba],[data-msgdef],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4829,6 +4892,7 @@ function eventos() {
     else if (ds.act === 'nuevo-lead') formLead();
     else if (ds.act === 'invitar') formInvitar();
     else if (ds.act === 'nuevo-empleado') formEmpleado();
+    else if (ds.act === 'msg-guardar') accion(() => guardarPlantillas());
     else if (ds.act === 'diario-gestoria') accion(() => diarioGestoria((st.balF || hoy).slice(0, 4)));
     else if (ds.act === 'recargar-usuarios') { D.usuarios = null; D.errUsuarios = null; pintar(); }
     else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
@@ -4850,6 +4914,8 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.tipou) formTipoUsuario(ds.tipou);
+    else if (ds.msgprueba) accion(() => enviarPruebaMsg(ds.msgprueba));
+    else if (ds.msgdef) accion(() => guardarPlantillas(ds.msgdef));
     else if (ds.tomadatos) accion(() => formTomaDatos(ds.tomadatos));
     else if (ds.dossier) abrirDossier(ds.dossier);
     else if (ds.fichar) { const [tp, k] = ds.fichar.split('|'); accion(() => fichar(tp, JSON.parse(decodeURIComponent(k)))); }
@@ -5018,6 +5084,8 @@ function eventos() {
     if (e.target.matches('[data-mesreparto]')) { st.mesReparto = e.target.value; pintar(); return; }
     if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-avcfg]')) { accion(() => guardarAvisos({ [e.target.dataset.avcfg]: e.target.checked })); return; }
+    if (e.target.matches('[data-avhora]')) { const hs = [...document.querySelectorAll('[data-avhora]')].filter(x => x.checked).map(x => +x.dataset.avhora); accion(() => guardarAvisos({ horas: hs })); return; }
     if (e.target.matches('[data-opcimg]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opcimg), fl = e.target.files[0]; if (o && fl) accion(async () => { const url = await subirArchivo(fl, 'TV Opcion', o.name, 'imagen', false); await fijar('TV Opcion', o.name, { imagen: url }); o.imagen = url; pintar(); toast('Imagen guardada: sale en el configurador y en el dossier'); }); return; }
     if (e.target.matches('[data-famopc]')) { st.famOpc = e.target.value; pintar(); return; }
     if (e.target.matches('[data-opc]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opc), k = e.target.dataset.campo, val = e.target.type === 'checkbox' ? (e.target.checked ? 1 : 0) : +e.target.value;
