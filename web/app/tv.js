@@ -4262,7 +4262,8 @@ async function diarioGestoria(ano) {
   gl.forEach(g => {
     const as = nAs[g.voucher_no] = nAs[g.voucher_no] || Object.keys(nAs).length + 1, t = g.party_type && T[g.party_type]?.[g.party];
     let cta = pgcDe(g.account); if (!cta) sinPgc.add(g.account);
-    if (t) { if (t.subcuenta_contable) cta = t.subcuenta_contable; else sinSub.add(g.party); }
+    // La subcuenta del tercero va dentro de su cuenta: cliente 5 → 430000005 en clientes y 438000005 en anticipos; proveedor 3 → 400000003.
+    if (t && /^(43[0-8]|40[0-9]|41[0-9])/.test(cta) && !/^4009/.test(cta)) { if (t.subcuenta_contable) cta = cta.slice(0, 3) + String(t.subcuenta_contable).slice(3); else sinSub.add(g.party); }
     filas.push([g.posting_date.split('-').reverse().join('/'), as, g.voucher_no, cta, A[g.account]?.account_name || g.account, t ? (t.customer_name || t.supplier_name) : '', t?.tax_id || '', String(g.remarks || g.voucher_type).replace(/\s+/g, ' ').slice(0, 120), num(g.debit), num(g.credit)]);
   });
   const blob = new Blob(['\ufeff' + filas.map(f => f.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
