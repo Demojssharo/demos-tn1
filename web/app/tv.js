@@ -20,7 +20,7 @@ const CFG = {
   formatoOferta: 'Quotation Classic',
   formatoProforma: 'Factura proforma TECNI-VALLÈS',
   preciosDemo: true,
-  cuentaSueldos: '5213 - Salario. - TV', costeHoraDefecto: 30, cuentaClientes: '1310 - DEUDORES VARIOS - TV', cuentaAnticipos: '2130 - Anticipos de clientes - TV',
+  cuentaSueldos: '5213 - Salario. - TV', costeHoraDefecto: 30, cuentaClientes: '1310 - DEUDORES VARIOS - TV', cuentaAnticipos: '2130 - Anticipos de clientes - TV', cuentaCoste: '5111 - Costo sobre ventas - TV',
   margenObjetivo: 25, umbralHoras: 15, umbralRetraso: 7,
   olq: { empresa: 'On Level Quality SL', tarifa: 'Tarifa On Level 2026', impuestos: 'IVA 21% repercutido - OLQ', fg: 'Finished Goods - OLQ', wip: 'Work In Progress - OLQ', src: 'Stores - OLQ', cliente: 'TECNI-VALLES ASCENSORES, SL' },
   compraFamilia: { 'Ascensores domésticos': 'OLQ-ASC-FAB', 'Elevadores verticales': 'OLQ-PLAT-VERT', 'Sillas salvaescaleras': 'OLQ-SILLA-REC', 'Plataformas salvaescaleras': 'OLQ-PLAT-VERT', 'Montacargas': 'OLQ-ASC-FAB' },
@@ -351,6 +351,37 @@ const PERFILES_BASE = {
   tecnico: { nombre: 'Operario', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [], roles: ['Projects User'] },
   consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['pedidos', 'balance', 'costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'], roles: ['TV Consulta'] },
 };
+// Plan contable de 9 dígitos (PGC) aprobado el 18-dic-2026: número antiguo de ERPNext → [cuenta nueva, nombre]. Sirve para renumerar
+// las cuentas, para que la app funcione antes y después del cambio, y para el fichero de la gestoría.
+const MAPA_PGC = {
+  '1110': ['570000000', 'Caja, euros'], '1210': ['572000001', 'Bancos c/c'], '1310': ['430000000', 'Clientes'], '2130': ['438000000', 'Anticipos de clientes'],
+  '1420': ['300000000', 'Mercaderías'], '2110': ['400000000', 'Proveedores'], '2210': ['400900000', 'Proveedores, albaranes pendientes de factura'], '2115': ['400900001', 'Proveedores, facturas pendientes de recibir'],
+  'VAT': ['477000000', 'H.P. IVA repercutido'], '4110': ['700000000', 'Ventas de mercaderías'], '4120': ['705000000', 'Prestaciones de servicios'], '5111': ['600000000', 'Compras de mercaderías (coste de lo vendido)'],
+  '5119': ['610000000', 'Variación de existencias de mercaderías'], '5120': ['607000000', 'Trabajos realizados por otras empresas'], '1410': ['300000001', 'Mercaderías (sin uso)'], '1610': ['460000000', 'Anticipos de remuneraciones'],
+  '1651': ['548000000', 'Imposiciones a corto plazo'], '1660': ['480000000', 'Gastos anticipados'], '1670': ['540000000', 'Inversiones financieras a corto plazo'], '1710': ['219000000', 'Otro inmovilizado material'],
+  '1720': ['217000000', 'Equipos para procesos de información'], '1730': ['216000000', 'Mobiliario'], '1740': ['216000001', 'Mobiliario y equipos de oficina'], '1750': ['213000000', 'Maquinaria'],
+  '1760': ['211000000', 'Construcciones'], '1770': ['206000000', 'Aplicaciones informáticas'], '1780': ['281000000', 'Amortización acumulada del inmovilizado material'], '1790': ['231000000', 'Construcciones en curso'],
+  '1910': ['555000000', 'Partidas pendientes de aplicación'], '2120': ['465000000', 'Remuneraciones pendientes de pago'], '2150': ['410000000', 'Acreedores por prestaciones de servicios'], '2160': ['438000001', 'Anticipos de clientes (sin uso)'],
+  '2211': ['523000000', 'Proveedores de inmovilizado a corto plazo'], '2310': ['475100000', 'H.P. acreedora por retenciones practicadas'], '2350': ['529000000', 'Provisiones a corto plazo'], '2410': ['520000000', 'Deudas a corto plazo con entidades de crédito'],
+  '2420': ['520000001', 'Deudas a corto plazo con entidades de crédito (2)'], '2430': ['520100000', 'Deudas a corto plazo por crédito dispuesto'], '2510': ['142000000', 'Provisión para otras responsabilidades'], '2520': ['140000000', 'Provisión para retribuciones a largo plazo al personal'],
+  '3100': ['100000000', 'Capital social'], '3200': ['557000000', 'Dividendo activo a cuenta'], '3300': ['120000000', 'Remanente'], '3400': ['129000000', 'Resultado del ejercicio'],
+  '3500': ['133000000', 'Ajustes por valoración'], '4210': ['769000000', 'Otros ingresos financieros'], '4220': ['769000001', 'Otros ingresos financieros (depósitos)'], '5112': ['600000001', 'Compras (gastos activados)'],
+  '5118': ['601000000', 'Compras (gastos en la valoración)'], '5201': ['629000004', 'Otros servicios: administración'], '5202': ['623000001', 'Servicios de profesionales: comisiones'], '5203': ['681000000', 'Amortización del inmovilizado material'],
+  '5204': ['627000001', 'Relaciones públicas'], '5205': ['624000000', 'Transportes'], '5206': ['623000000', 'Servicios de profesionales independientes'], '5207': ['627000000', 'Publicidad, propaganda y relaciones públicas'],
+  '5208': ['622000000', 'Reparaciones y conservación'], '5209': ['621000000', 'Arrendamientos y cánones'], '5210': ['629000002', 'Otros servicios: correos'], '5211': ['629000003', 'Otros servicios: material de oficina'],
+  '5212': ['669000000', 'Otros gastos financieros (redondeos)'], '5213': ['640000000', 'Sueldos y salarios'], '5214': ['627000002', 'Publicidad: gastos comerciales'], '5215': ['628000001', 'Suministros: teléfono e internet'],
+  '5216': ['629000000', 'Otros servicios: viajes'], '5217': ['628000000', 'Suministros'], '5218': ['659000000', 'Otras pérdidas en gestión corriente'], '5219': ['668000000', 'Diferencias negativas de cambio'],
+  '5220': ['662000000', 'Intereses de deudas'], '5221': ['626000000', 'Servicios bancarios y similares'], '5222': ['671000000', 'Pérdidas procedentes del inmovilizado material'], '5223': ['629000009', 'Otros servicios: varios'],
+  '5224': ['693000000', 'Pérdidas por deterioro de existencias'], '5225': ['631000000', 'Otros tributos'], 'Reembolsos': ['629000008', 'Otros servicios: gastos de empleados']
+};
+const numCuenta = n => String(n || '').split(' - ')[0].trim(), pgcDe = n => { const k = numCuenta(n); return /^\d{9}$/.test(k) ? k : (MAPA_PGC[k] || MAPA_PGC[k.split(' ')[0]] || [''])[0]; };
+// Las cuentas que la app usa por nombre se buscan al entrar: si ya están renumeradas, se toma la nueva.
+async function resolverCuentas() {
+  const cs = await lista('Account', ['name', 'account_number'], [['company', '=', CFG.empresa], ['is_group', '=', 0]], null, 3000), nombres = new Set(cs.map(c => c.name));
+  const busca = n => { if (!n || nombres.has(n)) return n; const nueva = pgcDe(n); return (cs.find(c => c.account_number === nueva || numCuenta(c.name) === nueva) || {}).name || n; };
+  ['cuentaSueldos', 'cuentaClientes', 'cuentaAnticipos', 'cuentaBancoContable', 'cuentaCoste'].forEach(k => { CFG[k] = busca(CFG[k]); });
+  Object.keys(CFG.cuentasCobro).forEach(k => { CFG.cuentasCobro[k] = busca(CFG.cuentasCobro[k]); });
+}
 let PERFILES = JSON.parse(JSON.stringify(PERFILES_BASE)), TIPOS_ASIGNADOS = {};
 const jsonDe = t => { try { return JSON.parse(t || '{}') || {}; } catch { return {}; } };
 // Aplica los tipos guardados en TV Ajustes sobre los de por defecto (pueden cambiarse y añadirse; dirección siempre lo ve todo).
@@ -1792,7 +1823,7 @@ async function entregarEnObra(proyecto) {
   const wObra = (await call('frappe.client.get_value', { doctype: 'Warehouse', filters: { warehouse_name: `Obra ${proyecto}`, company: CFG.empresa }, fieldname: 'name' }).catch(() => null))?.name;
   if (wObra) { const bins = await lista('Bin', ['item_code', 'actual_qty'], [['warehouse', '=', wObra]], null, 50).catch(() => []); ls.forEach(l => { const b = bins.find(x => x.item_code === l.item_code); if (b && b.actual_qty >= (l.qty || 1)) l.warehouse = wObra; }); }
   const se = await crear({ doctype: 'Stock Entry', stock_entry_type: 'Material Issue', purpose: 'Material Issue', company: CFG.empresa, project: proyecto, posting_date: hoy, set_posting_time: 1, remarks: `Entrega en obra · ${proyecto}`,
-    items: ls.map(l => ({ item_code: l.item_code, qty: l.qty || 1, s_warehouse: l.warehouse, expense_account: '5111 - Costo sobre ventas - TV', cost_center: cc, project: proyecto, basic_rate: l.valuation_rate || l.amount })) });
+    items: ls.map(l => ({ item_code: l.item_code, qty: l.qty || 1, s_warehouse: l.warehouse, expense_account: CFG.cuentaCoste, cost_center: cc, project: proyecto, basic_rate: l.valuation_rate || l.amount })) });
   await validar(se);
   const tE = pr.tareas.find(t => t.type === 'Entrega' && t.status !== 'Completed'); if (tE) await fijar('Task', tE.name, { status: 'Completed', progress: 100, act_end_date: hoy }).catch(() => 0);
   const t = pr.tareas.find(x => /entrega/i.test(x.subject)); if (t && t.status !== 'Completed') await fijar('Task', t.name, { status: 'Completed', progress: 100 });
@@ -2072,7 +2103,7 @@ function cuadro() {
   const C = st.cuadro; if (C.cargando || C.error) return { per, C };
   const enP = e => e.posting_date >= per.ini && e.posting_date <= per.fin, T = n => C.tipo[n] || {};
   const res = { ing: 0, gas: 0, ingP: 0, gasP: 0, cajaD: 0, cli: 0, ant: 0, prov: 0, iva: 0, exist: 0, otros: 0 }, porProy = {};
-  const esAnt = n => /^2130\b|anticipo/i.test(n);
+  const esAnt = n => /^(2130|438\d{6})\b|anticipo/i.test(n);
   const saldoAnt = C.gl.filter(e => esAnt(e.account) && e.posting_date <= hoy).reduce((t, e) => t + e.credit - e.debit, 0);
   C.gl.forEach(e => { const t = T(e.account), d = e.debit - e.credit;
     if (t.root_type === 'Income' || t.root_type === 'Expense') { const pp = porProy[e.project || ''] = porProy[e.project || ''] || { ing: 0, gas: 0 }; if (t.root_type === 'Income') pp.ing -= d; else pp.gas += d; }
@@ -2315,7 +2346,7 @@ async function comprobar() {
     lista('Sales Invoice Item', ['parent', 'sales_order'], [['docstatus', '<', 2], ['sales_order', 'is', 'set']], null, 20000, 'Sales Invoice'),
     lista('Sales Order', ['name', 'net_total'], [['company', '=', E], ['docstatus', '=', 1]], null, 5000)]);
   const tipo = Object.fromEntries(cuentas.map(c => [c.name, c])), saldo = f => gl.filter(e => f(e.account, tipo[e.account] || {})).reduce((t, e) => t + e.debit - e.credit, 0);
-  const esAnt = n => /^2130\b|anticipo/i.test(n), esProv4009 = n => /^2115\b|4009|pendientes de recibir/i.test(n), esSueldo = n => n === CFG.cuentaSueldos;
+  const esAnt = n => /^(2130|438\d{6})\b|anticipo/i.test(n), esProv4009 = n => /^(2115|400900001)\b|\(4009\)|facturas pendientes de recibir/i.test(n), esSueldo = n => n === CFG.cuentaSueldos;
   const add = (id, titulo, app, erp, detalle, link, nivel) => r.push({ id, titulo, app, erp, ok: app == null ? !nivel : Math.abs((app || 0) - (erp || 0)) < T, nivel: nivel || 'error', detalle, link });
   // 1 · coste real de cada obra = gastos de la obra en el libro mayor
   const filas = D.proyectos.filter(p => p.sales_order).map(p => { const rr = rentabilidad(p), real = rr.filas.filter(f => f.p !== 'Mano de obra propia').reduce((t, f) => t + f.real, 0);
@@ -4213,6 +4244,32 @@ async function cargarBalance() {
   D.balance = { cuentas: Object.fromEntries(cuentas.map(c => [c.name, c])), gl };
 }
 function saldosA(fecha) { const s = {}; (D.balance?.gl || []).forEach(e => { if (f10(e.posting_date) <= fecha) s[e.account] = (s[e.account] || 0) + e.debit - e.credit; }); return s; }
+// Diario para la gestoría: CSV (separado por «;», decimales con coma) con cuentas de 9 dígitos. Clientes y proveedores van a su subcuenta
+// (campo «Subcuenta contable» de la ficha: 430000001…, 400000001…); si no la tienen, a la cuenta general y se avisa.
+async function diarioGestoria(ano) {
+  const E = CFG.empresa, [gl, acc, cli, prov] = await Promise.all([
+    lista('GL Entry', ['posting_date', 'account', 'debit', 'credit', 'party_type', 'party', 'voucher_type', 'voucher_no', 'remarks'], [['company', '=', E], ['is_cancelled', '=', 0], ['posting_date', 'between', [ano + '-01-01', ano + '-12-31']]], 'posting_date asc, creation asc', 0),
+    lista('Account', ['name', 'account_name', 'account_number'], [['company', '=', E]], null, 3000),
+    lista('Customer', ['name', 'customer_name', 'tax_id', 'subcuenta_contable'], [], null, 0), lista('Supplier', ['name', 'supplier_name', 'tax_id', 'subcuenta_contable'], [], null, 0)]);
+  // Quien aún no tiene subcuenta recibe la siguiente libre (430000001…, 400000001…) y se guarda en su ficha: así el número no cambia nunca.
+  for (const [dt, xs, raiz] of [['Customer', cli, '430'], ['Supplier', prov, '400']]) {
+    let n = Math.max(0, ...xs.map(x => +String(x.subcuenta_contable || '').slice(3) || 0));
+    for (const x of xs.filter(x => !x.subcuenta_contable && x.name !== E && gl.some(g => g.party === x.name))) { x.subcuenta_contable = raiz + String(++n).padStart(6, '0'); await fijar(dt, x.name, { subcuenta_contable: x.subcuenta_contable }); }
+  }
+  const A = Object.fromEntries(acc.map(a => [a.name, a])), T = { Customer: Object.fromEntries(cli.map(c => [c.name, c])), Supplier: Object.fromEntries(prov.map(c => [c.name, c])) };
+  const nAs = {}, sinSub = new Set(), sinPgc = new Set(), num = x => (Math.round(x * 100) / 100).toFixed(2).replace('.', ','), q = x => /[;"\n]/.test(String(x ?? '')) ? `"${String(x).replace(/"/g, '""')}"` : String(x ?? '');
+  const filas = [['Fecha', 'Asiento', 'Documento', 'Cuenta', 'Nombre de la cuenta', 'Tercero', 'NIF', 'Concepto', 'Debe', 'Haber']];
+  gl.forEach(g => {
+    const as = nAs[g.voucher_no] = nAs[g.voucher_no] || Object.keys(nAs).length + 1, t = g.party_type && T[g.party_type]?.[g.party];
+    let cta = pgcDe(g.account); if (!cta) sinPgc.add(g.account);
+    if (t) { if (t.subcuenta_contable) cta = t.subcuenta_contable; else sinSub.add(g.party); }
+    filas.push([g.posting_date.split('-').reverse().join('/'), as, g.voucher_no, cta, A[g.account]?.account_name || g.account, t ? (t.customer_name || t.supplier_name) : '', t?.tax_id || '', String(g.remarks || g.voucher_type).replace(/\s+/g, ' ').slice(0, 120), num(g.debit), num(g.credit)]);
+  });
+  const blob = new Blob(['\ufeff' + filas.map(f => f.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `diario-${ano}-TECNI-VALLES.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const d = gl.reduce((t, g) => t + g.debit, 0), h = gl.reduce((t, g) => t + g.credit, 0);
+  toast(`Diario ${ano}: ${Object.keys(nAs).length} asientos, ${gl.length} líneas · debe ${eur(d)} = haber ${eur(h)}${sinSub.size ? ` · ${sinSub.size} cliente(s)/proveedor(es) sin subcuenta` : ''}${sinPgc.size ? ` · ${sinPgc.size} cuenta(s) sin número PGC` : ''}`);
+}
 function vBalance() {
   if (!D.balance) { cargarBalance().then(pintar).catch(e => { D.balance = { cuentas: {}, gl: [], error: e.message }; pintar(); }); return '<h1>Balance de situación</h1><p class="vacio">Leyendo el libro mayor…</p>'; }
   const A = st.balF || hoy, d = pd(A), B = st.balC === 'ano' ? iso(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate())) : iso(new Date(d.getFullYear(), d.getMonth(), 0));
@@ -4224,8 +4281,9 @@ function vBalance() {
   const lnk = n => linkRep('General Ledger', `&account=${encodeURIComponent(JSON.stringify([n]))}&from_date=2000-01-01&to_date=${A}&group_by=Group%20by%20Voucher%20(Consolidated)`, esc(nombreC(n)));
   const tabla = (tit, xs, extra) => `<div class="tabla" style="flex:1 1 420px;min-width:0"><table><thead><tr><th>${tit}</th><th class="n">${fmt(A)}</th><th class="n">${fmt(B)}</th></tr></thead><tbody>${xs.map(f => `<tr><td>${lnk(f.n)}</td><td class="n">${eur(f.a)}</td><td class="n" style="color:var(--mut)">${eur(f.b)}</td></tr>`).join('')}${extra || ''}</tbody></table></div>`;
   const nota = (re, txt) => { const f = [...act, ...pas].find(x => re.test(x.n)); return f && Math.abs(f.a) > 0.5 ? `<p style="margin:0"><b>${eur(f.a)}</b> ${txt}</p>` : ''; };
-  const notas = [nota(/^2210\b|recibido pero no facturado/i, 'de material recibido sin factura del proveedor: al llegar la factura pasa a Proveedores.'), nota(/^2130\b|anticipo/i, 'cobrados por adelantado sin factura confirmada: confirma las facturas en borrador.'), nota(/^VAT|IVA/i, 'de IVA a liquidar en el próximo modelo 303.'), nota(/^1310\b|deudores/i, 'pendientes de cobro de clientes.')].filter(Boolean).join('');
+  const notas = [nota(/^(2210|400900000)\b|recibido pero no facturado|albaranes pendientes/i, 'de material recibido sin factura del proveedor: al llegar la factura pasa a Proveedores.'), nota(/^(2130|438\d{6})\b|anticipo/i, 'cobrados por adelantado sin factura confirmada: confirma las facturas en borrador.'), nota(/^VAT|IVA/i, 'de IVA a liquidar en el próximo modelo 303.'), nota(/^1310\b|deudores/i, 'pendientes de cobro de clientes.')].filter(Boolean).join('');
   return `<div class="bar" style="margin:0;align-items:flex-end"><div><h1 style="margin:0">Balance de situación</h1><p class="lead" style="margin:4px 0 0">${esc(CFG.empresa)} · desde el libro mayor de ERPNext · pulsa una cuenta para ver sus asientos</p></div>
+   ${puede('finanzas') ? `<button data-act="diario-gestoria" title="Todos los asientos del año, con cuentas de 9 dígitos y la subcuenta de cada cliente y proveedor">Diario para la gestoría</button>` : ''}
    <label style="margin-left:auto">A fecha<input type="date" data-balf value="${A}"></label><label>Comparar con<select data-balc><option value="mes" ${st.balC !== 'ano' ? 'selected' : ''}>Fin del mes anterior</option><option value="ano" ${st.balC === 'ano' ? 'selected' : ''}>Mismo día del año anterior</option></select></label></div>
   ${D.balance.error ? `<p class="vacio">No se pudo leer el libro mayor: ${esc(D.balance.error)}</p>` : ''}
   <div class="kpis"><div class="kpi"><small>Activo</small><b>${eur(tA)}</b><span>${fmt(B)}: ${eur(sum(act, 'b'))}</span></div><div class="kpi"><small>Pasivo</small><b>${eur(pasC)}</b><span>deudas</span></div><div class="kpi"><small>Resultado del ejercicio</small><b style="color:${rA < 0 ? 'var(--red)' : 'var(--ok)'}">${eur(rA)}</b><span>${fmt(B)}: ${eur(rB)}</span></div><div class="kpi"><small>Liquidez inmediata</small><b>${pasC ? (banc / pasC).toFixed(2).replace('.', ',') : '—'}</b><span>bancos / deudas a corto</span></div></div>
@@ -4630,6 +4688,7 @@ function eventos() {
     else if (ds.act === 'nuevo-lead') formLead();
     else if (ds.act === 'invitar') formInvitar();
     else if (ds.act === 'nuevo-empleado') formEmpleado();
+    else if (ds.act === 'diario-gestoria') accion(() => diarioGestoria((st.balF || hoy).slice(0, 4)));
     else if (ds.act === 'recargar-usuarios') { D.usuarios = null; D.errUsuarios = null; pintar(); }
     else if (ds.uact) accion(async () => { await fijar('User', ds.u, { enabled: ds.uact === 'on' ? 1 : 0 }); D.usuarios = null; pintar(); toast(ds.uact === 'on' ? 'Usuario activado' : 'Usuario desactivado'); });
     else if (ds.act === 'gasto') formGasto();
@@ -5029,6 +5088,7 @@ async function iniciar() {
   try { const ud = await leer('User', u); USUARIO.roles = (ud.roles || []).map(r => r.role); } catch { USUARIO.roles = []; }
   if (u === 'Administrator') USUARIO.roles.push('System Manager');
   try { aplicarTipos(await leer('TV Ajustes', 'TV Ajustes')); } catch {}
+  try { await resolverCuentas(); } catch {}
   const asig = (TIPOS_ASIGNADOS[u] || []).filter(t => PERFILES[t]);
   USUARIO.perfiles = asig.length ? asig : perfilesDe(USUARIO.roles);
   if (USUARIO.roles.includes('System Manager') && !USUARIO.perfiles.includes('direccion')) USUARIO.perfiles.unshift('direccion'); // quien administra el ERP nunca pierde Ajustes
