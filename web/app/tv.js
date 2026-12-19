@@ -3885,17 +3885,19 @@ function celdaDesv(r, p, fmtv) { const v = pct(r, p); return `<td class="n ${r ?
 const COL_DESV = v => v == null ? '#9aa4b2' : v > 25 ? '#c62828' : v > 10 ? '#e08e0b' : v < -10 ? '#2e7d32' : '#3d7bd9';
 const TXT_DESV = v => v == null ? 'sin dato' : v > 25 ? 'muy desviada' : v > 10 ? 'algo desviada' : v < -10 ? 'por debajo' : 'en lo previsto';
 // Barra bala: el trazo gris es lo previsto; la barra de color, lo real; la línea negra marca el 100 %.
-function bala(real, prev, max, alto = 14) {
-  const w = x => max ? Math.min(100, x / max * 100) : 0, v = pct(real, prev);
+function bala(real, prev, max, alto = 14, abierta = false) {
+  const w = x => max ? Math.min(100, x / max * 100) : 0, v = abierta && real <= prev ? 0 : pct(real, prev);
   return `<div class="bala" style="height:${alto}px" title="${fmtN(real)} h reales de ${fmtN(prev)} h previstas"><span class="bala-p" style="width:${w(prev)}%"></span><span class="bala-r" style="width:${w(real)}%;background:${COL_DESV(real ? v : null)}"></span>${prev ? `<span class="bala-m" style="left:${w(prev)}%"></span>` : ''}</div>`;
 }
-const etiquetaDesv = (real, prev) => { const v = pct(real, prev), d = real - prev; return !real ? '<small style="color:var(--mut)">sin horas</small>' : !prev ? `<b>${fmtN(real)} h</b> <small>sin previsión</small>` : `<b style="color:${COL_DESV(v)}">${d > 0 ? '+' : ''}${fmtN(d)} h · ${v > 0 ? '+' : ''}${v} %</b>`; };
+const etiquetaDesv = (real, prev, abierta) => { const v = pct(real, prev), d = real - prev; if (abierta && real && prev && real <= prev) return `<b style="color:#3d7bd9">en curso</b> <small>quedan ${fmtN(prev - real)} h</small>`; return !real ? '<small style="color:var(--mut)">sin horas</small>' : !prev ? `<b>${fmtN(real)} h</b> <small>sin previsión</small>` : `<b style="color:${COL_DESV(v)}">${d > 0 ? '+' : ''}${fmtN(d)} h · ${v > 0 ? '+' : ''}${v} %</b>`; };
 function vControl() {
   const M = st.ctlM || 'tarea', P = st.ctlP || '90', desde = P === 'todo' ? '0000' : masDias(hoy, -(+P));
   const ps = D.proyectos.filter(p => p.tareas.length && p.status !== 'Cancelled' && (!st.proyCtl || p.name === st.proyCtl));
   const partes = (D.partes || []).filter(x => f10(x.fecha) >= desde && (!st.proyCtl || x.proyecto === st.proyCtl) && (x.horas || 0) > 0);
   const tareas = ps.flatMap(p => p.tareas.map(t => ({ ...t, p }))).filter(t => (t.expected_time || 0) > 0 || (t.horas_reales || 0) > 0);
-  const conReal = tareas.filter(t => t.horas_reales > 0), hP = conReal.reduce((a, t) => a + (t.expected_time || 0), 0), hR = conReal.reduce((a, t) => a + t.horas_reales, 0), vG = pct(hR, hP);
+  // Una fase sin acabar solo cuenta si ya se ha pasado de lo previsto: si no, aún no se sabe cómo acabará.
+  const cuenta = t => t.status === 'Completed' || (t.horas_reales || 0) > (t.expected_time || 0);
+  const conReal = tareas.filter(t => t.horas_reales > 0 && cuenta(t)), hP = conReal.reduce((a, t) => a + (t.expected_time || 0), 0), hR = conReal.reduce((a, t) => a + t.horas_reales, 0), vG = pct(hR, hP);
   const desv = conReal.filter(t => pct(t.horas_reales, t.expected_time) > 10), muy = conReal.filter(t => pct(t.horas_reales, t.expected_time) > 25);
   const tab = (m, t) => `<button class="${M === m ? 'on' : ''}" data-ctlm="${m}">${t}</button>`;
   let cuerpo = '';
@@ -3904,20 +3906,20 @@ function vControl() {
     const max = Math.max(1, ...xs.map(t => Math.max(t.expected_time || 0, t.horas_reales || 0)));
     cuerpo = xs.length ? `<div class="ctl-lista">${xs.map(t => { const pp = (D.partes || []).filter(x => x.tarea === t.name), quien = [...new Set(pp.map(x => x.montador || x.operario).filter(Boolean))], causas = pp.filter(x => x.causa);
       return `<div class="ctl-fila"><div class="ctl-nom"><button class="lnk" data-tarea="${esc(t.name)}"><b>${esc(sinNum(t.subject))}</b></button><small>${esc(sinDemo(t.p.customer || t.p.name))}${quien.length ? ' · ' + esc(quien.join(', ')) : t.tecnico ? ' · ' + esc(t.tecnico) : ''}</small></div>
-        <div class="ctl-bar">${bala(t.horas_reales || 0, t.expected_time || 0, Math.max(t.horas_reales || 0, t.expected_time || 0) * 1.15 || max)}<small>${fmtN(t.horas_reales || 0)} de ${fmtN(t.expected_time || 0)} h${causas.length ? ` · <span style="color:var(--red)">⚠ ${esc([...new Set(causas.map(x => x.causa))].join(', '))}</span>` : ''}</small></div>
-        <div class="ctl-val">${etiquetaDesv(t.horas_reales || 0, t.expected_time || 0)}</div><div><button data-horas="${esc(t.name)}" title="Apuntar horas en esta fase">+ Horas</button></div></div>`; }).join('')}</div>` : '<p class="vacio">No hay fases con horas previstas.</p>';
+        <div class="ctl-bar">${bala(t.horas_reales || 0, t.expected_time || 0, Math.max(t.horas_reales || 0, t.expected_time || 0) * 1.15 || max, 14, !cuenta(t))}<small>${fmtN(t.horas_reales || 0)} de ${fmtN(t.expected_time || 0)} h${causas.length ? ` · <span style="color:var(--red)">⚠ ${esc([...new Set(causas.map(x => x.causa))].join(', '))}</span>` : ''}</small></div>
+        <div class="ctl-val">${etiquetaDesv(t.horas_reales || 0, t.expected_time || 0, !cuenta(t))}</div><div><button data-horas="${esc(t.name)}" title="Apuntar horas en esta fase">+ Horas</button></div></div>`; }).join('')}</div>` : '<p class="vacio">No hay fases con horas previstas.</p>';
   } else if (M === 'persona') {
     const per = {}; partes.forEach(x => { const n = x.montador || x.operario || 'Sin nombre', o = per[n] = per[n] || { n, h: 0, inc: 0, dias: {}, tar: new Set(), obras: {} }; o.h += x.horas; if (x.causa) o.inc++; o.dias[f10(x.fecha)] = (o.dias[f10(x.fecha)] || 0) + x.horas; if (x.tarea) o.tar.add(x.tarea); const ob = sinDemo(D.proyectos.find(p => p.name === x.proyecto)?.customer || x.proyecto || '—'); o.obras[ob] = (o.obras[ob] || 0) + x.horas; });
     const todasT = D.proyectos.flatMap(p => p.tareas);
-    const xs = Object.values(per).map(o => { const ts = [...o.tar].map(n => todasT.find(t => t.name === n)).filter(t => t && t.expected_time && t.horas_reales), prev = ts.reduce((a, t) => a + t.expected_time, 0), real = ts.reduce((a, t) => a + t.horas_reales, 0); return { ...o, prev, real, v: pct(real, prev), nt: ts.length }; }).sort((a, b) => b.h - a.h);
+    const xs = Object.values(per).map(o => { const ts = [...o.tar].map(n => todasT.find(t => t.name === n)).filter(t => t && t.expected_time && t.horas_reales && (t.status === 'Completed' || t.horas_reales > t.expected_time)), prev = ts.reduce((a, t) => a + t.expected_time, 0), real = ts.reduce((a, t) => a + t.horas_reales, 0); return { ...o, prev, real, v: pct(real, prev), nt: ts.length }; }).sort((a, b) => b.h - a.h);
     const maxH = Math.max(1, ...xs.map(o => o.h)), dias = [...Array(14)].map((_, i) => masDias(hoy, i - 13)), maxD = Math.max(8, ...xs.flatMap(o => Object.values(o.dias)));
     const COLS = ['#3d7bd9', '#7b5ea7', '#2a9d8f', '#e9a03b', '#d1495b', '#6c757d'];
     cuerpo = xs.length ? `<div class="ctl-per">${xs.map(o => { const obras = Object.entries(o.obras).sort((a, b) => b[1] - a[1]);
       return `<div class="box ctl-pcard"><div class="bar" style="margin:0;justify-content:space-between"><b style="font-size:16px">${esc(o.n)}</b><span class="tag" style="background:${COL_DESV(o.v)};color:#fff">${o.v == null ? 'sin previsión' : (o.v > 0 ? '+' : '') + o.v + ' % en sus fases'}</span></div>
-        <div class="ctl-kp"><span><b>${fmtN(o.h)} h</b><small>apuntadas</small></span><span><b>${o.nt}</b><small>fases con dato</small></span><span><b ${o.inc ? 'style="color:var(--red)"' : ''}>${o.inc}</b><small>incidencias</small></span></div>
+        <div class="ctl-kp"><span><b>${fmtN(o.h)} h</b><small>apuntadas</small></span><span><b>${o.nt}</b><small>fases cerradas o pasadas</small></span><span><b ${o.inc ? 'style="color:var(--red)"' : ''}>${o.inc}</b><small>incidencias</small></span></div>
         <small style="color:var(--mut)">Horas por obra</small><div class="ctl-stack" style="width:${Math.max(8, o.h / maxH * 100)}%">${obras.map(([ob, h], i) => `<span style="flex:${h};background:${COLS[i % COLS.length]}" title="${esc(ob)}: ${fmtN(h)} h"></span>`).join('')}</div>
         <div class="ctl-ley">${obras.slice(0, 4).map(([ob, h], i) => `<span><i style="background:${COLS[i % COLS.length]}"></i>${esc(ob)} ${fmtN(h)} h</span>`).join('')}</div>
-        <small style="color:var(--mut)">Últimos 14 días</small><div class="ctl-dias">${dias.map(d => { const h = o.dias[d] || 0; return `<span title="${fmt(d)}: ${fmtN(h)} h" style="height:${h ? Math.max(8, h / maxD * 100) : 3}%;background:${h > 8 ? '#e08e0b' : h ? '#3d7bd9' : 'var(--rule)'}"></span>`; }).join('')}</div>
+        <small style="color:var(--mut)">Últimos 14 días <span style="color:#e08e0b">■</span> más de 8 h</small><div class="ctl-dias">${dias.map(d => { const h = o.dias[d] || 0; return `<span title="${fmt(d)}: ${fmtN(h)} h" style="height:${h ? Math.max(8, h / maxD * 100) : 3}%;background:${h > 8 ? '#e08e0b' : h ? '#3d7bd9' : 'var(--rule)'}"></span>`; }).join('')}</div>
         ${o.prev ? `<small style="color:var(--mut)">Sus fases: previsto frente a real</small>${bala(o.real, o.prev, Math.max(o.real, o.prev))}<small>${fmtN(o.real)} h reales de ${fmtN(o.prev)} h previstas</small>` : ''}</div>`; }).join('')}</div>` : '<p class="vacio">Nadie ha apuntado horas en este periodo. Usa «Registrar horas».</p>';
   } else {
     const cs = {}; partes.filter(x => x.causa).forEach(x => { const c = cs[x.causa] = cs[x.causa] || { c: x.causa, n: 0, h: 0, obras: new Set() }; c.n++; c.h += x.horas || 0; c.obras.add(sinDemo(D.proyectos.find(p => p.name === x.proyecto)?.customer || x.proyecto)); });
@@ -3927,7 +3929,7 @@ function vControl() {
       <p class="lead" style="font-size:13px">Las causas salen de las incidencias de los partes y de los montajes que acabaron tarde. La lista se cambia en Ajustes → Montadores y parámetros.</p>` : '<p class="vacio">Sin incidencias en este periodo.</p>';
   }
   return `<div class="bar" style="margin:0"><h1 style="margin:0">Previsto vs real</h1><button class="pri" data-horas="" style="margin-left:auto">+ Registrar horas</button></div>
-  <p class="lead">Cada fase tiene unas horas previstas; los partes dicen las reales. Gris: lo previsto · color: lo real (azul en lo previsto, naranja +10 %, rojo +25 %, verde por debajo).</p>
+  <p class="lead">Cada fase tiene unas horas previstas; los partes dicen las reales. Gris: lo previsto · color: lo real (azul en lo previsto o en curso, naranja +10 %, rojo +25 %, verde: acabó por debajo). Una fase sin acabar solo cuenta como desviada cuando ya se ha pasado.</p>
   <div class="kpis"><div class="kpi"><small>Desviación global</small><b style="color:${COL_DESV(vG)}">${vG == null ? '—' : (vG > 0 ? '+' : '') + vG + ' %'}</b><span>${fmtN(hR)} h reales de ${fmtN(hP)} h previstas</span></div>
    <div class="kpi"><small>Fases desviadas</small><b ${desv.length ? 'style="color:#e08e0b"' : ''}>${desv.length} <small style="font-size:14px">de ${conReal.length}</small></b><span>${muy.length} muy desviada(s), más del 25 %</span></div>
    <div class="kpi"><small>Horas apuntadas</small><b>${fmtN(partes.reduce((a, x) => a + x.horas, 0))} h</b><span>${partes.length} partes · ${P === 'todo' ? 'todo' : 'últimos ' + P + ' días'}</span></div>
