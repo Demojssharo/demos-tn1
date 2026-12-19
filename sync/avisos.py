@@ -39,10 +39,12 @@ DEFECTO = {
                "cuerpo": "Hola {nombre},\n\nTe confirmamos la visita técnica el {fecha_visita} en {direccion_obra}. Nuestro técnico tomará las medidas y fotos del espacio y te explicará las opciones.\n\nSi necesitas cambiar la hora, responde a este correo.\n\nUn saludo,\nEl equipo de TECNI-VALLÈS"},
     "firma": {"asunto": "Gracias por confiar en TECNI-VALLÈS · pedido {pedido}",
               "cuerpo": "Hola {nombre},\n\nMuchas gracias por confiar en nosotros. Hemos recibido tu oferta firmada y ya hemos abierto el pedido {pedido} por {total} (IVA incluido).\n\nTe adjuntamos la factura proforma del anticipo. En cuanto lo recibamos, encargamos el equipo y te diremos la fecha prevista de montaje.\n\nForma de pago: 50 % a la aceptación, 40 % a la entrega del material y 10 % tras la revisión de la instalación.\n\nUn saludo,\nEl equipo de TECNI-VALLÈS"},
+    "factura": {"asunto": "Tu factura {factura} · TECNI-VALLÈS",
+                "cuerpo": "Hola {nombre},\n\nTe adjuntamos la factura {factura} por {importe_factura}{vence_txt}.\n\n{estado}\n\nPuedes pagarla por transferencia o Bizum indicando el número de factura.\n\nUn saludo,\nAdministración de TECNI-VALLÈS"},
     "vencimiento": {"asunto": "Recordatorio de pago · factura {factura}",
-                    "cuerpo": "Hola {nombre},\n\nTe recordamos que la factura {factura} por {importe} {vence_txt}.\n\nPuedes pagarla por transferencia o Bizum indicando el número de factura. Si ya la has pagado, gracias y disculpa este aviso.\n\nUn saludo,\nAdministración de TECNI-VALLÈS"},
+                    "cuerpo": "Hola {nombre},\n\nTe recordamos que la factura {factura} por {importe} {vence_txt}. Te la adjuntamos de nuevo.\n\n{estado}\n\nPuedes pagarla por transferencia o Bizum indicando el número de factura. Si ya la has pagado, gracias y disculpa este aviso.\n\nUn saludo,\nAdministración de TECNI-VALLÈS"},
     "cobro": {"asunto": "Hemos recibido tu pago · gracias",
-              "cuerpo": "Hola {nombre},\n\nHemos recibido tu pago de {importe}{concepto_txt}. Muchas gracias.\n\nUn saludo,\nAdministración de TECNI-VALLÈS"},
+              "cuerpo": "Hola {nombre},\n\nHemos recibido tu pago de {importe}{concepto_txt}. Muchas gracias.\n\n{estado}\n\nUn saludo,\nAdministración de TECNI-VALLÈS"},
 }
 
 
@@ -126,7 +128,7 @@ def main():
         if ref:
             datos.update({"doctype": ref[0], "name": ref[1]})
         if adjunto:
-            datos.update({"print_format": adjunto, "attach_document_print": 1})
+            datos.update({"attach_document_print": 1, **({"print_format": adjunto} if isinstance(adjunto, str) else {})})
         if SOLO_MOSTRAR:
             print(f"--- {clave} → {para}\n{asunto}\n{cuerpo}\n")
         else:
@@ -139,6 +141,24 @@ def main():
         return p["asunto"].format_map(Rellena(datos)), p["cuerpo"].format_map(Rellena(datos))
 
     activa = lambda k: cfg.get("clientes_activo") and plant.get(k, {}).get("activa", True)
+
+    def estado_cliente(cliente):
+        """Resumen de los pedidos abiertos del cliente: total, facturado, pendiente de pago y por facturar."""
+        sos = lista("Sales Order", ["name", "grand_total", "advance_paid"], [["customer", "=", cliente], ["docstatus", "=", 1], ["status", "not in", ["Closed", "Cancelled"]]], limite=20)
+        sis = lista("Sales Invoice", ["name", "grand_total", "outstanding_amount", "due_date"], [["customer", "=", cliente], ["docstatus", "=", 1], ["is_return", "=", 0]], "due_date asc", 100)
+        if not sos and not sis:
+            return ""
+        tot = sum(x["grand_total"] for x in sos); fac = sum(x["grand_total"] for x in sis); pend = sum(x["outstanding_amount"] for x in sis)
+        lin = ["Estado de tu cuenta con nosotros:"]
+        if tot:
+            lin.append(f"• Importe del pedido: {eur(tot)}")
+        lin += [f"• Facturado: {eur(fac)}", f"• Pagado: {eur(fac - pend)}", f"• Pendiente de pago: {eur(pend)}"]
+        if tot and tot - fac > 1:
+            lin.append(f"• Por facturar (próximos hitos): {eur(tot - fac)}")
+        prox = [x for x in sis if x["outstanding_amount"] > 0.5]
+        if prox:
+            lin.append("Facturas pendientes: " + "; ".join(f"{x['name']} {eur(x['outstanding_amount'])} (vence el {fmt(date.fromisoformat(x['due_date']))})" for x in prox[:5]))
+        return "\n".join(lin)
 
     # ---------------- clientes
     if cfg.get("clientes_activo"):
@@ -161,6 +181,13 @@ def main():
                 email = q.get("contact_email") or (leer("Customer", q["party_name"]).get("email_id") if q.get("party_name") else None)
                 d = {"nombre": (q.get("customer_name") or "").split(" ")[0], "pedido": so[0]["parent"], "oferta": q["name"], "total": eur(q["grand_total"])}
                 enviar(f"firma:{q['name']}", email, *plantilla("firma", d), ref=("Sales Order", so[0]["parent"]), adjunto="Factura proforma TECNI-VALLÈS")
+        if activa("factura"):
+            for f in lista("Sales Invoice", ["name", "customer", "customer_name", "contact_email", "due_date", "grand_total", "outstanding_amount"],
+                           [["company", "=", EMPRESA], ["docstatus", "=", 1], ["is_return", "=", 0], ["modified", ">=", desde]], "modified asc", 300):
+                email = f.get("contact_email") or leer("Customer", f["customer"]).get("email_id")
+                d = {"nombre": (f.get("customer_name") or "").split(" ")[0], "factura": f["name"], "importe_factura": eur(f["grand_total"]),
+                     "vence_txt": f", con vencimiento el {fmt(date.fromisoformat(f['due_date']))}" if f["outstanding_amount"] > 0.5 else " (ya pagada, gracias)", "estado": estado_cliente(f["customer"])}
+                enviar(f"factura:{f['name']}", email, *plantilla("factura", d), ref=("Sales Invoice", f["name"]), adjunto=True)
         if activa("vencimiento") and hora >= 8:
             for f in lista("Sales Invoice", ["name", "customer", "customer_name", "contact_email", "due_date", "outstanding_amount", "grand_total"],
                            [["company", "=", EMPRESA], ["docstatus", "=", 1], ["outstanding_amount", ">", 0.5], ["is_return", "=", 0]], "due_date asc", 500):
@@ -170,13 +197,13 @@ def main():
                     continue
                 email = f.get("contact_email") or leer("Customer", f["customer"]).get("email_id")
                 vence = {"pre": f"vence el {fmt(date.fromisoformat(f['due_date']))}", "hoy": "vence hoy"}.get(etapa, f"venció el {fmt(date.fromisoformat(f['due_date']))} y sigue pendiente")
-                d = {"nombre": (f.get("customer_name") or "").split(" ")[0], "factura": f["name"], "importe": eur(f["outstanding_amount"]), "vence_txt": vence}
-                enviar(f"vencimiento:{f['name']}:{etapa}", email, *plantilla("vencimiento", d), ref=("Sales Invoice", f["name"]))
+                d = {"nombre": (f.get("customer_name") or "").split(" ")[0], "factura": f["name"], "importe": eur(f["outstanding_amount"]), "vence_txt": vence, "estado": estado_cliente(f["customer"])}
+                enviar(f"vencimiento:{f['name']}:{etapa}", email, *plantilla("vencimiento", d), ref=("Sales Invoice", f["name"]), adjunto=True)
         if activa("cobro"):
             for p in lista("Payment Entry", ["name", "party", "party_name", "contact_email", "paid_amount", "reference_no", "posting_date"],
                            [["company", "=", EMPRESA], ["docstatus", "=", 1], ["payment_type", "=", "Receive"], ["party_type", "=", "Customer"], ["creation", ">=", desde]], "creation asc", 300):
                 email = p.get("contact_email") or leer("Customer", p["party"]).get("email_id")
-                d = {"nombre": (p.get("party_name") or "").split(" ")[0], "importe": eur(p["paid_amount"]), "concepto_txt": ""}
+                d = {"nombre": (p.get("party_name") or "").split(" ")[0], "importe": eur(p["paid_amount"]), "concepto_txt": "", "estado": estado_cliente(p["party"])}
                 enviar(f"cobro:{p['name']}", email, *plantilla("cobro", d), ref=("Payment Entry", p["name"]))
 
     # ---------------- equipo
@@ -209,6 +236,24 @@ def main():
                     enviar(f"comercial:{u}:{franja}", u, f"Tus pendientes de hoy ({hora} h) · {len(items)}",
                            "Esto es lo que tienes pendiente:\n\n" + "\n".join(f"• {x}" for x in items[:25]) + f"\n\nÁbrelo en la app: {APP}#hoy", cliente=False)
         if hora == 8:
+            hace7 = (hoy - timedelta(days=7)).isoformat()
+            partes = lista("TV Parte", ["name", "fecha", "montador", "operario", "horas", "proyecto", "tarea", "causa"], [["fecha", ">=", hace7]], "fecha asc", 2000)
+            fases = {t["name"]: t for t in lista("Task", ["name", "subject", "project", "expected_time", "horas_reales", "status"],
+                                                 [["name", "in", list({x["tarea"] for x in partes if x.get("tarea")}) or ["-"]]], limite=1000)}
+            proys = {p["name"]: p for p in lista("Project", ["name", "customer", "project_name"], [["name", "in", list({x["proyecto"] for x in partes if x.get("proyecto")}) or ["-"]]], limite=500)}
+            obra = lambda n: (proys.get(n, {}).get("customer") or proys.get(n, {}).get("project_name") or n or "—")
+            def horas_por_fase(xs):
+                out = {}
+                for x in xs:
+                    k = x.get("tarea") or x.get("proyecto"); out.setdefault(k, {"h": 0, "p": x.get("proyecto"), "c": set()}); out[k]["h"] += x.get("horas") or 0
+                    if x.get("causa"):
+                        out[k]["c"].add(x["causa"])
+                lin = []
+                for k, o in out.items():
+                    t = fases.get(k, {}); prev, real = t.get("expected_time") or 0, t.get("horas_reales") or 0
+                    desv = f" · fase: {real:g} de {prev:g} h previstas" + (f" (+{round((real - prev) / prev * 100)} %)" if prev and real > prev else "") if prev else ""
+                    lin.append(f"• {obra(o['p'])} · {t.get('subject', 'sin fase')}: {o['h']:g} h{desv}" + (f" · incidencia: {', '.join(o['c'])}" if o["c"] else ""))
+                return lin
             monts = lista("TV Montador", ["name", "nombre", "email", "usuario", "activo"], [["activo", "=", 1]])
             tareas = lista("Task", ["name", "subject", "project", "exp_start_date", "exp_end_date", "status", "tecnico"],
                            [["exp_start_date", "<=", hoy.isoformat()], ["exp_end_date", ">=", hoy.isoformat()], ["status", "not in", ["Completed", "Cancelled"]], ["tecnico", "is", "set"]], limite=500)
@@ -221,9 +266,23 @@ def main():
                 for t in ts:
                     p = leer("Project", t["project"]) if t.get("project") else {}
                     lin.append(f"• {t['subject']} · {p.get('customer') or p.get('project_name') or t.get('project')}" + (f"\n  Nota: {p['nota_montaje']}" if p.get("nota_montaje") else ""))
+                mias = [x for x in partes if (x.get("montador") or x.get("operario")) == m["nombre"]]
+                horas = horas_por_fase(mias)
                 enviar(f"operario:{m['name']}:{hoy.isoformat()}", para, f"Tu trabajo de hoy · {fmt(hoy)}",
                        f"Buenos días, {m['nombre']}.\n\nHoy te toca:\n\n" + "\n".join(lin) +
-                       f"\n\nAl llegar ficha la entrada y pulsa «He empezado»; al acabar, rellena el parte: {APP}#mismontajes", cliente=False)
+                       (f"\n\nTus horas apuntadas en los últimos 7 días ({sum(x.get('horas') or 0 for x in mias):g} h):\n" + "\n".join(horas) if horas else "\n\nNo tienes horas apuntadas en los últimos 7 días.") +
+                       f"\n\nTu zona en la app (fichar, partes y horas): {APP}#mismontajes", cliente=False)
+            # Responsables de obra (jefe de proyectos, dirección, administrador): horas apuntadas ayer por obra y fase, con lo que se desvía.
+            resp = [u for u, ts in jsn(aj.get("usuarios_tipo"), {}).items() if set(ts) & {"proyectos", "direccion", "administrador"}] or [dir_email]
+            ayer = [x for x in partes if x["fecha"][:10] == (hoy - timedelta(days=1)).isoformat()]
+            if ayer:
+                quien = {}
+                for x in ayer:
+                    quien[x.get("montador") or x.get("operario") or "—"] = quien.get(x.get("montador") or x.get("operario") or "—", 0) + (x.get("horas") or 0)
+                cuerpo = (f"Horas apuntadas ayer: {sum(quien.values()):g} h\n\nPor persona:\n" + "\n".join(f"• {k}: {v:g} h" for k, v in sorted(quien.items(), key=lambda i: -i[1])) +
+                          "\n\nPor obra y fase:\n" + "\n".join(horas_por_fase(ayer)) + f"\n\nVer previsto frente a real: {APP}#control")
+                for u in resp:
+                    enviar(f"horas:{u}:{hoy.isoformat()}", u, f"Horas de ayer por obra · {fmt(hoy - timedelta(days=1))}", cuerpo, cliente=False)
 
     # limpieza: se guardan 120 días
     corte = (hoy - timedelta(days=120)).isoformat()
