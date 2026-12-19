@@ -1,0 +1,30 @@
+# Ciclo de prueba de los mensajes y avisos: prepara datos «(Prueba)», activa los avisos en modo prueba y los ejecuta.
+# Lánzalo a mano (Run workflow). Con «limpiar» = 1 deshace los datos de prueba y vuelve a desactivar los avisos.
+name: Ciclo de prueba de avisos
+on:
+  workflow_dispatch:
+    inputs:
+      limpiar:
+        description: "1 = deshacer los datos de prueba"
+        required: false
+      hora:
+        description: "Hora simulada para los resúmenes (8, 14 o 16)"
+        required: false
+        default: "8"
+concurrency:
+  group: avisos
+jobs:
+  ciclo:
+    runs-on: ubuntu-latest
+    env:
+      ERPNEXT_URL: ${{ secrets.ERPNEXT_URL }}
+      ERPNEXT_API_KEY: ${{ secrets.ERPNEXT_API_KEY }}
+      ERPNEXT_API_SECRET: ${{ secrets.ERPNEXT_API_SECRET }}
+      LIMPIAR: ${{ inputs.limpiar }}
+      FORZAR_HORA: ${{ inputs.hora }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests
+      - run: python sync/ciclo_prueba_avisos.py
