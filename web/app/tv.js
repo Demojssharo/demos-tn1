@@ -1744,7 +1744,7 @@ async function facturaReparacion(name) {
     r.cliente = ya?.name || (await crear({ doctype: 'Customer', customer_name: r.nombre, customer_type: 'Individual', customer_group: 'Individual', territory: 'Spain', mobile_no: r.telefono || null, email_id: r.email || null }).catch(async () => crear({ doctype: 'Customer', customer_name: r.nombre }))).name;
     await fijar('TV Reparacion', name, { cliente: r.cliente }); }
   const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null), k = 1 + margenRep() / 100;
-  const items = [{ item_code: 'TV-REP', qty: r.horas || 1, rate: tarifaRep(), price_list_rate: tarifaRep(), description: `${r.tipo} ${r.name}: ${r.trabajo || r.averia || ''}`.slice(0, 500) },
+  const items = [{ item_code: 'TV-REP', qty: 1, rate: Math.round((r.horas || 1) * tarifaRep() * 100) / 100, price_list_rate: Math.round((r.horas || 1) * tarifaRep() * 100) / 100, description: `Mano de obra: ${fmtN(r.horas || 1)} h × ${eur(tarifaRep())}/h · ${r.tipo} ${r.name}: ${r.trabajo || r.averia || ''}`.slice(0, 500) },
     ...matsDe(r).map(m => ({ item_code: m.item_code, qty: m.qty, rate: Math.round((m.coste || 0) * k * 100) / 100, update_stock: 0, description: m.item_name }))];
   const si = await crear({ doctype: 'Sales Invoice', company: CFG.empresa, customer: r.cliente, posting_date: hoy, set_posting_time: 1, currency: 'EUR', selling_price_list: CFG.tarifa, remarks: `Reparación ${r.name}`, items,
     ...(tax ? { taxes_and_charges: tax.name, taxes: tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center })) } : {}) });
