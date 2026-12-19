@@ -41,6 +41,9 @@ def diagnostico():
     print(f"  servidor: {u.scheme}://{'*' * 3}{u.netloc[-16:]}{u.path or ''}")
     r = S.get(f"{URL}/api/method/frappe.auth.get_logged_user", timeout=30)
     print(f"  respuesta: {r.status_code} {r.text[:120]}")
+    if r.status_code == 401:
+        r2 = requests.get(f"{URL}/api/method/frappe.auth.get_logged_user", headers={"Authorization": f"token {_S}:{_K}"}, timeout=30)
+        print(f"  con clave y secreto intercambiados: {r2.status_code}" + (" → ESTÁN AL REVÉS en GitHub" if r2.status_code == 200 else " (tampoco)"))
     return r.status_code == 200
 S.headers["Accept"] = "application/json"
 EMPRESA = "TECNI-VALLES ASCENSORES, SL"
