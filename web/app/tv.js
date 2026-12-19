@@ -535,6 +535,13 @@ html.tv-on, html.tv-on body{overflow:hidden!important}
 #tv button.opc.on{border:2px solid var(--ink);padding:6px 13px;background:var(--soft);font-weight:700}
 #tv button.opc small{color:var(--mut);font-weight:500;margin-left:4px}
 #tv .sw{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.2);vertical-align:-3px;margin-right:7px}
+#tv .bala{position:relative;background:transparent;border-radius:4px;overflow:visible;margin:2px 0}#tv .bala-p{position:absolute;left:0;top:0;bottom:0;background:var(--rule);border-radius:4px}#tv .bala-r{position:absolute;left:0;top:22%;bottom:22%;border-radius:3px}#tv .bala-m{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+#tv .ctl-lista{display:grid;gap:2px;margin-top:10px}#tv .ctl-fila{display:grid;grid-template-columns:minmax(150px,1.3fr) 3fr minmax(110px,auto) auto;gap:12px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--rule)}#tv .ctl-nom{display:flex;flex-direction:column}#tv .ctl-nom small,#tv .ctl-bar small{color:var(--mut)}#tv .ctl-val{text-align:right;white-space:nowrap}
+#tv .ctl-per{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:10px}#tv .ctl-pcard{display:flex;flex-direction:column;gap:6px}#tv .ctl-kp{display:flex;gap:18px}#tv .ctl-kp span{display:flex;flex-direction:column}#tv .ctl-kp b{font-size:20px}#tv .ctl-kp small{color:var(--mut);font-size:11px}
+#tv .ctl-stack{display:flex;height:12px;border-radius:4px;overflow:hidden}#tv .ctl-ley{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--mut)}#tv .ctl-ley i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+#tv .ctl-dias{display:flex;align-items:flex-end;gap:3px;height:40px}#tv .ctl-dias span{flex:1;border-radius:2px 2px 0 0}#tv .ctl-prev{background:var(--soft,#f6f7f9);border-radius:8px;padding:10px 12px;margin:10px 0;display:flex;flex-direction:column;gap:4px}#tv .ctl-prev:empty{display:none}
+#tv .chips{display:flex;flex-wrap:wrap;gap:6px}#tv .chips.grandes .chip{min-width:56px;min-height:44px;font-size:16px}
+@media (max-width:700px){#tv .ctl-fila{grid-template-columns:1fr auto;}#tv .ctl-bar{grid-column:1/-1;order:3}}
 #tv .galeria{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}#tv .galeria img{width:84px;height:63px;object-fit:cover;border-radius:6px;border:1px solid var(--rule)}
 #tv button.opc:has(.opc-img){width:150px;text-align:left;vertical-align:top}#tv .opc-img{display:block;width:100%;height:64px;object-fit:cover;border-radius:6px;margin:0 0 6px}
 #tv .dossier{max-width:820px;background:#fff;color:#111;padding:28px 32px;border:1px solid var(--rule);border-radius:10px}#tv .dossier h2{margin:22px 0 8px;font-size:17px;border-bottom:1px solid #ddd;padding-bottom:4px}
@@ -3873,24 +3880,95 @@ function desvTxt(t) {
 }
 const claseDesv = v => v == null ? '' : v > 10 ? 'desv-mal' : v < -10 ? 'desv-bien' : '';
 function celdaDesv(r, p, fmtv) { const v = pct(r, p); return `<td class="n ${r ? claseDesv(v) : ''}">${r && p ? `${v > 0 ? '+' : ''}${v} %` : '—'}</td>`; }
+// Previsto vs real, en gráfico: por fase, por persona y por causa. Las horas reales salen de los partes (TV Parte);
+// se apuntan con «Registrar horas» (obra → fase → persona → horas → incidencia), que enseña al momento cómo queda la fase.
+const COL_DESV = v => v == null ? '#9aa4b2' : v > 25 ? '#c62828' : v > 10 ? '#e08e0b' : v < -10 ? '#2e7d32' : '#3d7bd9';
+const TXT_DESV = v => v == null ? 'sin dato' : v > 25 ? 'muy desviada' : v > 10 ? 'algo desviada' : v < -10 ? 'por debajo' : 'en lo previsto';
+// Barra bala: el trazo gris es lo previsto; la barra de color, lo real; la línea negra marca el 100 %.
+function bala(real, prev, max, alto = 14) {
+  const w = x => max ? Math.min(100, x / max * 100) : 0, v = pct(real, prev);
+  return `<div class="bala" style="height:${alto}px" title="${fmtN(real)} h reales de ${fmtN(prev)} h previstas"><span class="bala-p" style="width:${w(prev)}%"></span><span class="bala-r" style="width:${w(real)}%;background:${COL_DESV(real ? v : null)}"></span>${prev ? `<span class="bala-m" style="left:${w(prev)}%"></span>` : ''}</div>`;
+}
+const etiquetaDesv = (real, prev) => { const v = pct(real, prev), d = real - prev; return !real ? '<small style="color:var(--mut)">sin horas</small>' : !prev ? `<b>${fmtN(real)} h</b> <small>sin previsión</small>` : `<b style="color:${COL_DESV(v)}">${d > 0 ? '+' : ''}${fmtN(d)} h · ${v > 0 ? '+' : ''}${v} %</b>`; };
 function vControl() {
-  const ps = D.proyectos.filter(p => p.tareas.length && (!st.proyCtl || p.name === st.proyCtl));
-  const todas = ps.flatMap(p => p.tareas), suma = (k, xs = todas) => xs.reduce((a, t) => a + (+t[k] || 0), 0);
-  const conReal = todas.filter(t => t.horas_reales || t.coste_real);
-  const peores = conReal.map(t => ({ t, v: pct(t.horas_reales || 0, t.expected_time || 0) })).filter(x => x.v != null && x.v > 10).sort((a, b) => b.v - a.v).slice(0, 5);
-  const fila = t => `<tr><td><button class="lnk" data-tarea="${esc(t.name)}">${esc(sinNum(t.subject))}</button><br><small style="color:#666">${esc(t.type || '')}${t.tecnico ? ' · ' + esc(t.tecnico) : ''}</small></td>
-    <td class="n">${t.expected_time || '—'}</td><td class="n"><input class="ctl" data-ctl="horas_reales" data-t="${esc(t.name)}" type="number" min="0" step="0.5" value="${t.horas_reales || ''}" placeholder="0" aria-label="Horas reales"></td>${celdaDesv(t.horas_reales, t.expected_time)}
-    <td class="n">${t.coste_previsto ? eur(t.coste_previsto) : '—'}</td><td class="n"><input class="ctl" data-ctl="coste_real" data-t="${esc(t.name)}" type="number" min="0" step="1" value="${t.coste_real || ''}" placeholder="0" aria-label="Coste real"></td>${celdaDesv(t.coste_real, t.coste_previsto)}</tr>`;
-  const tot = (xs, txt) => `<tr class="tot"><td>${txt}</td><td class="n">${suma('expected_time', xs)}</td><td class="n">${suma('horas_reales', xs) || '—'}</td>${celdaDesv(suma('horas_reales', xs), suma('expected_time', xs.filter(t => t.horas_reales)))}<td class="n">${eur(suma('coste_previsto', xs))}</td><td class="n">${suma('coste_real', xs) ? eur(suma('coste_real', xs)) : '—'}</td>${celdaDesv(suma('coste_real', xs), suma('coste_previsto', xs.filter(t => t.coste_real)))}</tr>`;
-  return `<h1>Previsto vs real</h1><p class="lead">Horas y coste previstos de cada fase frente a lo real. Escribe las horas o el coste real en la tabla y se guarda al salir de la casilla. La desviación se calcula solo sobre las fases que ya tienen dato real. Rojo: más de un 10 % por encima de lo previsto.</p>
-  <div class="kpis"><div class="kpi"><small>Horas previstas</small><b>${suma('expected_time')}</b><span>en ${todas.length} fases</span></div>
-   <div class="kpi"><small>Horas reales</small><b>${suma('horas_reales') || '—'}</b>${(() => { const v = pct(suma('horas_reales'), suma('expected_time', todas.filter(t => t.horas_reales))); return v == null || !suma('horas_reales') ? '<span class="d na">sin datos reales</span>' : `<span class="d ${v > 0 ? 'down' : 'up'}">${v > 0 ? '+' : ''}${v} % vs previsto</span>`; })()}</div>
-   <div class="kpi"><small>Coste previsto</small><b>${eur(suma('coste_previsto'))}</b><span>desde la lista de materiales</span></div>
-   <div class="kpi"><small>Coste real</small><b>${suma('coste_real') ? eur(suma('coste_real')) : '—'}</b>${(() => { const v = pct(suma('coste_real'), suma('coste_previsto', todas.filter(t => t.coste_real))); return v == null || !suma('coste_real') ? '<span class="d na">sin datos reales</span>' : `<span class="d ${v > 0 ? 'down' : 'up'}">${v > 0 ? '+' : ''}${v} % vs previsto</span>`; })()}</div></div>
-  ${peores.length ? `<div class="aviso" style="margin-top:14px"><b>Mayores desviaciones de horas:</b> ${peores.map(x => `${esc(sinNum(x.t.subject))} (${esc(sinDemo(D.proyectos.find(p => p.name === x.t.project)?.customer))}): ${x.t.horas_reales} h de ${x.t.expected_time} h, +${x.v} %`).join(' · ')}</div>` : ''}
-  <div class="bar" style="margin-top:16px"><select data-proyctl style="max-width:360px"><option value="">Todos los proyectos</option>${D.proyectos.filter(p => p.tareas.length).map(p => `<option value="${esc(p.name)}" ${st.proyCtl === p.name ? 'selected' : ''}>${esc(sinDemo(p.customer))} · ${esc(p.name)}</option>`).join('')}</select></div>
-  ${ps.map(p => `<h2>${esc(sinDemo(p.customer))} <small style="font-weight:400;color:#666">${enlaceErp('project/' + encodeURIComponent(p.name), p.name)} · ${esc(p.project_name.split(' · ')[0])}</small></h2>
-   <div class="scroll"><table class="ctl-t"><tr><th>Fase</th><th class="n">Horas prev.</th><th class="n">Horas reales</th><th class="n">Desv.</th><th class="n">Coste prev.</th><th class="n">Coste real</th><th class="n">Desv.</th></tr>${p.tareas.map(fila).join('')}${tot(p.tareas, 'Total proyecto')}</table></div>`).join('')}`;
+  const M = st.ctlM || 'tarea', P = st.ctlP || '90', desde = P === 'todo' ? '0000' : masDias(hoy, -(+P));
+  const ps = D.proyectos.filter(p => p.tareas.length && p.status !== 'Cancelled' && (!st.proyCtl || p.name === st.proyCtl));
+  const partes = (D.partes || []).filter(x => f10(x.fecha) >= desde && (!st.proyCtl || x.proyecto === st.proyCtl) && (x.horas || 0) > 0);
+  const tareas = ps.flatMap(p => p.tareas.map(t => ({ ...t, p }))).filter(t => (t.expected_time || 0) > 0 || (t.horas_reales || 0) > 0);
+  const conReal = tareas.filter(t => t.horas_reales > 0), hP = conReal.reduce((a, t) => a + (t.expected_time || 0), 0), hR = conReal.reduce((a, t) => a + t.horas_reales, 0), vG = pct(hR, hP);
+  const desv = conReal.filter(t => pct(t.horas_reales, t.expected_time) > 10), muy = conReal.filter(t => pct(t.horas_reales, t.expected_time) > 25);
+  const tab = (m, t) => `<button class="${M === m ? 'on' : ''}" data-ctlm="${m}">${t}</button>`;
+  let cuerpo = '';
+  if (M === 'tarea') {
+    const xs = tareas.slice().sort((a, b) => ((pct(b.horas_reales, b.expected_time) ?? -999) - (pct(a.horas_reales, a.expected_time) ?? -999)));
+    const max = Math.max(1, ...xs.map(t => Math.max(t.expected_time || 0, t.horas_reales || 0)));
+    cuerpo = xs.length ? `<div class="ctl-lista">${xs.map(t => { const pp = (D.partes || []).filter(x => x.tarea === t.name), quien = [...new Set(pp.map(x => x.montador || x.operario).filter(Boolean))], causas = pp.filter(x => x.causa);
+      return `<div class="ctl-fila"><div class="ctl-nom"><button class="lnk" data-tarea="${esc(t.name)}"><b>${esc(sinNum(t.subject))}</b></button><small>${esc(sinDemo(t.p.customer || t.p.name))}${quien.length ? ' · ' + esc(quien.join(', ')) : t.tecnico ? ' · ' + esc(t.tecnico) : ''}</small></div>
+        <div class="ctl-bar">${bala(t.horas_reales || 0, t.expected_time || 0, max)}<small>${fmtN(t.horas_reales || 0)} de ${fmtN(t.expected_time || 0)} h${causas.length ? ` · <span style="color:var(--red)">⚠ ${esc([...new Set(causas.map(x => x.causa))].join(', '))}</span>` : ''}</small></div>
+        <div class="ctl-val">${etiquetaDesv(t.horas_reales || 0, t.expected_time || 0)}</div><div><button data-horas="${esc(t.name)}" title="Apuntar horas en esta fase">+ Horas</button></div></div>`; }).join('')}</div>` : '<p class="vacio">No hay fases con horas previstas.</p>';
+  } else if (M === 'persona') {
+    const per = {}; partes.forEach(x => { const n = x.montador || x.operario || 'Sin nombre', o = per[n] = per[n] || { n, h: 0, inc: 0, dias: {}, tar: new Set(), obras: {} }; o.h += x.horas; if (x.causa) o.inc++; o.dias[f10(x.fecha)] = (o.dias[f10(x.fecha)] || 0) + x.horas; if (x.tarea) o.tar.add(x.tarea); const ob = sinDemo(D.proyectos.find(p => p.name === x.proyecto)?.customer || x.proyecto || '—'); o.obras[ob] = (o.obras[ob] || 0) + x.horas; });
+    const todasT = D.proyectos.flatMap(p => p.tareas);
+    const xs = Object.values(per).map(o => { const ts = [...o.tar].map(n => todasT.find(t => t.name === n)).filter(t => t && t.expected_time && t.horas_reales), prev = ts.reduce((a, t) => a + t.expected_time, 0), real = ts.reduce((a, t) => a + t.horas_reales, 0); return { ...o, prev, real, v: pct(real, prev), nt: ts.length }; }).sort((a, b) => b.h - a.h);
+    const maxH = Math.max(1, ...xs.map(o => o.h)), dias = [...Array(14)].map((_, i) => masDias(hoy, i - 13)), maxD = Math.max(8, ...xs.flatMap(o => Object.values(o.dias)));
+    const COLS = ['#3d7bd9', '#7b5ea7', '#2a9d8f', '#e9a03b', '#d1495b', '#6c757d'];
+    cuerpo = xs.length ? `<div class="ctl-per">${xs.map(o => { const obras = Object.entries(o.obras).sort((a, b) => b[1] - a[1]);
+      return `<div class="box ctl-pcard"><div class="bar" style="margin:0;justify-content:space-between"><b style="font-size:16px">${esc(o.n)}</b><span class="tag" style="background:${COL_DESV(o.v)};color:#fff">${o.v == null ? 'sin previsión' : (o.v > 0 ? '+' : '') + o.v + ' % en sus fases'}</span></div>
+        <div class="ctl-kp"><span><b>${fmtN(o.h)} h</b><small>apuntadas</small></span><span><b>${o.nt}</b><small>fases con dato</small></span><span><b ${o.inc ? 'style="color:var(--red)"' : ''}>${o.inc}</b><small>incidencias</small></span></div>
+        <small style="color:var(--mut)">Horas por obra</small><div class="ctl-stack" style="width:${Math.max(8, o.h / maxH * 100)}%">${obras.map(([ob, h], i) => `<span style="flex:${h};background:${COLS[i % COLS.length]}" title="${esc(ob)}: ${fmtN(h)} h"></span>`).join('')}</div>
+        <div class="ctl-ley">${obras.slice(0, 4).map(([ob, h], i) => `<span><i style="background:${COLS[i % COLS.length]}"></i>${esc(ob)} ${fmtN(h)} h</span>`).join('')}</div>
+        <small style="color:var(--mut)">Últimos 14 días</small><div class="ctl-dias">${dias.map(d => { const h = o.dias[d] || 0; return `<span title="${fmt(d)}: ${fmtN(h)} h" style="height:${h ? Math.max(8, h / maxD * 100) : 3}%;background:${h > 8 ? '#e08e0b' : h ? '#3d7bd9' : 'var(--rule)'}"></span>`; }).join('')}</div>
+        ${o.prev ? `<small style="color:var(--mut)">Sus fases: previsto frente a real</small>${bala(o.real, o.prev, Math.max(o.real, o.prev))}<small>${fmtN(o.real)} h reales de ${fmtN(o.prev)} h previstas</small>` : ''}</div>`; }).join('')}</div>` : '<p class="vacio">Nadie ha apuntado horas en este periodo. Usa «Registrar horas».</p>';
+  } else {
+    const cs = {}; partes.filter(x => x.causa).forEach(x => { const c = cs[x.causa] = cs[x.causa] || { c: x.causa, n: 0, h: 0, obras: new Set() }; c.n++; c.h += x.horas || 0; c.obras.add(sinDemo(D.proyectos.find(p => p.name === x.proyecto)?.customer || x.proyecto)); });
+    const ret = D.proyectos.flatMap(p => p.tareas.filter(t => t.causa_retraso).map(t => t.causa_retraso)); ret.forEach(c => { (cs[c] = cs[c] || { c, n: 0, h: 0, obras: new Set() }).n++; });
+    const xs = Object.values(cs).sort((a, b) => b.n - a.n), max = Math.max(1, ...xs.map(c => c.n));
+    cuerpo = xs.length ? `<div class="ctl-lista">${xs.map(c => `<div class="ctl-fila" style="grid-template-columns:minmax(160px,1.2fr) 3fr auto"><div class="ctl-nom"><b>${esc(c.c)}</b><small>${esc([...c.obras].filter(Boolean).slice(0, 3).join(', '))}</small></div><div class="ctl-bar"><div class="bala" style="height:16px"><span class="bala-r" style="width:${c.n / max * 100}%;background:#c62828"></span></div></div><div class="ctl-val"><b>${c.n}</b> <small>vez/veces${c.h ? ` · ${fmtN(c.h)} h` : ''}</small></div></div>`).join('')}</div>
+      <p class="lead" style="font-size:13px">Las causas salen de las incidencias de los partes y de los montajes que acabaron tarde. La lista se cambia en Ajustes → Montadores y parámetros.</p>` : '<p class="vacio">Sin incidencias en este periodo.</p>';
+  }
+  return `<div class="bar" style="margin:0"><h1 style="margin:0">Previsto vs real</h1><button class="pri" data-horas="" style="margin-left:auto">+ Registrar horas</button></div>
+  <p class="lead">Cada fase tiene unas horas previstas; los partes dicen las reales. Gris: lo previsto · color: lo real (azul en lo previsto, naranja +10 %, rojo +25 %, verde por debajo).</p>
+  <div class="kpis"><div class="kpi"><small>Desviación global</small><b style="color:${COL_DESV(vG)}">${vG == null ? '—' : (vG > 0 ? '+' : '') + vG + ' %'}</b><span>${fmtN(hR)} h reales de ${fmtN(hP)} h previstas</span></div>
+   <div class="kpi"><small>Fases desviadas</small><b ${desv.length ? 'style="color:#e08e0b"' : ''}>${desv.length} <small style="font-size:14px">de ${conReal.length}</small></b><span>${muy.length} muy desviada(s), más del 25 %</span></div>
+   <div class="kpi"><small>Horas apuntadas</small><b>${fmtN(partes.reduce((a, x) => a + x.horas, 0))} h</b><span>${partes.length} partes · ${P === 'todo' ? 'todo' : 'últimos ' + P + ' días'}</span></div>
+   <div class="kpi"><small>Incidencias</small><b ${partes.some(x => x.causa) ? 'style="color:var(--red)"' : ''}>${partes.filter(x => x.causa).length}</b><span>en los partes</span></div></div>
+  <div class="bar" style="margin-top:12px"><div class="tabs" style="margin:0">${tab('tarea', 'Por fase')}${tab('persona', 'Por persona')}${tab('causa', 'Por causa')}</div>
+   <select data-proyctl style="max-width:280px;margin-left:auto"><option value="">Todas las obras</option>${D.proyectos.filter(p => p.tareas.length).map(p => `<option value="${esc(p.name)}" ${st.proyCtl === p.name ? 'selected' : ''}>${esc(sinDemo(p.customer))} · ${esc(p.name)}</option>`).join('')}</select>
+   <select data-ctlp>${[['30', 'Último mes'], ['90', 'Últimos 3 meses'], ['365', 'Último año'], ['todo', 'Todo']].map(([v, t]) => `<option value="${v}" ${P === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+  ${cuerpo}`;
+}
+// Registrar horas: todo con toques grandes (sirve en el móvil). Muestra cómo queda la fase antes de guardar y pide la causa si se pasa.
+function formHoras(tid) {
+  const t0 = tid && D.proyectos.flatMap(p => p.tareas).find(x => x.name === tid);
+  const obras = D.proyectos.filter(p => p.status === 'Open' && p.tareas.length);
+  const s = { obra: t0?.project || st.proyCtl || '', tarea: t0?.name || '', quien: t0?.tecnico || (D.montadores || []).find(a => a.usuario === USUARIO.id)?.nombre || '', horas: 0 };
+  const chips = (k, xs, cls = '') => `<div class="chips ${cls}">${xs.map(([v, txt]) => `<button type="button" class="chip ${s[k] === v ? 'on' : ''}" data-hsel="${k}" data-hval="${esc(v)}">${txt}</button>`).join('')}</div>`;
+  const pinta = () => {
+    const p = D.proyectos.find(x => x.name === s.obra), t = p?.tareas.find(x => x.name === s.tarea), nuevo = (t?.horas_reales || 0) + s.horas, v = pct(nuevo, t?.expected_time || 0);
+    const c = document.querySelector('.cajon form'); if (!c) return;
+    c.querySelector('[data-hp="obra"]').innerHTML = chips('obra', obras.map(x => [x.name, esc(sinDemo(x.customer || x.name))]));
+    c.querySelector('[data-hp="tarea"]').innerHTML = p ? chips('tarea', p.tareas.filter(x => x.status !== 'Cancelled').map(x => [x.name, esc(sinNum(x.subject)) + (x.expected_time ? ` <small>${fmtN(x.horas_reales || 0)}/${fmtN(x.expected_time)} h</small>` : '')])) : '<small style="color:var(--mut)">Elige primero la obra</small>';
+    c.querySelector('[data-hp="quien"]').innerHTML = chips('quien', (D.montadores || []).filter(m => m.activo).map(m => [m.nombre, esc(m.nombre)]));
+    c.querySelector('[data-hp="horas"]').innerHTML = chips('horas', [0.5, 1, 2, 4, 6, 8, 10].map(h => [h, fmtN(h) + ' h']), 'grandes');
+    c.querySelector('[data-hp="prev"]').innerHTML = t ? `<b>${esc(sinNum(t.subject))}</b>: ${fmtN(t.horas_reales || 0)} h + ${fmtN(s.horas)} h = <b>${fmtN(nuevo)} h</b> de ${fmtN(t.expected_time || 0)} previstas ${bala(nuevo, t.expected_time || 0, Math.max(nuevo, t.expected_time || 0, 1), 18)}<span style="color:${COL_DESV(t.expected_time ? v : null)};font-weight:700">${t.expected_time ? `${v > 0 ? '+' : ''}${v} % · ${TXT_DESV(v)}` : 'sin horas previstas'}</span>` : '';
+    const causa = c.querySelector('[data-hp="causa"]'); causa.hidden = !(t && t.expected_time && v > 10);
+    c.querySelector('[name=horas_otro]').value = [0.5, 1, 2, 4, 6, 8, 10].includes(s.horas) ? '' : (s.horas || '');
+  };
+  abrirCajon('Registrar horas', `<h3 style="margin:0 0 6px">1 · Obra</h3><div data-hp="obra"></div><h3 style="margin:12px 0 6px">2 · Fase</h3><div data-hp="tarea"></div>
+   <h3 style="margin:12px 0 6px">3 · Quién</h3><div data-hp="quien"></div><h3 style="margin:12px 0 6px">4 · Horas</h3><div data-hp="horas"></div>
+   <div class="dos"><label>Otra cantidad<input name="horas_otro" type="number" min="0" max="16" step="0.25" inputmode="decimal"></label><label>Día<input name="fecha" type="date" value="${hoy}" max="${hoy}"></label></div>
+   <div class="ctl-prev" data-hp="prev"></div>
+   <div data-hp="causa" hidden><h3 style="margin:12px 0 6px">5 · ¿Qué ha pasado? <small style="font-weight:400">la fase se pasa de lo previsto</small></h3><select name="causa"><option value="">Nada especial</option>${causasRetraso().map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+   <label>Qué se ha hecho <small>opcional</small><select name="actividad">${ACTIVIDADES.map(a => `<option>${a}</option>`).join('')}</select></label>
+   <label>Nota <small>opcional; obligatoria si hay causa</small><textarea name="nota" rows="2"></textarea></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar horas</button>`,
+  async f => { const p = D.proyectos.find(x => x.name === s.obra), t = p?.tareas.find(x => x.name === s.tarea), h = +f.horas_otro.value || s.horas;
+    if (!t) throw new Error('Elige la obra y la fase'); if (!s.quien) throw new Error('Elige quién ha trabajado'); if (!h) throw new Error('Elige las horas');
+    if (f.causa.value && !f.nota.value.trim()) throw new Error('Cuenta en la nota qué ha pasado');
+    await crearParte({ t, mon: montadorDe(s.quien), fecha: f.fecha.value || hoy, horas: h, actividad: f.actividad.value, causa: f.causa.value, nota: f.nota.value, origen: 'App · ' + (USUARIO.nombre || USUARIO.id) });
+    await recargar(); await sincronizarObras(); await recargar(); toast(`${fmtN(h)} h apuntadas en ${sinNum(t.subject)}`); },
+  cajon => { pinta(); cajon.addEventListener('click', e => { const b = e.target.closest('[data-hsel]'); if (!b) return; const k = b.dataset.hsel; s[k] = k === 'horas' ? +b.dataset.hval : b.dataset.hval; if (k === 'obra') s.tarea = ''; pinta(); });
+    cajon.querySelector('[name=horas_otro]').addEventListener('input', e => { s.horas = +e.target.value || 0; const c = cajon.querySelector('[data-hp="prev"]'); pinta(); cajon.querySelector('[name=horas_otro]').focus(); }); });
 }
 // Rellena el presupuesto que falte: horas desde la plantilla; coste desde la lista de materiales del producto.
 const HORAS_POR_FASE = [[/^01|firma/i, 2], [/^02|pedido a f/i, 3], [/^03|ingenier/i, 12], [/^04|fabricaci/i, 0], [/^05|control de calidad/i, 2], [/^06|obra civil/i, 24], [/^07|entrega/i, 4], [/^08b|pintura/i, 12], [/^08|montaje (mec|del)/i, 32], [/^09|puesta en marcha/i, 6], [/^10|legalizaci/i, 6], [/visita t/i, 3]];
@@ -5052,7 +5130,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-repedit],[data-repcita],[data-repparte],[data-repfac],[data-repf],[data-recibirpo],[data-stpedir],[data-stajustar],[data-msgprueba],[data-msgdef],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-ctlm],[data-horas],[data-repedit],[data-repcita],[data-repparte],[data-repfac],[data-repf],[data-recibirpo],[data-stpedir],[data-stajustar],[data-msgprueba],[data-msgdef],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -5097,6 +5175,8 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.tipou) formTipoUsuario(ds.tipou);
+    else if (ds.ctlm) { st.ctlM = ds.ctlm; pintar(); }
+    else if (ds.horas !== undefined && e.target.closest('[data-horas]')) formHoras(ds.horas);
     else if (ds.repedit) formReparacion(ds.repedit);
     else if (ds.repcita) formCitaRep(ds.repcita);
     else if (ds.repparte) accion(() => formParteRep(ds.repparte));
@@ -5254,6 +5334,7 @@ function eventos() {
     if (e.target.matches('[data-balf]')) { st.balF = e.target.value || hoy; pintar(); return; }
     if (e.target.matches('[data-balc]')) { st.balC = e.target.value; pintar(); return; }
     if (false) {}
+    if (e.target.matches('[data-ctlp]')) { st.ctlP = e.target.value; pintar(); return; }
     if (e.target.matches('[data-proyctl]')) { st.proyCtl = e.target.value; pintar(); return; }
     if (e.target.matches('[data-buscaof]')) { st.buscaOf = e.target.value; st.oferta = null; pintar(); const i = document.querySelector('[data-buscaof]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-extracto]')) { const fl = e.target.files[0]; if (fl) accion(async () => { const r = await importarExtracto(fl); toast(`${r.total} movimientos leídos · ${r.nuevos} nuevos · ${r.casados} casados`); }); return; }
