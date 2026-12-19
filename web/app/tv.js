@@ -137,7 +137,7 @@ async function cargar() {
     seguro('Lead', ['name', 'lead_name', 'company_name', 'city', 'status', 'utm_source', 'utm_medium', 'utm_campaign', 'email_id', 'mobile_no', 'creation'], [['company', '=', E]], 'creation desc', 300),
     seguro('Opportunity', ['name', 'party_name', 'customer_name', 'opportunity_from', 'sales_stage', 'status', 'opportunity_amount', 'probability', 'expected_closing', 'transaction_date', 'utm_source', 'utm_medium', 'utm_campaign'], [['company', '=', E]], 'transaction_date desc', 300),
     seguro('Project', ['name', 'project_name', 'customer', 'expected_start_date', 'expected_end_date', 'status', 'percent_complete', 'sales_order', 'actual_end_date', 'fases_montaje', 'sin_montaje', 'motivo_sin_montaje', 'reserva', 'mantenedora', 'entrega_mantenedora', 'montador_entrega', 'nota_montaje', 'espera_acordada'], [['company', '=', E]], 'expected_start_date asc', 200),
-    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica', 'fecha_prevista', 'fecha_prevista_original', 'disponible_fecha', 'disponible_por', 'transaction_date', 'creation', 'fuera_presupuesto'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
+    seguro('Purchase Order', ['name', 'supplier', 'project', 'status', 'docstatus', 'destino_compra', 'tv_reparacion', 'per_received', 'per_billed', 'schedule_date', 'net_total', 'grand_total', 'orden_fabricacion', 'pedido_fabrica', 'fecha_prevista', 'fecha_prevista_original', 'disponible_fecha', 'disponible_por', 'transaction_date', 'creation', 'fuera_presupuesto'], [['company', '=', E], ['docstatus', '<', 2]], 'transaction_date desc', 300),
     Promise.resolve(null),
   ]);
   const nombresQ = ofertas.map(q => q.name), nombresSO = pedidos.map(s => s.name), nombresP = proyectos.map(p => p.name);
@@ -150,6 +150,7 @@ async function cargar() {
   D.festivos = new Set(D.ajustes?.festivos ? (await seguro('Holiday', ['holiday_date'], [['parent', '=', D.ajustes.festivos]], 'holiday_date asc', 2000, 'Holiday List')).map(h => h.holiday_date) : []);
   D.opciones = await seguro('TV Opcion', ['name', 'familia', 'modelos', 'grupo', 'eleccion', 'nombre', 'codigo', 'color', 'imagen', 'defecto', 'activo', 'precio', 'parametro', 'incluido', 'maximo', 'articulo', 'editable', 'orden', 'coste', 'proveedor', 'articulo_compra'], [], 'orden asc', 1000);
   D.visitas = await seguro('TV Visita', ['name', 'owner', 'comercial', 'estado', 'origen', 'fecha', 'tecnico', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'producto', 'producto_nombre', 'notas', 'resultado', 'motivo_cancelacion', 'lead', 'solicitud', 'cliente', 'oferta', 'utm_source', 'utm_campaign', 'creation', 'modified'], [], 'creation desc', 2000);
+  D.reparaciones = await seguro('TV Reparacion', ['name', 'tipo', 'estado', 'fecha_cita', 'tecnico', 'cliente', 'nombre', 'telefono', 'email', 'direccion', 'poblacion', 'equipo', 'ticket', 'averia', 'trabajo', 'horas', 'materiales', 'salida_stock', 'compra', 'factura', 'cobrar', 'creation', 'modified'], [], 'modified desc', 500);
   const [lineasQ, lineasSO, plazos, tareas, refsPago] = await Promise.all([
     nombresQ.length ? seguro('Quotation Item', ['parent', 'item_code', 'item_name', 'qty', 'rate', 'amount', 'discount_percentage', 'price_list_rate', 'description'], [['parent', 'in', nombresQ]], 'idx asc', 3000, 'Quotation') : [],
     nombresSO.length ? seguro('Sales Order Item', ['name', 'parent', 'prevdoc_docname', 'item_code', 'item_name', 'item_group', 'qty', 'rate'], [['parent', 'in', nombresSO]], 'idx asc', 3000, 'Sales Order') : [],
@@ -325,6 +326,8 @@ const VISTAS = [
   ['montaje', 'Montaje', 'M14 7l3-3 3 3-3 3M4 20l9-9M12 4l8 8'],
   ['control', 'Previsto vs real', 'M4 19V9M10 19V5M16 19v-8M22 19H2'],
   ['usuarios', 'Usuarios', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8'],
+  ['reparaciones', 'Reparaciones y mantenimiento', ''],
+  ['stock', 'Stock', ''],
   ['mensajes', 'Mensajes y avisos', 'M4 4h16v12H5.2L4 17.2zM8 9h8M8 12h5'],
   ['plantilla', 'Plantilla de obra', 'M4 6h16M4 12h10M4 18h6'],
   ['ayuda', 'Ayuda', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'],
@@ -334,8 +337,8 @@ const GRUPOS = [
   ['hoy', 'Hoy', 'M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z', ['hoy', 'panel']],
   ['clientes', 'Clientes y ventas', 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM22 19v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8', ['clientes', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'captacion', 'catalogo', 'home'], ['expediente']],
   ['pedidos', 'Pedidos', 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8', ['pedidos']],
-  ['obras', 'Obras y montajes', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
-  ['compras', 'Compras', 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01', ['compras', 'facturasprov', 'pagos']],
+  ['obras', 'Obras y montajes', 'M3 5h10M3 5v14M7 10h11M10 15h8M3 19h18', ['montajes', 'mismontajes', 'reparaciones', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'costes', 'margenes']],
+  ['compras', 'Compras', 'M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01', ['compras', 'facturasprov', 'pagos', 'stock']],
   ['finanzas', 'Finanzas', 'M4 19V9M10 19V5M16 19v-8M22 19H2', ['facturacion', 'balance', 'pyg', 'caja', 'banco']],
   ['ajustes', 'Ajustes', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z', ['equipo', 'catalogos', 'comprobaciones', 'circuito', 'pruebas', 'versiones', 'opciones', 'usuarios', 'mensajes', 'plantilla', 'ayuda']],
 ];
@@ -347,10 +350,10 @@ const CAPACIDADES = [['costes', 'Ver costes y márgenes'], ['finanzas', 'Finanza
 const PERFILES_BASE = {
   direccion: { nombre: 'Dirección', vistas: '*', capac: ['costes', 'finanzas', 'ajustes'], roles: ['Sales Manager', 'Accounts Manager', 'Projects Manager', 'Purchase Manager', 'Sales User', 'Accounts User', 'Projects User', 'Purchase User', 'Stock User', 'Manufacturing Manager', 'HR User', 'Website Manager'] },
   administrador: { nombre: 'Administrador', vistas: '*', capac: ['costes', 'finanzas'], roles: ['Accounts Manager', 'Accounts User', 'Sales User', 'Purchase User', 'Stock User', 'Projects Manager', 'Projects User'] },
-  administracion: { nombre: 'Contabilidad', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'facturasprov', 'pagos', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'ayuda'], capac: ['costes', 'finanzas'], roles: ['Accounts User', 'Purchase User'] },
-  comercial: { nombre: 'Comercial', vistas: ['hoy', 'pedidos', 'montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'ayuda'], capac: [], roles: ['Sales User', 'Projects User'], soloLoSuyo: true },
-  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'facturasprov', 'pagos', 'ayuda'], capac: ['costes'], roles: ['Projects Manager', 'Projects User', 'Purchase User', 'Stock User'] },
-  tecnico: { nombre: 'Operario', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'ayuda'], capac: [], roles: ['Projects User'] },
+  administracion: { nombre: 'Contabilidad', vistas: ['hoy', 'pedidos', 'balance', 'costes', 'margenes', 'montajes', 'catalogos', 'panel', 'facturacion', 'compras', 'facturasprov', 'pagos', 'banco', 'pyg', 'caja', 'proyectos', 'equipo', 'comprobaciones', 'reparaciones', 'stock', 'ayuda'], capac: ['costes', 'finanzas'], roles: ['Accounts User', 'Purchase User'] },
+  comercial: { nombre: 'Comercial', vistas: ['hoy', 'pedidos', 'montajes', 'panel', 'clientes', 'expediente', 'configurador', 'solicitudes', 'visitas', 'ofertas', 'leads', 'catalogo', 'home', 'captacion', 'reparaciones', 'ayuda'], capac: [], roles: ['Sales User', 'Projects User'], soloLoSuyo: true },
+  proyectos: { nombre: 'Jefe de proyectos', vistas: ['hoy', 'pedidos', 'costes', 'margenes', 'montajes', 'mismontajes', 'catalogos', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'entregas', 'montaje', 'control', 'rentabilidad', 'compras', 'facturasprov', 'pagos', 'reparaciones', 'stock', 'ayuda'], capac: ['costes'], roles: ['Projects Manager', 'Projects User', 'Purchase User', 'Stock User'] },
+  tecnico: { nombre: 'Operario', vistas: ['mismontajes', 'montajes', 'montaje', 'gantt', 'entregas', 'reparaciones', 'stock', 'ayuda'], capac: [], roles: ['Projects User'] },
   consulta: { nombre: 'Consejo / asesor (solo lectura)', vistas: ['pedidos', 'balance', 'costes', 'margenes', 'panel', 'clientes', 'expediente', 'proyectos', 'gantt', 'control', 'rentabilidad', 'facturacion', 'pyg', 'caja', 'ayuda'], capac: ['costes', 'finanzas'], roles: ['TV Consulta'] },
 };
 // Plan contable de 9 dígitos (PGC) aprobado el 18-dic-2026: número antiguo de ERPNext → [cuenta nueva, nombre]. Sirve para renumerar
@@ -1537,14 +1540,14 @@ function botonesFichaje(ctx) {
   if (USUARIO.ficha === undefined) { fichaEmpleado().then(f => { if (f) pintar(); }); return ''; }
   if (!USUARIO.ficha) return '';
   const k = encodeURIComponent(JSON.stringify(ctx)), u = st.ultimoFichaje;
-  const dentro = u && u.log_type === 'IN' && (u.tv_visita || '') === (ctx.visita || '') && (u.proyecto || '') === (ctx.proyecto || '') && u.time.slice(0, 10) === hoy;
+  const dentro = u && u.log_type === 'IN' && (u.tv_visita || '') === (ctx.visita || '') && (u.proyecto || '') === (ctx.proyecto || '') && (u.tv_reparacion || '') === (ctx.reparacion || '') && u.time.slice(0, 10) === hoy;
   return `<button data-fichar="IN|${k}" ${dentro ? 'disabled' : ''}>⏱ Fichar entrada</button><button data-fichar="OUT|${k}" ${dentro ? 'class="pri"' : ''}>Fichar salida</button>${dentro ? `<small style="color:var(--mut)">dentro desde las ${u.time.slice(11, 16)}</small>` : ''}`;
 }
 const posicion = () => new Promise(res => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition(p => res(p.coords), () => res(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }); });
 async function fichar(tipo, ctx) {
   const f = await fichaEmpleado(); if (!f) throw new Error('No tienes ficha de empleado: pídela a dirección (Ajustes → Usuarios → Tipo → Puede fichar)');
   const c = await posicion(), ahora = new Date(), t = `${hoy} ${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}:${String(ahora.getSeconds()).padStart(2, '0')}`;
-  const doc = { doctype: 'Employee Checkin', employee: f.name, log_type: tipo, time: t, tv_visita: ctx.visita || null, proyecto: ctx.proyecto || null, lugar: (ctx.lugar || '').slice(0, 140) || null, device_id: 'App TECNI-VALLÈS' };
+  const doc = { doctype: 'Employee Checkin', employee: f.name, log_type: tipo, time: t, tv_visita: ctx.visita || null, proyecto: ctx.proyecto || null, tv_reparacion: ctx.reparacion || null, lugar: (ctx.lugar || '').slice(0, 140) || null, device_id: 'App TECNI-VALLÈS' };
   if (c) Object.assign(doc, { latitude: c.latitude, longitude: c.longitude, precision_m: Math.round(c.accuracy || 0), geolocation: JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [c.longitude, c.latitude] } }] }) });
   const r = await crear(doc); st.ultimoFichaje = { ...doc, name: r.name };
   pintar(); toast(`${tipo === 'IN' ? 'Entrada' : 'Salida'} fichada a las ${t.slice(11, 16)}${c ? ` · ubicación guardada (±${Math.round(c.accuracy)} m)` : ' · sin ubicación: el móvil no la ha dado'}`);
@@ -1650,6 +1653,176 @@ async function enviarPruebaMsg(k) {
   const a = document.querySelector(`[data-msgasunto="${k}"]`)?.value, b = document.querySelector(`[data-msgcuerpo="${k}"]`)?.value;
   await call('frappe.core.doctype.communication.email.make', { recipients: USUARIO.id, subject: '[PRUEBA] ' + rellenar(a, EJEMPLO_MSG), content: rellenar(b, EJEMPLO_MSG).split('\n\n').map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''), send_email: 1 });
   toast(`Enviado a ${USUARIO.id} con datos de ejemplo`);
+}
+// ---------------------------------------------------------------- FASE 4: REPARACIONES Y MANTENIMIENTO, COMPRAS SIN OBRA Y STOCK
+// Reparación (TV Reparacion): cita → parte (trabajo, horas, materiales del almacén, fotos de antes y después) → factura en borrador.
+// El material sale del «Almacén repuestos» con una salida de stock; lo que falte se compra con una compra sin obra destinada a la reparación.
+const ALM_REP = 'Almacén repuestos - TV', ESTADOS_REP = ['Pendiente de cita', 'Citada', 'En curso', 'Hecha', 'Facturada', 'Cancelada'];
+const TIPOS_REP = ['Avería / reparación', 'Mantenimiento preventivo', 'Garantía', 'Revisión'];
+const CLS_REP = { 'Pendiente de cita': 'amb', 'Citada': '', 'En curso': '', 'Hecha': 'amb', 'Facturada': 'ok', 'Cancelada': 'mut' };
+const tarifaRep = () => +(D.ajustes?.tarifa_hora_reparacion) || 45, margenRep = () => +(D.ajustes?.margen_material_reparacion) || 30;
+const matsDe = r => { try { return JSON.parse(r.materiales || '[]') || []; } catch { return []; } };
+async function cargarStock() {
+  const [items, bins] = await Promise.all([lista('Item', ['item_code', 'item_name', 'item_group', 'stock_uom', 'valuation_rate', 'is_stock_item'], [['disabled', '=', 0], ['is_stock_item', '=', 1]], 'item_name asc', 2000),
+    lista('Bin', ['item_code', 'warehouse', 'actual_qty', 'stock_value', 'valuation_rate'], [], null, 5000)]);
+  const reorden = await lista('Item Reorder', ['parent', 'warehouse', 'warehouse_reorder_level', 'warehouse_reorder_qty'], [['warehouse', '=', ALM_REP]], null, 2000, 'Item').catch(() => []);
+  D.stock = items.map(i => { const bs = bins.filter(b => b.item_code === i.item_code), rep = bs.find(b => b.warehouse === ALM_REP), ro = reorden.find(x => x.parent === i.item_code);
+    return { ...i, rep: rep?.actual_qty || 0, otros: bs.filter(b => b.warehouse !== ALM_REP).reduce((t, b) => t + b.actual_qty, 0), valor: bs.reduce((t, b) => t + (b.stock_value || 0), 0), coste: rep?.valuation_rate || i.valuation_rate || 0, minimo: ro?.warehouse_reorder_level || 0, reponer: ro?.warehouse_reorder_qty || 0, almacenes: bs.filter(b => b.actual_qty) }; });
+}
+function vReparaciones() {
+  const R = D.reparaciones || [], F = st.repF || 'abiertas';
+  const filt = { abiertas: r => !['Facturada', 'Cancelada'].includes(r.estado), ...Object.fromEntries(ESTADOS_REP.map(e => [e, r => r.estado === e])), todas: () => true };
+  const xs = R.filter(filt[F] || filt.abiertas).sort((a, b) => (a.fecha_cita || '9').localeCompare(b.fecha_cita || '9'));
+  const chip = (f, t, n) => `<button class="chip ${F === f ? 'on' : ''}" data-repf="${esc(f)}">${t}${n !== undefined ? ` · ${n}` : ''}</button>`;
+  return `<div class="bar" style="margin:0"><h1 style="margin:0">Reparaciones y mantenimiento</h1><button class="pri" data-repedit="+" style="margin-left:auto">+ Reparación</button></div>
+  <p class="lead">Averías, revisiones y mantenimientos: cita con el técnico, parte con el trabajo, el material del almacén y las fotos, y factura al cliente. Los tickets de posventa que acaban en visita se pasan aquí.</p>
+  ${puede('ajustes') ? `<p class="lead" style="font-size:13px">Al facturar: mano de obra a <input data-ajnum="tarifa_hora_reparacion" type="number" min="0" step="1" value="${tarifaRep()}" style="width:70px"> €/h y material a su coste + <input data-ajnum="margen_material_reparacion" type="number" min="0" step="1" value="${margenRep()}" style="width:60px"> %.</p>` : ''}
+  <div class="bar">${chip('abiertas', 'Abiertas', R.filter(filt.abiertas).length)}${ESTADOS_REP.slice(0, 4).map(e => chip(e, e, R.filter(r => r.estado === e).length)).join('')}${chip('Facturada', 'Facturadas')}${chip('todas', 'Todas')}</div>
+  ${xs.length ? `<div class="tabla"><table><thead><tr><th>Cliente y equipo</th><th>Tipo</th><th>Cita</th><th>Estado</th><th class="n"></th></tr></thead><tbody>${xs.map(r => `<tr><td><button class="lnk" data-repedit="${esc(r.name)}"><b>${esc(sinDemo(r.nombre))}</b></button><br><small style="color:var(--mut)">${esc([r.name, r.poblacion, r.equipo].filter(Boolean).join(' · '))}</small>${r.averia ? `<br><small>${esc(String(r.averia).slice(0, 90))}</small>` : ''}</td>
+    <td>${esc(r.tipo || '')}</td><td>${r.fecha_cita ? fmtHora(r.fecha_cita) : '—'}${r.tecnico ? '<br><small>' + esc(r.tecnico) + '</small>' : ''}</td><td><span class="tag ${CLS_REP[r.estado] ?? ''}">${esc(r.estado)}</span></td>
+    <td class="n" style="white-space:nowrap">${r.estado === 'Pendiente de cita' ? `<button data-repcita="${esc(r.name)}">Dar cita</button>` : ['Citada', 'En curso'].includes(r.estado) ? `<button class="pri" data-repparte="${esc(r.name)}">Parte</button>` : r.estado === 'Hecha' && r.cobrar && !r.factura ? `<button class="pri" data-repfac="${esc(r.name)}">Preparar factura</button>` : r.factura ? enlaceErp('sales-invoice/' + encodeURIComponent(r.factura), r.factura) : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Nada por aquí.</p>'}`;
+}
+function formReparacion(name) {
+  const r = name === '+' ? { tipo: TIPOS_REP[0], estado: 'Pendiente de cita', cobrar: 1 } : (D.reparaciones || []).find(x => x.name === name); if (!r) return;
+  const clientes = [...new Set(D.pedidos.map(s => s.customer).filter(Boolean))];
+  abrirCajon(name === '+' ? 'Nueva reparación' : `${r.name} · ${sinDemo(r.nombre)}`, `
+   <div class="dos"><label>Tipo<select name="tipo">${TIPOS_REP.map(t => `<option ${t === r.tipo ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Estado<select name="estado">${ESTADOS_REP.map(t => `<option ${t === r.estado ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+   <div class="dos"><label>Cliente o contacto<input name="nombre" required value="${esc(r.nombre || '')}" list="tv-repcli"><datalist id="tv-repcli">${clientes.map(c => `<option>${esc(c)}</option>`).join('')}</datalist></label><label>Teléfono<input name="telefono" type="tel" value="${esc(r.telefono || '')}"></label></div>
+   <div class="dos"><label>Dirección<input name="direccion" value="${esc(r.direccion || '')}"></label><label>Población<input name="poblacion" value="${esc(r.poblacion || '')}"></label></div>
+   <div class="dos"><label>Email<input name="email" type="email" value="${esc(r.email || '')}"></label><label>Equipo <small>modelo o nº de serie</small><input name="equipo" value="${esc(r.equipo || '')}"></label></div>
+   <label>Avería o motivo<textarea name="averia" rows="3">${esc(r.averia || '')}</textarea></label>
+   <div class="dos"><label>Ticket de posventa <small>opcional</small><input name="ticket" value="${esc(r.ticket || '')}"></label><label class="chk" style="align-self:end"><input type="checkbox" name="cobrar" ${r.cobrar ? 'checked' : ''}> Se factura al cliente <small>(no en garantía)</small></label></div>
+   ${name === '+' ? '' : `<p class="lead" style="font-size:13px;margin:8px 0 0">${r.fecha_cita ? `Cita ${fmtHora(r.fecha_cita)} · ${esc(r.tecnico || 'sin técnico')}` : 'Sin cita'}${r.trabajo ? ` · Trabajo: ${esc(r.trabajo)}` : ''}${r.horas ? ` · ${r.horas} h` : ''}${matsDe(r).length ? ` · ${matsDe(r).length} material(es)` : ''}${r.salida_stock ? ' · ' + enlaceErp('stock-entry/' + encodeURIComponent(r.salida_stock), r.salida_stock) : ''}${r.factura ? ' · ' + enlaceErp('sales-invoice/' + encodeURIComponent(r.factura), r.factura) : ''}</p>
+   <div class="bar" style="margin-top:8px"><button type="button" data-repcita="${esc(r.name)}">Cita</button><button type="button" data-repparte="${esc(r.name)}">Parte</button>${r.estado === 'Hecha' && r.cobrar && !r.factura ? `<button type="button" data-repfac="${esc(r.name)}">Preparar factura</button>` : ''}${botonesFichaje({ reparacion: r.name, lugar: [r.direccion, r.poblacion].filter(Boolean).join(', ') })}</div>`}`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">${name === '+' ? 'Crear' : 'Guardar'}</button>`,
+  async f => { const d = Object.fromEntries(new FormData(f)); d.cobrar = f.cobrar.checked ? 1 : 0; const cli = d.nombre && clientes.includes(d.nombre) ? d.nombre : null;
+    if (name === '+') { const n = await crear({ doctype: 'TV Reparacion', ...d, cliente: cli }); D.reparaciones.unshift(n); toast(`Reparación ${n.name} creada`); }
+    else { await fijar('TV Reparacion', name, { ...d, cliente: cli || r.cliente || null }); Object.assign(r, d); toast('Guardada'); }
+    pintar(); });
+}
+function formCitaRep(name) {
+  const r = (D.reparaciones || []).find(x => x.name === name); if (!r) return;
+  abrirCajon(`Cita · ${sinDemo(r.nombre)}`, `<div class="dos"><label>Fecha y hora<input name="fecha" type="datetime-local" required value="${r.fecha_cita ? r.fecha_cita.slice(0, 16).replace(' ', 'T') : ''}"></label>
+   <label>Técnico<select name="tecnico"><option value="">—</option>${(D.montadores || []).filter(m => m.activo).map(m => `<option ${m.nombre === r.tecnico ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select></label></div>
+   <p class="lead" style="font-size:12px;margin:0">El técnico la ve en «Mis montajes» el día de la cita, con el botón del parte.</p>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar cita</button>`,
+  async f => { const c = { fecha_cita: f.fecha.value.replace('T', ' ') + ':00', tecnico: f.tecnico.value || null, estado: ['Pendiente de cita', 'Citada'].includes(r.estado) ? 'Citada' : r.estado };
+    await fijar('TV Reparacion', name, c); Object.assign(r, c); pintar(); toast('Cita guardada'); });
+}
+async function formParteRep(name) {
+  const r = (D.reparaciones || []).find(x => x.name === name); if (!r) return;
+  if (!D.stock) await cargarStock();
+  const ms = matsDe(r), adj = await lista('File', ['file_name', 'file_url'], [['attached_to_doctype', '=', 'TV Reparacion'], ['attached_to_name', '=', name]], 'creation asc', 50).catch(() => []);
+  const disp = D.stock.filter(i => i.rep > 0 || ms.some(m => m.item_code === i.item_code));
+  const fila = (m = {}, i) => `<div class="dos" style="grid-template-columns:3fr 1fr"><label>${i === 0 ? 'Material del almacén' : ''}<select name="m_item_${i}"><option value="">—</option>${disp.map(x => `<option value="${esc(x.item_code)}" ${x.item_code === m.item_code ? 'selected' : ''}>${esc(x.item_name)} · quedan ${fmtN(x.rep)}</option>`).join('')}</select></label><label>${i === 0 ? 'Cantidad' : ''}<input name="m_qty_${i}" type="number" min="0" step="1" value="${m.qty || ''}"></label></div>`;
+  const fotos = adj.filter(a => esImagen(a.file_url));
+  abrirCajon(`Parte · ${sinDemo(r.nombre)}`, `<p class="lead" style="font-size:13px;margin:0 0 8px">${esc(r.averia || '')}</p>
+   <label>Trabajo realizado<textarea name="trabajo" rows="4" required>${esc(r.trabajo || '')}</textarea></label>
+   <div class="dos"><label>Horas<input name="horas" type="number" min="0" step="0.25" value="${r.horas || ''}"></label><label class="chk" style="align-self:end"><input type="checkbox" name="hecha" ${r.estado === 'Hecha' ? 'checked' : 'checked'}> Trabajo terminado</label></div>
+   <h3 style="margin:12px 0 6px">Material usado</h3>${r.salida_stock ? `<p>Ya descontado del almacén: ${enlaceErp('stock-entry/' + encodeURIComponent(r.salida_stock), r.salida_stock)} (${ms.map(m => `${fmtN(m.qty)} × ${esc(m.item_name)}`).join(', ')})</p>` : [0, 1, 2, 3].map(i => fila(ms[i], i)).join('')}
+   ${!r.salida_stock && !disp.length ? '<p class="vacio" style="padding:4px 0">No hay material en el almacén de repuestos. Cómpralo con «+ Compra sin obra» (destino: esta reparación).</p>' : ''}
+   <h3 style="margin:12px 0 6px">Fotos</h3>${fotos.length ? `<div class="galeria">${fotos.map(a => `<a href="${esc(a.file_url)}" target="_blank" rel="noopener"><img src="${esc(a.file_url)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
+   <div class="dos"><label>Antes<input name="antes" type="file" accept="image/*" multiple></label><label>Cómo ha quedado<input name="despues" type="file" accept="image/*" multiple></label></div>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar parte</button>`,
+  async f => {
+    const nuevos = r.salida_stock ? ms : [0, 1, 2, 3].map(i => ({ item_code: f['m_item_' + i]?.value, qty: +f['m_qty_' + i]?.value || 0 })).filter(m => m.item_code && m.qty > 0)
+      .map(m => { const x = D.stock.find(s => s.item_code === m.item_code); if (m.qty > x.rep) throw new Error(`Solo quedan ${fmtN(x.rep)} de ${x.item_name} en el almacén de repuestos`); return { ...m, item_name: x.item_name, coste: x.coste }; });
+    for (const [campo, pref] of [['antes', 'foto-antes'], ['despues', 'foto-despues']]) for (const fl of [...f[campo].files]) await subirArchivo(new File([fl], `${pref}-${fl.name}`, { type: fl.type }), 'TV Reparacion', name, null, true);
+    const c = { trabajo: f.trabajo.value.trim(), horas: +f.horas.value || 0, materiales: JSON.stringify(nuevos), estado: f.hecha.checked ? 'Hecha' : 'En curso' };
+    if (nuevos.length && !r.salida_stock) {
+      const se = await crear({ doctype: 'Stock Entry', stock_entry_type: 'Material Issue', purpose: 'Material Issue', company: CFG.empresa, posting_date: hoy, set_posting_time: 1, tv_reparacion: name, remarks: `Material de la reparación ${name} · ${r.nombre}`,
+        items: nuevos.map(m => ({ item_code: m.item_code, qty: m.qty, s_warehouse: ALM_REP, expense_account: CFG.cuentaCoste })) });
+      await validar(await leer('Stock Entry', se.name)); c.salida_stock = se.name; D.stock = null;
+    }
+    await fijar('TV Reparacion', name, c); Object.assign(r, c); pintar(); toast(`Parte guardado${c.salida_stock ? ' · material descontado del almacén' : ''}`);
+  });
+}
+// Factura de la reparación: mano de obra (TV-REP) a la tarifa por hora + material a su coste con el margen; queda en borrador para confirmarla.
+async function facturaReparacion(name) {
+  const r = (D.reparaciones || []).find(x => x.name === name); if (!r) return;
+  if (!r.cliente) { const ya = (await lista('Customer', ['name'], [['customer_name', '=', r.nombre]], null, 1))[0];
+    r.cliente = ya?.name || (await crear({ doctype: 'Customer', customer_name: r.nombre, customer_type: 'Individual', customer_group: 'Individual', territory: 'Spain', mobile_no: r.telefono || null, email_id: r.email || null }).catch(async () => crear({ doctype: 'Customer', customer_name: r.nombre }))).name;
+    await fijar('TV Reparacion', name, { cliente: r.cliente }); }
+  const tax = await leer('Sales Taxes and Charges Template', CFG.impuestos).catch(() => null), k = 1 + margenRep() / 100;
+  const items = [{ item_code: 'TV-REP', qty: r.horas || 1, rate: tarifaRep(), price_list_rate: tarifaRep(), description: `${r.tipo} ${r.name}: ${r.trabajo || r.averia || ''}`.slice(0, 500) },
+    ...matsDe(r).map(m => ({ item_code: m.item_code, qty: m.qty, rate: Math.round((m.coste || 0) * k * 100) / 100, update_stock: 0, description: m.item_name }))];
+  const si = await crear({ doctype: 'Sales Invoice', company: CFG.empresa, customer: r.cliente, posting_date: hoy, set_posting_time: 1, currency: 'EUR', selling_price_list: CFG.tarifa, remarks: `Reparación ${r.name}`, items,
+    ...(tax ? { taxes_and_charges: tax.name, taxes: tax.taxes.map(t => ({ charge_type: t.charge_type, account_head: t.account_head, description: t.description, rate: t.rate, cost_center: t.cost_center })) } : {}) });
+  await fijar('TV Reparacion', name, { factura: si.name, estado: 'Facturada' }); Object.assign(r, { factura: si.name, estado: 'Facturada' });
+  pintar(); toast(`Factura ${si.name} en borrador (${eur(si.grand_total)}): confírmala en Finanzas → Cobros y facturas`);
+}
+// Compras sin obra: para el almacén de repuestos, para una reparación o gasto general. Pedido a proveedor validado; al llegar, «Recibido».
+function formCompraSinObra(prev = {}) {
+  if (!D.stock) { cargarStock().then(() => formCompraSinObra(prev)); return; }
+  const fila = (i, l = {}) => `<div class="dos" style="grid-template-columns:3fr 1fr 1fr"><label>${i ? '' : 'Artículo'}<select name="i_${i}"><option value="">—</option><option value="*" ${l.item === '*' ? 'selected' : ''}>Otro (escribir abajo)</option>${D.stock.map(x => `<option value="${esc(x.item_code)}" ${x.item_code === l.item ? 'selected' : ''}>${esc(x.item_name)}</option>`).join('')}</select></label><label>${i ? '' : 'Cantidad'}<input name="q_${i}" type="number" min="0" step="1" value="${l.qty || ''}"></label><label>${i ? '' : 'Precio €/ud'}<input name="p_${i}" type="number" min="0" step="0.01" value="${l.precio ?? ''}"></label></div>`;
+  const reps = (D.reparaciones || []).filter(r => !['Facturada', 'Cancelada'].includes(r.estado));
+  abrirCajon('Compra sin obra', `<p class="lead" style="font-size:13px;margin:0 0 8px">Para reponer el almacén, para una reparación o mantenimiento, o un gasto general. Las compras de una obra se hacen desde su pedido.</p>
+   <div class="dos"><label>Proveedor<select name="prov" required><option value="">—</option>${D.proveedores.map(p => `<option ${p === prev.prov ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label><label>Para<select name="destino">${['Almacén', 'Reparación', 'Gasto general'].map(x => `<option ${x === (prev.destino || 'Almacén') ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+   <label>Reparación <small>si es para una</small><select name="rep"><option value="">—</option>${reps.map(r => `<option value="${esc(r.name)}" ${r.name === prev.rep ? 'selected' : ''}>${esc(r.name)} · ${esc(sinDemo(r.nombre))}</option>`).join('')}</select></label>
+   ${[0, 1, 2, 3, 4].map(i => fila(i, i === 0 ? prev : {})).join('')}
+   <label>Descripción de «Otro»<input name="otro" placeholder="Qué es: se guarda como servicio o gasto"></label>
+   <div class="dos"><label>Fecha prevista de entrega<input name="fecha" type="date" value="${masDias(hoy, 7)}"></label><label>Nota para el proveedor<input name="nota"></label></div>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Hacer el pedido</button>`,
+  async f => {
+    const d = Object.fromEntries(new FormData(f)); if (d.destino === 'Reparación' && !d.rep) throw new Error('Elige la reparación');
+    const ls = [0, 1, 2, 3, 4].map(i => ({ item: d['i_' + i], qty: +d['q_' + i] || 0, precio: +d['p_' + i] || 0 })).filter(l => l.item && l.qty > 0);
+    if (!ls.length) throw new Error('Añade al menos un artículo con cantidad');
+    const items = ls.map(l => { const x = D.stock.find(s => s.item_code === l.item);
+      return l.item === '*' ? { item_code: 'TV-CMP-001', item_name: (d.otro || 'Compra').slice(0, 140), description: d.otro || 'Compra sin obra', qty: l.qty, rate: l.precio, schedule_date: d.fecha }
+        : { item_code: l.item, qty: l.qty, rate: l.precio || x?.coste || 0, schedule_date: d.fecha, warehouse: ALM_REP }; });
+    const po = await crear({ doctype: 'Purchase Order', supplier: d.prov, company: CFG.empresa, transaction_date: hoy, schedule_date: d.fecha, currency: 'EUR', buying_price_list: CFG.tarifaCostes, destino_compra: d.destino, tv_reparacion: d.rep || null, set_warehouse: ALM_REP, items,
+      ...(d.nota ? { terms: d.nota } : {}) });
+    await validar(await leer('Purchase Order', po.name));
+    if (d.rep) await fijar('TV Reparacion', d.rep, { compra: po.name });
+    await recargar(); toast(`Pedido ${po.name} a ${d.prov} hecho`);
+  });
+}
+function bloqueComprasSinObra() {
+  const xs = (D.comprasSinObra || []).filter(p => p.destino_compra && p.docstatus < 2 && (st.filtroCompras === 'todas' || (p.per_billed || 0) < 100 || (p.per_received || 0) < 100));
+  return `<div class="bar" style="margin-top:18px"><h2 style="margin:0">Compras sin obra</h2><button data-act="compra-sin-obra" style="margin-left:auto">+ Compra sin obra</button><button data-v="stock">Stock</button></div>
+  ${xs.length ? `<div class="tabla"><table><tr><th>Proveedor y pedido</th><th>Para</th><th class="n">Importe</th><th>Recibido</th><th>Facturado</th><th></th></tr>${xs.map(p => `<tr><td><b>${esc(sinDemo(p.supplier))}</b><br><small>${enlaceErp('purchase-order/' + encodeURIComponent(p.name), p.name)} · ${fmt(p.transaction_date)}</small></td><td>${esc(p.destino_compra || '—')}${p.tv_reparacion ? '<br><small>' + esc(p.tv_reparacion) + '</small>' : ''}</td><td class="n">${eur(p.grand_total)}</td><td>${Math.round(p.per_received || 0)} %</td><td>${Math.round(p.per_billed || 0)} %</td>
+    <td class="n" style="white-space:nowrap">${p.docstatus === 1 && (p.per_received || 0) < 100 ? `<button data-recibirpo="${esc(p.name)}">Recibido</button>` : ''}${p.docstatus === 1 && (p.per_billed || 0) < 100 ? ` <a class="btn" href="${erp('purchase-order/' + encodeURIComponent(p.name))}" target="_blank" rel="noopener" title="En ERPNext: Crear → Factura de compra">Factura ↗</a>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="vacio">Ninguna pendiente. Para reponer repuestos o comprar para una reparación, «+ Compra sin obra».</p>'}`;
+}
+async function recibirCompra(po) {
+  const pr = await call('erpnext.buying.doctype.purchase_order.purchase_order.make_purchase_receipt', { source_name: po });
+  Object.assign(pr, { posting_date: hoy, set_posting_time: 1 }); (pr.items || []).forEach(i => { if (!i.warehouse) i.warehouse = ALM_REP; });
+  const g = await crear(pr); await validar(await leer('Purchase Receipt', g.name));
+  D.stock = null; await recargar(); toast(`Recibido: ${g.name}. El material ya está en el almacén de repuestos`);
+}
+function vStock() {
+  if (!D.stock) { cargarStock().then(pintar).catch(e => { D.stock = []; toast(e.message, true); }); return '<h1>Stock</h1><p class="vacio">Leyendo el almacén…</p>'; }
+  const Q = norm(st.stq || ''), xs = D.stock.filter(i => !Q || norm(i.item_name + ' ' + i.item_code).includes(Q)), bajos = D.stock.filter(i => i.minimo && i.rep < i.minimo);
+  const valRep = D.stock.reduce((t, i) => t + i.rep * i.coste, 0);
+  return `<div class="bar" style="margin:0"><h1 style="margin:0">Stock</h1><input data-stq placeholder="Buscar artículo" value="${esc(st.stq || '')}" style="max-width:240px;margin-left:auto"><button data-act="nuevo-articulo">+ Artículo</button><button class="pri" data-act="compra-sin-obra">+ Compra</button></div>
+  <p class="lead">Repuestos y material del ${esc(ALM_REP.replace(' - TV', ''))} para reparaciones y mantenimiento. Los equipos de las obras están en sus almacenes de obra (columna «En obras y equipos»).</p>
+  <div class="kpis"><div class="kpi"><small>Valor en repuestos</small><b>${eur(valRep)}</b><span>a coste</span></div><div class="kpi"><small>Bajo mínimo</small><b ${bajos.length ? 'style="color:var(--red)"' : ''}>${bajos.length}</b><span>${bajos.length ? 'pedir' : 'todo bien'}</span></div><div class="kpi"><small>Artículos</small><b>${D.stock.length}</b><span>con control de stock</span></div></div>
+  <div class="tabla"><table><thead><tr><th>Artículo</th><th class="n">Repuestos</th><th class="n">Mínimo</th><th class="n">En obras y equipos</th><th class="n">Coste</th><th></th></tr></thead><tbody>${xs.map(i => `<tr><td><b>${esc(i.item_name)}</b><br><small style="color:var(--mut)">${esc(i.item_code)} · ${esc(i.item_group)}</small></td>
+   <td class="n" ${i.minimo && i.rep < i.minimo ? 'style="color:var(--red);font-weight:700"' : ''}>${fmtN(i.rep)} ${esc(i.stock_uom || '')}</td><td class="n"><input data-stmin="${esc(i.item_code)}" type="number" min="0" step="1" value="${i.minimo || ''}" style="width:64px" title="Al bajar de aquí sale en Hoy para pedirlo"></td>
+   <td class="n">${fmtN(i.otros)}</td><td class="n">${eur(i.coste)}</td><td class="n" style="white-space:nowrap"><button data-stpedir="${esc(i.item_code)}">Pedir</button> <button data-stajustar="${esc(i.item_code)}" title="Recuento: deja el almacén de repuestos con la cantidad que hay de verdad">Recuento</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+function formArticulo() {
+  abrirCajon('Nuevo artículo de stock', `<div class="dos"><label>Código<input name="code" required placeholder="REC-CABLE-8"></label><label>Nombre<input name="nombre" required placeholder="Cable de acero 8 mm"></label></div>
+   <div class="dos"><label>Unidad<select name="uom">${['Nos', 'Unit', 'Meter', 'Kg', 'Litre', 'Box'].map(u => `<option>${u}</option>`).join('')}</select></label><label>Coste aproximado €<input name="coste" type="number" min="0" step="0.01"></label></div>
+   <label>Mínimo en el almacén de repuestos <small>al bajar de aquí avisa en Hoy</small><input name="min" type="number" min="0" step="1"></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Crear</button>`,
+  async f => { const d = Object.fromEntries(new FormData(f));
+    await crear({ doctype: 'Item', item_code: d.code.trim(), item_name: d.nombre.trim(), item_group: 'Recambios', stock_uom: d.uom, is_stock_item: 1, include_item_in_manufacturing: 0, valuation_rate: +d.coste || 0, is_purchase_item: 1, is_sales_item: 1,
+      reorder_levels: +d.min ? [{ warehouse: ALM_REP, warehouse_group: 'Todos los almacenes - TV', warehouse_reorder_level: +d.min, warehouse_reorder_qty: +d.min, material_request_type: 'Purchase' }] : [] });
+    D.stock = null; pintar(); toast('Artículo creado'); });
+}
+async function fijarMinimo(code, min) {
+  const it = await leer('Item', code); const ro = (it.reorder_levels || []).find(r => r.warehouse === ALM_REP);
+  if (ro) { ro.warehouse_reorder_level = min; ro.warehouse_reorder_qty = ro.warehouse_reorder_qty || min; } else it.reorder_levels = [...(it.reorder_levels || []), { warehouse: ALM_REP, warehouse_group: 'Todos los almacenes - TV', warehouse_reorder_level: min, warehouse_reorder_qty: min, material_request_type: 'Purchase' }];
+  await call('frappe.client.save', { doc: it }); const x = D.stock.find(s => s.item_code === code); if (x) x.minimo = min; toast('Mínimo guardado');
+}
+function formRecuento(code) {
+  const x = D.stock.find(s => s.item_code === code); if (!x) return;
+  abrirCajon(`Recuento · ${x.item_name}`, `<p class="lead" style="font-size:13px">En la app constan <b>${fmtN(x.rep)}</b> en el almacén de repuestos. Escribe lo que hay de verdad: la diferencia se apunta como ajuste de existencias (cuenta 610).</p>
+   <label>Cantidad contada<input name="qty" type="number" min="0" step="1" required value="${x.rep}"></label>`,
+  `<button type="button" data-cerrar>Cancelar</button><button class="pri" type="submit">Guardar recuento</button>`,
+  async f => { const q = +f.qty.value; if (q === x.rep) return;
+    const sr = await crear({ doctype: 'Stock Reconciliation', company: CFG.empresa, purpose: 'Stock Reconciliation', posting_date: hoy, set_posting_time: 1, items: [{ item_code: code, warehouse: ALM_REP, qty: q, valuation_rate: x.coste || 0.01 }] });
+    await validar(await leer('Stock Reconciliation', sr.name)); D.stock = null; pintar(); toast(`Recuento guardado (${sr.name})`); });
 }
 function formVisita(previo = {}) {
   abrirCajon(previo.titulo || 'Nueva visita técnica', `
@@ -2119,7 +2292,8 @@ function vCompras() {
   <div class="ped-lay"><div class="tabla" style="flex:999 1 520px;min-width:0"><table><thead><tr><th style="width:30%">Proveedor y pedido</th><th>Obra</th><th class="n">Importe</th><th>Estado</th><th class="n">Siguiente paso</th></tr></thead><tbody>
   ${xs.map(po => { const R = resumenFacturasPO(po), fa = R.principal, pr = obra(po); return `<tr class="clic ${sel && sel.name === po.name ? 'sel' : ''}" data-comsel="${esc(po.name)}"><td><b>${esc(sinDemo(po.supplier))}</b><br><small>${esc(po.name)}${R.fs.length ? ' · ' + R.fs.map(f => esc(f.bill_no || f.name)).join(', ') : ''}</small></td><td>${pr ? esc(sinDemo(pr.customer || pr.project_name)) + '<br><small>' + esc(poblacionDe(pr) || pr.name) + '</small>' : '<small>sin obra</small>'}</td><td class="n">${eur(importeCompra(po))}</td><td>${tagEstado(E.get(po.name))}${pr && fueraDePresupuesto(pr, po) ? '<br><span class="tag red">fuera de presupuesto</span>' : ''}</td><td class="n"><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">${accionesCompra(po)}</div></td></tr>`; }).join('') || '<tr><td colspan="5" class="vacio">Nada en este filtro.</td></tr>'}</tbody></table></div>
   ${sel ? panelCompra(sel) : ''}</div>
-  ${bandejaSinObra()}`;
+  ${bandejaSinObra()}
+  ${bloqueComprasSinObra()}`;
 }
 // Facturas de proveedor y pagos: cada uno en su pestaña, filtrables por obra, proveedor y mes, con su PDF.
 function filtrosCompras(xs, obraDe, fecha, quien) {
@@ -2169,7 +2343,7 @@ function panelCompra(po) {
 }
 // Bandeja de excepciones: compras sin obra. No cuentan en el margen de ninguna obra hasta que se les asigna una.
 function bandejaSinObra() {
-  const pos = (D.comprasSinObra || []).filter(po => po.docstatus < 2 && po.status !== 'Closed'), pis = (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto);
+  const pos = (D.comprasSinObra || []).filter(po => !po.destino_compra && po.docstatus < 2 && po.status !== 'Closed'), pis = (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto);
   if (!pos.length && !pis.length) return '';
   const obras = D.proyectos.filter(p => p.status === 'Open');
   const sel = (dt, n) => `<select data-asignarobra="${esc(dt + '|' + n)}" style="max-width:240px"><option value="">Asignar a la obra…</option>${obras.map(p => `<option value="${esc(p.name)}">${esc(sinDemo(p.customer || p.project_name))} · ${esc(p.name)}</option>`).join('')}</select>`;
@@ -2595,7 +2769,7 @@ async function comprobar() {
   const facSinObra = (D.facturas || []).filter(f => f.docstatus === 1 && !f.project && f.pedido);
   { const hu = facturasHuerfanas(); r.push({ id: 'huerfanas', titulo: 'Ninguna factura en borrador se ha quedado sin su cobro', ok: !hu.length, nivel: 'aviso', detalle: hu.length ? `${hu.map(f => f.name).join(', ')}: su cobro se anuló. No las confirmes; bórralas desde Hoy.` : 'Correcto' }); }
   r.push({ id: 'facsinobra', titulo: 'Facturas de venta confirmadas con su obra', ok: !facSinObra.length, nivel: 'aviso', detalle: facSinObra.length ? `${facSinObra.map(f => f.name).join(', ')} se confirmaron sin obra: la app las atribuye a la obra de su pedido, pero la PyG por obra de ERPNext no las incluye. Para corregirlo en ERPNext: factura rectificativa y nueva factura (consúltalo con la asesoría). Las facturas nuevas ya salen con su obra.` : 'Correcto' });
-  const sinObra = (D.comprasSinObra || []).filter(po => po.docstatus < 2 && po.status !== 'Closed').length + (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto).length;
+  const sinObra = (D.comprasSinObra || []).filter(po => !po.destino_compra && po.docstatus < 2 && po.status !== 'Closed').length + (D.facturasProv || []).filter(f => f.docstatus < 2 && !f.pedidoCompra && !f.proyecto).length;
   r.push({ id: 'sinobra', titulo: 'No hay compras sin obra', ok: !sinObra, nivel: 'aviso', detalle: sinObra ? `${sinObra} compra(s) sin obra: no cuentan en ningún margen. Asígnalas en Facturación → Compras.` : 'Correcto' });
   const perd = D.proyectos.filter(p => p.sales_order && p.status === 'Open').map(p => { const rr = rentabilidad(p); return { p, m: rr.T.venta - rr.T.cierre, ok: estadoObra({ status: 'Open', sinPres: false, pctProy: rr.T.venta ? (rr.T.venta - rr.T.cierre) / rr.T.venta * 100 : 0, hPct: 0, retraso: 0 }).critica }; }).filter(x => x.m < 0);
   r.push({ id: 'perdidas', titulo: 'Las obras en pérdidas salen en rojo como críticas', ok: perd.every(x => x.ok), nivel: 'error', detalle: perd.length ? perd.map(x => `${x.p.name} ${eur(x.m)}`).join(' | ') : 'Ninguna obra en pérdidas ahora' });
@@ -4033,6 +4207,7 @@ function vMisMontajes() {
   if (!yo && !todos) return `<h1>Mis montajes</h1><p class="vacio">Tu usuario no está enlazado a ningún montador. Pide a dirección que lo enlace en Ajustes → Montadores y parámetros.</p>`;
   return `<h1>Mis montajes</h1><p class="lead">${yo ? `Hola, ${esc(yo.nombre)}.` : ''} Al llegar a la obra pulsa «He empezado» y al acabar «He acabado». Las fechas reales mueven el tablero y avisan a administración para facturar.</p>
   ${yo ? '' : `<div class="bar"><select data-mmont><option value="">Todos los montadores</option>${(D.montadores || []).map(a => `<option ${a.nombre === nom ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('')}</select></div>`}
+  ${(() => { const rs = (D.reparaciones || []).filter(r => ['Citada', 'En curso'].includes(r.estado) && (!nom || r.tecnico === nom) && (r.fecha_cita || '').slice(0, 10) <= masDias(hoy, 1)); return rs.length ? `<h2>Reparaciones</h2><div class="mm">${rs.map(r => `<div class="mmc ${(r.fecha_cita || '').slice(0, 10) <= hoy ? 'toca' : ''}"><b>${esc(sinDemo(r.nombre))}</b><small>${esc([r.direccion, r.poblacion].filter(Boolean).join(', '))}${r.telefono ? ` · <a href="tel:${esc(r.telefono)}">${esc(r.telefono)}</a>` : ''}</small><span>${esc(r.tipo)} · ${fmtHora(r.fecha_cita)}</span>${r.averia ? `<em>${esc(r.averia)}</em>` : ''}<div class="bar" style="margin:4px 0">${botonesFichaje({ reparacion: r.name, lugar: [r.direccion, r.poblacion].filter(Boolean).join(', ') })}<button class="pri" data-repparte="${esc(r.name)}">Parte y fotos</button></div></div>`).join('')}</div><h2>Montajes</h2>` : ''; })()}
   <div class="mm">${ts.map(({ p, t }) => { const so = D.pedidos.find(s => s.name === p.sales_order), m = modeloDe(p), hecho = !!t.act_end_date, emp = !!t.act_start_date, hoyToca = f10(t.exp_start_date) <= hoy;
     return `<div class="mmc ${hecho ? 'ok' : emp ? 'en' : hoyToca ? 'toca' : ''}"><b>${esc(sinDemo(p.customer || p.name))}</b><small>${esc([poblacionDe(p), m?.item_code, so?.name].filter(Boolean).join(' · '))}</small>
      <span>${esc(t.subject.replace('Montaje · ', ''))}${nom ? '' : ' · ' + esc(t.tecnico)}</span><span>${fmt(t.exp_start_date)} → ${fmt(t.exp_end_date)}</span>${p.nota_montaje ? `<em>${esc(p.nota_montaje)}</em>` : ''}
@@ -4334,6 +4509,12 @@ function bandejaHoy() {
     const ahora = new Date(), tk = D.tickets, tarde = tk.filter(t => t.agreement_status === 'Failed' || (t.resolution_by && new Date(t.resolution_by.replace(' ', 'T')) < ahora) || (t.agreement_status === 'First Response Due' && t.response_by && new Date(t.response_by.replace(' ', 'T')) < ahora));
     add('Posventa', tarde.length ? 'red' : '', `${tk.length} ticket(s) abierto(s) en Helpdesk${tarde.length ? ` · <b>${tarde.length} fuera de plazo</b>: ${tarde.slice(0, 3).map(t => esc(t.subject || t.name)).join(' · ')}` : ''}`, fmt(tk[0].opening_date), `<a class="btn${tarde.length ? ' pri' : ''}" href="/helpdesk/tickets" target="_blank" rel="noopener">Abrir Helpdesk</a>`, tarde.length ? 0 : 5);
   }
+  // Reparaciones: sin cita, citas de hoy y hechas sin facturar; material del almacén de repuestos bajo mínimo.
+  if (puedeVer('reparaciones')) { const R = D.reparaciones || [], yoM = (D.montadores || []).find(a => a.usuario === USUARIO.id)?.nombre;
+    R.filter(r => r.estado === 'Pendiente de cita' && (!yoM || r.tecnico === yoM)).forEach(r => add('Reparación', diasDesde(r.creation) > 2 ? 'red' : 'amb', `<b>${esc(sinDemo(r.nombre))}</b> — sin cita${r.averia ? ': ' + esc(String(r.averia).slice(0, 80)) : ''}`, fmt(r.creation), `<button data-repcita="${esc(r.name)}">Dar cita</button>`, 3));
+    R.filter(r => ['Citada', 'En curso'].includes(r.estado) && (r.fecha_cita || '').slice(0, 10) <= hoy && (!yoM || r.tecnico === yoM)).forEach(r => add('Reparación', (r.fecha_cita || '').slice(0, 10) < hoy ? 'red' : '', `<b>${esc(sinDemo(r.nombre))}</b> — cita ${fmtHora(r.fecha_cita)}${r.tecnico ? ' · ' + esc(r.tecnico) : ''}`, '', `<button class="pri" data-repparte="${esc(r.name)}">Parte</button>`, 2));
+    if (fin) R.filter(r => r.estado === 'Hecha' && r.cobrar && !r.factura).forEach(r => add('Facturar', 'amb', `<b>${esc(sinDemo(r.nombre))}</b> — reparación hecha sin facturar`, '', `<button data-repfac="${esc(r.name)}">Preparar factura</button>`, 3));
+    (D.stock || []).filter(i => i.minimo && i.rep < i.minimo).forEach(i => add('Stock', 'amb', `<b>${esc(i.item_name)}</b> — quedan ${fmtN(i.rep)} (mínimo ${fmtN(i.minimo)})`, '', `<button data-stpedir="${esc(i.item_code)}">Pedir</button>`, 5)); }
   if (fin) {
     const huer = facturasHuerfanas(), hN = new Set(huer.map(f => f.name)), borr = (D.facturas || []).filter(f => f.docstatus === 0 && !hN.has(f.name)), porPed = {};
     huer.forEach(f => add('Borrar', 'red', `<b>${esc(sinDemo(f.customer))}</b> — factura ${erpDoc('Sales Invoice', f.name)} en borrador (${eur(f.net_total)} sin IVA): su cobro se anuló. No la confirmes; bórrala o espera al cobro correcto`, fmt(f.posting_date), `<button class="${st.borrarFac === f.name ? 'pri' : ''}" data-borrarfac="${esc(f.name)}">${st.borrarFac === f.name ? 'Pulsa otra vez para borrar' : 'Borrar borrador'}</button>`, 0));
@@ -4832,7 +5013,7 @@ function pintar() {
   document.querySelectorAll('#tv nav a[data-g]').forEach(a => a.classList.toggle('on', a.dataset.g === gr[0]));
   const m = $('#tv-main');
   if (!D.cargado) { m.innerHTML = vCargando(); return; }
-  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, dossier: vDossier, mensajes: vMensajes, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
+  const f = { hoy: vHoy, pedidos: vPedidos, balance: vBalance, costes: vCostes, margenes: vMargenes, circuito: vCircuito, pruebas: vPruebas, mismontajes: vMisMontajes, montajes: vMontajes, catalogos: vCatalogos, comprobaciones: vComprobaciones, versiones: vVersiones, equipo: vEquipo, caja: vCaja, proyectos: vProyectos, rentabilidad: vRentabilidad, pyg: vPyG, compras: vCompras, facturasprov: vFacturasProv, pagos: vPagosProv, banco: vBanco, configurador: vConfigurador, opciones: vOpciones, clientes: vClientes, expediente: vExpediente, dossier: vDossier, mensajes: vMensajes, reparaciones: vReparaciones, stock: vStock, facturacion: vFacturacion, captacion: vCaptacion, visitas: vVisitas, plantilla: vPlantilla, control: vControl, usuarios: vUsuarios, ayuda: vAyuda, home: vHome, solicitudes: vSolicitudes, panel: vPanel, catalogo: vCatalogo, leads: vLeads, ofertas: vOfertas, gantt: vGantt, entregas: vEntregas, montaje: vMontaje }[st.vista];
   if (!USUARIO.empleado) { m.innerHTML = vHome(); return; }
   const tabsV = gr[3].filter(puedeVer);
   const tabs = tabsV.length > 1 ? `<div class="tabs" role="tablist">${tabsV.map(v => { const n = v === 'solicitudes' ? (D.solicitudes || []).filter(x => x.estado === 'Nueva').length : 0; return `<button role="tab" data-v="${v}" class="${v === st.vista || (v === 'clientes' && st.vista === 'expediente') ? 'on' : ''}">${esc(VISTAS.find(x => x[0] === v)[1])}${n ? ` <span class="bdg">${n}</span>` : ''}${GUIAS[v] ? `<span class="guia-i" data-guia="${v}" role="button" tabindex="0" aria-label="Cómo se usa ${esc(GUIAS[v].t)}" title="Cómo se usa">i</span>` : ''}</button>`; }).join('')}</div>` : '';
@@ -4871,7 +5052,7 @@ async function unaVez(clave, boton, fn) { if (enCurso.has(clave)) return; enCurs
 function eventos() {
   const root = $('#tv');
   root.addEventListener('click', e => {
-    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-msgprueba],[data-msgdef],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
+    const t = e.target.closest('[data-cuadre],[data-cierre],[data-cmplimpiar],[data-cfgok],[data-reserva],[data-irped],[data-comsel],[data-cajsel],[data-pedsel],[data-pedf],[data-hoyf],[data-irv],[data-enlaceparte],[data-enlacenuevo],[data-parteext],[data-mmparte],[data-ocper],[data-mgr],[data-mest],[data-costesexp],[data-usarest],[data-mvista],[data-msem],[data-mmini],[data-mmfin],[data-facmodo],[data-ffped],[data-editpct],[data-programar],[data-mverprov],[data-addmontador],[data-addmant],[data-pedirprov],[data-usarversion],[data-reparto],[data-altodas],[data-vfil],[data-rper],[data-rcanal],[data-aging],[data-pygver],[data-fprj],[data-editarpo],[data-confirmarfac],[data-borrarfac],[data-guia],[data-tipou],[data-tomadatos],[data-dossier],[data-repedit],[data-repcita],[data-repparte],[data-repfac],[data-repf],[data-recibirpo],[data-stpedir],[data-stajustar],[data-msgprueba],[data-msgdef],[data-fichar],[data-tipoedit],[data-tipoborrar],[data-vervideo],[data-videoedit],[data-irayuda],[data-confirmarvarias],[data-nota],[data-cfgpreset],[data-ffacv],[data-cerrarprj],[data-leadst],[data-entregar],[data-parte],[data-rentp],[data-recibir],[data-cobro],[data-validarcobro],[data-facturar],[data-confirmarpo],[data-facprov],[data-validarfacprov],[data-pagoprov],[data-validarpago],[data-fcompras],[data-cfgfam],[data-cfgitem],[data-cfgop],[data-configurar],[data-reconf],[data-exp],[data-ffac],[data-vercerrados],[data-fof],[data-revisar-of],[data-fvis],[data-visita],[data-visagendar],[data-visrealizada],[data-viscancelar],[data-visoferta],[data-solirvisita],[data-quitarpl],[data-adddoc],[data-quitardoc],[data-firmar],[data-firmaremota],[data-pdffirmado],[data-verresumen],[data-nuevafase],[data-borrarfase],[data-plantilla],[data-uact],[data-llamar],[data-sollead],[data-hprod],[data-pedir],[data-fcat],[data-fsol],[data-sol],[data-solvisita],[data-soloferta],[data-solcompra],[data-solestado],[data-v],[data-act],[data-per],[data-fam],[data-prod],[data-ofertar],[data-ofe],[data-ofcli],[data-enviar],[data-editar-of],[data-aceptar],[data-irgantt],[data-tipo],[data-tarea],[data-mes],[data-hecha],[data-tec],[data-copiar],[data-cerrar]');
     if (!t || t.closest('#tv-bot')) return;
     const ds = t.dataset;
     if (ds.cerrar !== undefined && (t.matches('.velo') || t.tagName === 'BUTTON')) { cerrarCajon(); return; }
@@ -4892,6 +5073,8 @@ function eventos() {
     else if (ds.act === 'nuevo-lead') formLead();
     else if (ds.act === 'invitar') formInvitar();
     else if (ds.act === 'nuevo-empleado') formEmpleado();
+    else if (ds.act === 'compra-sin-obra') formCompraSinObra();
+    else if (ds.act === 'nuevo-articulo') formArticulo();
     else if (ds.act === 'msg-guardar') accion(() => guardarPlantillas());
     else if (ds.act === 'diario-gestoria') accion(() => diarioGestoria((st.balF || hoy).slice(0, 4)));
     else if (ds.act === 'recargar-usuarios') { D.usuarios = null; D.errUsuarios = null; pintar(); }
@@ -4914,6 +5097,14 @@ function eventos() {
     else if (t.hasAttribute('data-fprj')) { st.fprj = ds.fprj; pintar(); }
     else if (ds.editarpo) formEditarPO(ds.editarpo);
     else if (ds.tipou) formTipoUsuario(ds.tipou);
+    else if (ds.repedit) formReparacion(ds.repedit);
+    else if (ds.repcita) formCitaRep(ds.repcita);
+    else if (ds.repparte) accion(() => formParteRep(ds.repparte));
+    else if (ds.repfac) accion(() => facturaReparacion(ds.repfac));
+    else if (ds.repf) { st.repF = ds.repf; pintar(); }
+    else if (ds.recibirpo) accion(() => recibirCompra(ds.recibirpo));
+    else if (ds.stpedir) formCompraSinObra({ item: ds.stpedir, destino: 'Almacén' });
+    else if (ds.stajustar) formRecuento(ds.stajustar);
     else if (ds.msgprueba) accion(() => enviarPruebaMsg(ds.msgprueba));
     else if (ds.msgdef) accion(() => guardarPlantillas(ds.msgdef));
     else if (ds.tomadatos) accion(() => formTomaDatos(ds.tomadatos));
@@ -5054,6 +5245,7 @@ function eventos() {
   root.addEventListener('keydown', e => { if (e.target.matches('[data-busca]')) { if (e.key === 'Escape') { const r = $('.bq-res'); if (r) r.hidden = true; e.target.blur(); return; } if (e.key === 'Enter') { e.preventDefault(); $('.bq-res .bq-i')?.click(); return; } } if (e.key === 'Escape') cerrarCajon(); if (e.key === 'Enter' && e.target.matches('.card')) e.target.click(); });
   root.addEventListener('change', e => {
     if (e.target.matches('[data-pedq]')) { st.pedq = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-stq]')) { st.stq = e.target.value; pintar(); const i = document.querySelector('[data-stq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-comq]')) { st.comq = e.target.value; pintar(); return; }
     if (e.target.matches('[data-cmpobra]')) { st.cmpObra = e.target.value; pintar(); return; }
     if (e.target.matches('[data-cmpmes]')) { st.cmpMes = e.target.value; pintar(); return; }
@@ -5084,6 +5276,8 @@ function eventos() {
     if (e.target.matches('[data-mesreparto]')) { st.mesReparto = e.target.value; pintar(); return; }
     if (e.target.matches('[data-rq]')) { st.rq = e.target.value; pintar(); const i = document.querySelector('[data-rq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     if (e.target.matches('[data-pygproy]')) { st.pygProy = e.target.value; pintar(); return; }
+    if (e.target.matches('[data-ajnum]')) { const k = e.target.dataset.ajnum, v = +e.target.value || 0; accion(async () => { await call('frappe.client.set_value', { doctype: 'TV Ajustes', name: 'TV Ajustes', fieldname: k, value: v }); D.ajustes = { ...(D.ajustes || {}), [k]: v }; toast('Guardado'); }); return; }
+    if (e.target.matches('[data-stmin]')) { const v = +e.target.value || 0; accion(() => fijarMinimo(e.target.dataset.stmin, v)); return; }
     if (e.target.matches('[data-avcfg]')) { accion(() => guardarAvisos({ [e.target.dataset.avcfg]: e.target.checked })); return; }
     if (e.target.matches('[data-avhora]')) { const hs = [...document.querySelectorAll('[data-avhora]')].filter(x => x.checked).map(x => +x.dataset.avhora); accion(() => guardarAvisos({ horas: hs })); return; }
     if (e.target.matches('[data-opcimg]')) { const o = (D.opciones || []).find(x => x.name === e.target.dataset.opcimg), fl = e.target.files[0]; if (o && fl) accion(async () => { const url = await subirArchivo(fl, 'TV Opcion', o.name, 'imagen', false); await fijar('TV Opcion', o.name, { imagen: url }); o.imagen = url; pintar(); toast('Imagen guardada: sale en el configurador y en el dossier'); }); return; }
