@@ -135,6 +135,8 @@ def limpiar():
 
 
 if __name__ == "__main__":
+    if not A.diagnostico():
+        sys.exit("ERPNext no acepta la clave: revisa ERPNEXT_API_KEY y ERPNEXT_API_SECRET (ver el diagnóstico de arriba)")
     if os.environ.get("LIMPIAR") == "1":
         print("\n".join(limpiar()))
     else:

@@ -24,9 +24,24 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-URL = os.environ.get("ERPNEXT_URL", "").rstrip("/")
+URL = os.environ.get("ERPNEXT_URL", "").strip().rstrip("/")
+_K, _S = (os.environ.get("ERPNEXT_API_KEY") or "").strip(), (os.environ.get("ERPNEXT_API_SECRET") or "").strip()
 S = requests.Session()
-S.headers["Authorization"] = f"token {os.environ.get('ERPNEXT_API_KEY')}:{os.environ.get('ERPNEXT_API_SECRET')}"
+S.headers["Authorization"] = f"token {_K}:{_S}"
+
+
+def diagnostico():
+    """Sin enseñar las claves: longitudes, espacios, a qué servidor apunta y quién es el usuario de la clave."""
+    from urllib.parse import urlparse
+    raw = {k: os.environ.get(k) or "" for k in ("ERPNEXT_URL", "ERPNEXT_API_KEY", "ERPNEXT_API_SECRET")}
+    print("Diagnóstico de acceso:")
+    for k, v in raw.items():
+        print(f"  {k}: longitud {len(v)}{' (tenía espacios o saltos de línea al principio o al final)' if v != v.strip() else ''}")
+    u = urlparse(URL)
+    print(f"  servidor: {u.scheme}://{'*' * 3}{u.netloc[-16:]}{u.path or ''}")
+    r = S.get(f"{URL}/api/method/frappe.auth.get_logged_user", timeout=30)
+    print(f"  respuesta: {r.status_code} {r.text[:120]}")
+    return r.status_code == 200
 S.headers["Accept"] = "application/json"
 EMPRESA = "TECNI-VALLES ASCENSORES, SL"
 APP = f"{URL}/operativa"
